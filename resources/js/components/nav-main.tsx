@@ -7,6 +7,7 @@ import {
     SidebarMenu,
     SidebarMenuButton,
     SidebarMenuItem,
+    SidebarSeparator,
 } from '@/components/ui/sidebar';
 import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useTranslation } from '@/hooks/use-translation';
@@ -35,8 +36,14 @@ export function NavSection({
     const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
-        <SidebarGroup className="py-1.5">
-            {label && <SidebarGroupLabel>{t(label)}</SidebarGroupLabel>}
+        <SidebarGroup className="py-1.5 group-data-[collapsible=icon]:py-1">
+            {label && (
+                <>
+                    <SidebarGroupLabel>{t(label)}</SidebarGroupLabel>
+                    {/* In icon mode the heading is replaced by a thin divider. */}
+                    <SidebarSeparator className="mx-auto mb-1 hidden group-data-[collapsible=icon]:block data-[orientation=horizontal]:w-6" />
+                </>
+            )}
             <SidebarGroupContent>
                 <SidebarMenu>
                     {items.map((item) => {

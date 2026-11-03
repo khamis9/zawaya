@@ -379,7 +379,7 @@ function SidebarContent({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="sidebar-content"
       data-sidebar="content"
       className={cn(
-        "flex min-h-0 flex-1 flex-col gap-1 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
+        "flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto overscroll-contain",
         className
       )}
       {...props}
@@ -411,7 +411,7 @@ function SidebarGroupLabel({
       data-sidebar="group-label"
       className={cn(
         "flex h-8 shrink-0 items-center rounded-md px-3 text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase outline-hidden ring-sidebar-ring transition-[margin,opacity] duration-200 ease-out focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
-        "group-data-[collapsible=icon]:pointer-events-none group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 group-data-[collapsible=icon]:select-none",
+        "group-data-[collapsible=icon]:hidden",
         className
       )}
       {...props}
@@ -479,7 +479,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-3 overflow-hidden rounded-lg px-3 text-start text-sm text-sidebar-foreground/85 outline-hidden ring-sidebar-ring transition-[width,height,padding,background-color,color] duration-150 ease-out focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 [&>span:last-child]:truncate [&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:text-muted-foreground [&>svg]:transition-colors",
+  "peer/menu-button flex w-full items-center gap-3 overflow-hidden rounded-lg px-3 text-start text-sm text-sidebar-foreground/85 outline-hidden ring-sidebar-ring transition-[width,height,padding,background-color,color] duration-150 ease-out focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pe-8 [&>span:last-child]:truncate group-data-[collapsible=icon]:[&>span]:sr-only [&>svg]:size-[1.125rem] [&>svg]:shrink-0 [&>svg]:text-muted-foreground [&>svg]:transition-colors",
   {
     variants: {
       variant: {
