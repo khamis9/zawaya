@@ -1,0 +1,235 @@
+import type { RouteDefinition } from '@/wayfinder';
+import type { LucideIcon } from 'lucide-react';
+import {
+    BookUser,
+    ClipboardList,
+    Factory,
+    Handshake,
+    LayoutDashboard,
+    PackageSearch,
+    ReceiptText,
+    Settings2,
+    ShieldCheck,
+    Sofa,
+    Truck,
+    Users,
+    Warehouse,
+    Wrench,
+} from 'lucide-react';
+import type { TranslationKey } from '@/lib/i18n';
+import type { Permission } from '@/lib/permissions';
+import { dashboard } from '@/routes';
+import { index as adminSettingsIndex } from '@/routes/admin/settings';
+import { index as adminUsersIndex } from '@/routes/admin/users';
+import { index as customerAccountsIndex } from '@/routes/customer-accounts';
+import { index as customersIndex } from '@/routes/customers';
+import { index as deliveriesIndex } from '@/routes/deliveries';
+import { index as maintenanceIndex } from '@/routes/maintenance';
+import { index as modelsIndex } from '@/routes/models';
+import { index as preformsIndex } from '@/routes/preforms';
+import { index as productionOrdersIndex } from '@/routes/production-orders';
+import { index as showroomOrdersIndex } from '@/routes/showroom-orders';
+import { index as supplierOrdersIndex } from '@/routes/supplier-orders';
+import { index as suppliersIndex } from '@/routes/suppliers';
+import { index as warehouseIndex } from '@/routes/warehouse';
+
+export type ModuleKey =
+    | 'preforms'
+    | 'production_orders'
+    | 'showroom_orders'
+    | 'deliveries'
+    | 'warehouse'
+    | 'supplier_orders'
+    | 'maintenance'
+    | 'customer_accounts'
+    | 'models'
+    | 'customers'
+    | 'suppliers'
+    | 'users'
+    | 'settings';
+
+export type RoadmapPhase = 1 | 2;
+
+export type ModuleDefinition = {
+    key: ModuleKey;
+    title: TranslationKey;
+    description: TranslationKey;
+    href: () => RouteDefinition<'get'>;
+    icon: LucideIcon;
+    permission: Permission;
+    phase: RoadmapPhase;
+};
+
+export type NavGroup = {
+    key: string;
+    title: TranslationKey;
+    items: ModuleDefinition[];
+};
+
+export const dashboardNavItem = {
+    title: 'nav.dashboard',
+    href: dashboard,
+    icon: LayoutDashboard,
+} as const satisfies {
+    title: TranslationKey;
+    href: () => RouteDefinition<'get'>;
+    icon: LucideIcon;
+};
+
+/**
+ * Every business module, in sidebar order. Pages, the dashboard and the
+ * sidebar all read from here so titles, icons and permissions never drift.
+ */
+export const modules = {
+    preforms: {
+        key: 'preforms',
+        title: 'modules.preforms.title',
+        description: 'modules.preforms.description',
+        href: preformsIndex,
+        icon: ReceiptText,
+        permission: 'preforms.view',
+        phase: 1,
+    },
+    production_orders: {
+        key: 'production_orders',
+        title: 'modules.production_orders.title',
+        description: 'modules.production_orders.description',
+        href: productionOrdersIndex,
+        icon: Factory,
+        permission: 'production_orders.view',
+        phase: 1,
+    },
+    showroom_orders: {
+        key: 'showroom_orders',
+        title: 'modules.showroom_orders.title',
+        description: 'modules.showroom_orders.description',
+        href: showroomOrdersIndex,
+        icon: ClipboardList,
+        permission: 'showroom_orders.view',
+        phase: 1,
+    },
+    deliveries: {
+        key: 'deliveries',
+        title: 'modules.deliveries.title',
+        description: 'modules.deliveries.description',
+        href: deliveriesIndex,
+        icon: Truck,
+        permission: 'deliveries.view',
+        phase: 1,
+    },
+    warehouse: {
+        key: 'warehouse',
+        title: 'modules.warehouse.title',
+        description: 'modules.warehouse.description',
+        href: warehouseIndex,
+        icon: Warehouse,
+        permission: 'warehouse.view',
+        phase: 2,
+    },
+    supplier_orders: {
+        key: 'supplier_orders',
+        title: 'modules.supplier_orders.title',
+        description: 'modules.supplier_orders.description',
+        href: supplierOrdersIndex,
+        icon: PackageSearch,
+        permission: 'supplier_orders.view',
+        phase: 2,
+    },
+    maintenance: {
+        key: 'maintenance',
+        title: 'modules.maintenance.title',
+        description: 'modules.maintenance.description',
+        href: maintenanceIndex,
+        icon: Wrench,
+        permission: 'maintenance.view',
+        phase: 2,
+    },
+    customer_accounts: {
+        key: 'customer_accounts',
+        title: 'modules.customer_accounts.title',
+        description: 'modules.customer_accounts.description',
+        href: customerAccountsIndex,
+        icon: BookUser,
+        permission: 'customer_accounts.view',
+        phase: 2,
+    },
+    models: {
+        key: 'models',
+        title: 'modules.models.title',
+        description: 'modules.models.description',
+        href: modelsIndex,
+        icon: Sofa,
+        permission: 'models.view',
+        phase: 1,
+    },
+    customers: {
+        key: 'customers',
+        title: 'modules.customers.title',
+        description: 'modules.customers.description',
+        href: customersIndex,
+        icon: Users,
+        permission: 'customers.view',
+        phase: 1,
+    },
+    suppliers: {
+        key: 'suppliers',
+        title: 'modules.suppliers.title',
+        description: 'modules.suppliers.description',
+        href: suppliersIndex,
+        icon: Handshake,
+        permission: 'suppliers.view',
+        phase: 1,
+    },
+    users: {
+        key: 'users',
+        title: 'modules.users.title',
+        description: 'modules.users.description',
+        href: adminUsersIndex,
+        icon: ShieldCheck,
+        permission: 'users.view',
+        phase: 1,
+    },
+    settings: {
+        key: 'settings',
+        title: 'modules.settings.title',
+        description: 'modules.settings.description',
+        href: adminSettingsIndex,
+        icon: Settings2,
+        permission: 'settings.manage',
+        phase: 1,
+    },
+} as const satisfies Record<ModuleKey, ModuleDefinition>;
+
+export const navGroups: NavGroup[] = [
+    {
+        key: 'sales',
+        title: 'nav.groups.sales',
+        items: [modules.preforms, modules.production_orders],
+    },
+    {
+        key: 'operations',
+        title: 'nav.groups.operations',
+        items: [
+            modules.showroom_orders,
+            modules.deliveries,
+            modules.warehouse,
+            modules.supplier_orders,
+            modules.maintenance,
+        ],
+    },
+    {
+        key: 'finance',
+        title: 'nav.groups.finance',
+        items: [modules.customer_accounts],
+    },
+    {
+        key: 'catalog',
+        title: 'nav.groups.catalog',
+        items: [modules.models, modules.customers, modules.suppliers],
+    },
+    {
+        key: 'administration',
+        title: 'nav.groups.administration',
+        items: [modules.users, modules.settings],
+    },
+];

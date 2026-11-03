@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Enums;
+
+/**
+ * Every permission in the application, named `module.action`.
+ *
+ * Keep in sync with resources/js/lib/permissions.ts (enforced by PermissionParityTest).
+ */
+enum PermissionName: string
+{
+    case PreformsView = 'preforms.view';
+    case PreformsCreate = 'preforms.create';
+    case PreformsUpdate = 'preforms.update';
+    case PreformsDelete = 'preforms.delete';
+
+    case ProductionOrdersView = 'production_orders.view';
+    case ProductionOrdersCreate = 'production_orders.create';
+    case ProductionOrdersUpdate = 'production_orders.update';
+    case ProductionOrdersDelete = 'production_orders.delete';
+
+    case ShowroomOrdersView = 'showroom_orders.view';
+    case ShowroomOrdersCreate = 'showroom_orders.create';
+    case ShowroomOrdersUpdate = 'showroom_orders.update';
+    case ShowroomOrdersDelete = 'showroom_orders.delete';
+
+    case DeliveriesView = 'deliveries.view';
+    case DeliveriesCreate = 'deliveries.create';
+    case DeliveriesUpdate = 'deliveries.update';
+    case DeliveriesDelete = 'deliveries.delete';
+
+    case WarehouseView = 'warehouse.view';
+    case WarehouseCreate = 'warehouse.create';
+    case WarehouseUpdate = 'warehouse.update';
+    case WarehouseDelete = 'warehouse.delete';
+
+    case SupplierOrdersView = 'supplier_orders.view';
+    case SupplierOrdersCreate = 'supplier_orders.create';
+    case SupplierOrdersUpdate = 'supplier_orders.update';
+    case SupplierOrdersDelete = 'supplier_orders.delete';
+
+    case MaintenanceView = 'maintenance.view';
+    case MaintenanceCreate = 'maintenance.create';
+    case MaintenanceUpdate = 'maintenance.update';
+    case MaintenanceDelete = 'maintenance.delete';
+
+    case CustomerAccountsView = 'customer_accounts.view';
+    case CustomerAccountsCreate = 'customer_accounts.create';
+    case CustomerAccountsUpdate = 'customer_accounts.update';
+    case CustomerAccountsDelete = 'customer_accounts.delete';
+
+    case ModelsView = 'models.view';
+    case ModelsCreate = 'models.create';
+    case ModelsUpdate = 'models.update';
+    case ModelsDelete = 'models.delete';
+    case ModelsViewCost = 'models.view_cost';
+
+    case CustomersView = 'customers.view';
+    case CustomersCreate = 'customers.create';
+    case CustomersUpdate = 'customers.update';
+    case CustomersDelete = 'customers.delete';
+
+    case SuppliersView = 'suppliers.view';
+    case SuppliersCreate = 'suppliers.create';
+    case SuppliersUpdate = 'suppliers.update';
+    case SuppliersDelete = 'suppliers.delete';
+
+    case UsersView = 'users.view';
+    case UsersCreate = 'users.create';
+    case UsersUpdate = 'users.update';
+    case UsersDelete = 'users.delete';
+
+    case SettingsManage = 'settings.manage';
+
+    /**
+     * All permission names as plain strings.
+     *
+     * @return list<string>
+     */
+    public static function values(): array
+    {
+        return array_map(fn (self $permission): string => $permission->value, self::cases());
+    }
+}

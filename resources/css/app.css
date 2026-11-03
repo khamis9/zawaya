@@ -1,0 +1,309 @@
+@import 'tailwindcss';
+
+@import 'tw-animate-css';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Zawaya design tokens: "warm minimalism / quiet luxury".
+ * Layered cream surfaces, ink text, caramel as the single accent.
+ * Caramel (#CA9768) never carries text on cream; use --caramel-ink for that.
+ */
+@theme {
+    --font-sans:
+        'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif,
+        'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+        'Noto Color Emoji';
+    --font-heading:
+        'Playfair Display', 'Noto Naskh Arabic', ui-serif, Georgia, serif;
+
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --radius-2xl: calc(var(--radius) + 8px);
+
+    --shadow-soft: var(--elevation-soft);
+    --shadow-raised: var(--elevation-raised);
+
+    --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-caramel: var(--caramel);
+    --color-caramel-ink: var(--caramel-ink);
+    --color-caramel-soft: var(--caramel-soft);
+
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-danger: var(--danger);
+    --color-danger-soft: var(--danger-soft);
+    --color-info: var(--info);
+    --color-info-soft: var(--info-soft);
+    --color-neutral-ink: var(--neutral-ink);
+    --color-neutral-soft: var(--neutral-soft);
+    --color-brand-ink: var(--brand-ink);
+    --color-brand-soft: var(--brand-soft);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+
+    --animate-enter: enter-rise 260ms var(--ease-out-quint) both;
+
+    @keyframes enter-rise {
+        from {
+            opacity: 0;
+            transform: translateY(6px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+}
+
+:root {
+    --radius: 0.75rem;
+
+    /* Brand */
+    --caramel: #ca9768;
+    --caramel-ink: #8f6338;
+    --caramel-soft: #f3e7d7;
+
+    /* Surfaces: cream page, lighter paper cards, off-white chrome */
+    --background: #fffdf0;
+    --foreground: #111111;
+    --card: #fffef8;
+    --card-foreground: #111111;
+    --popover: #fffef8;
+    --popover-foreground: #111111;
+    --primary: #ca9768;
+    --primary-foreground: #111111;
+    --secondary: #f3eee3;
+    --secondary-foreground: #111111;
+    --muted: #f4f0e6;
+    --muted-foreground: #6b6258;
+    --accent: #f1eadb;
+    --accent-foreground: #111111;
+    --destructive: #b42318;
+    --destructive-foreground: #ffffff;
+    --border: #e8e0cf;
+    --input: #d9cfbb;
+    --ring: #ca9768;
+
+    /* Status inks (text) on their soft tints, all ≥ 4.5:1 */
+    --success: #3f6b4a;
+    --success-soft: #e8efe5;
+    --warning: #8a5a12;
+    --warning-soft: #f7ecd7;
+    --danger: #b42318;
+    --danger-soft: #fae5e0;
+    --info: #2d5b7a;
+    --info-soft: #e3ecf2;
+    --neutral-ink: #5e5850;
+    --neutral-soft: #efebe3;
+    --brand-ink: #7a5129;
+    --brand-soft: #f5ebdd;
+
+    --chart-1: #ca9768;
+    --chart-2: #3f6b4a;
+    --chart-3: #2d5b7a;
+    --chart-4: #8a5a12;
+    --chart-5: #6b6258;
+
+    --sidebar: #f7f4ef;
+    --sidebar-foreground: #111111;
+    --sidebar-primary: #ca9768;
+    --sidebar-primary-foreground: #111111;
+    --sidebar-accent: #efe8da;
+    --sidebar-accent-foreground: #111111;
+    --sidebar-border: #e6decd;
+    --sidebar-ring: #ca9768;
+
+    --elevation-soft:
+        0 1px 2px rgb(52 38 20 / 0.04), 0 2px 10px -4px rgb(52 38 20 / 0.08);
+    --elevation-raised:
+        0 1px 2px rgb(52 38 20 / 0.05), 0 16px 40px -16px rgb(52 38 20 / 0.22);
+}
+
+.dark {
+    --caramel: #ca9768;
+    --caramel-ink: #d9ae84;
+    --caramel-soft: #2b241c;
+
+    --background: #0f0e0c;
+    --foreground: #f7f4ef;
+    --card: #181613;
+    --card-foreground: #f7f4ef;
+    --popover: #1b1916;
+    --popover-foreground: #f7f4ef;
+    --primary: #ca9768;
+    --primary-foreground: #111111;
+    --secondary: #24211d;
+    --secondary-foreground: #f7f4ef;
+    --muted: #201d19;
+    --muted-foreground: #a39a8e;
+    --accent: #2a2621;
+    --accent-foreground: #f7f4ef;
+    --destructive: #e5715f;
+    --destructive-foreground: #111111;
+    --border: #2c2823;
+    --input: #3a352f;
+    --ring: #ca9768;
+
+    --success: #8dbf97;
+    --success-soft: #1c2a1f;
+    --warning: #e0b060;
+    --warning-soft: #2e2414;
+    --danger: #f08a7a;
+    --danger-soft: #331a16;
+    --info: #8db8d6;
+    --info-soft: #172430;
+    --neutral-ink: #bdb4a8;
+    --neutral-soft: #26231f;
+    --brand-ink: #d9ae84;
+    --brand-soft: #2a2118;
+
+    --chart-1: #ca9768;
+    --chart-2: #8dbf97;
+    --chart-3: #8db8d6;
+    --chart-4: #e0b060;
+    --chart-5: #a39a8e;
+
+    --sidebar: #131210;
+    --sidebar-foreground: #f7f4ef;
+    --sidebar-primary: #ca9768;
+    --sidebar-primary-foreground: #111111;
+    --sidebar-accent: #24201c;
+    --sidebar-accent-foreground: #f7f4ef;
+    --sidebar-border: #2a2622;
+    --sidebar-ring: #ca9768;
+
+    --elevation-soft:
+        0 1px 2px rgb(0 0 0 / 0.3), 0 2px 10px -4px rgb(0 0 0 / 0.4);
+    --elevation-raised:
+        0 1px 2px rgb(0 0 0 / 0.35), 0 16px 40px -16px rgb(0 0 0 / 0.6);
+}
+
+/*
+ * Arabic: taller line boxes for the script, and no letter-spacing
+ * (tracking breaks the joins between Arabic letters).
+ */
+html:lang(ar) {
+    --text-xs--line-height: 1.6;
+    --text-sm--line-height: 1.65;
+    --text-base--line-height: 1.7;
+    --text-lg--line-height: 1.65;
+    --tracking-tighter: 0em;
+    --tracking-tight: 0em;
+    --tracking-wide: 0em;
+    --tracking-wider: 0em;
+    --tracking-widest: 0em;
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        @apply bg-background font-sans text-foreground antialiased;
+        font-optical-sizing: auto;
+    }
+
+    h1,
+    h2,
+    h3 {
+        text-wrap: balance;
+    }
+
+    ::selection {
+        background-color: color-mix(in oklab, var(--caramel) 32%, transparent);
+    }
+}
+
+/* Numbers that line up: tables, money, stats. */
+@utility tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Thin caramel corner marks ("zawaya" = corners), framing key moments. */
+@utility corner-frame {
+    position: relative;
+
+    /* The marks inherit the host's corner radius so the arc hugs its corner. */
+    &::before,
+    &::after {
+        content: '';
+        position: absolute;
+        width: 2.25rem;
+        height: 2.25rem;
+        pointer-events: none;
+        border-color: var(--caramel);
+        border-style: solid;
+        opacity: 0.9;
+    }
+
+    &::before {
+        inset-block-start: -1px;
+        inset-inline-start: -1px;
+        border-block-start-width: 1.5px;
+        border-inline-start-width: 1.5px;
+        border-start-start-radius: inherit;
+    }
+
+    &::after {
+        inset-block-end: -1px;
+        inset-inline-end: -1px;
+        border-block-end-width: 1.5px;
+        border-inline-end-width: 1.5px;
+        border-end-end-radius: inherit;
+    }
+}

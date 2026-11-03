@@ -1,0 +1,67 @@
+import { Link } from '@inertiajs/react';
+import type { LucideIcon } from 'lucide-react';
+import {
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+} from '@/components/ui/sidebar';
+import { useCurrentUrl } from '@/hooks/use-current-url';
+import { useTranslation } from '@/hooks/use-translation';
+import type { TranslationKey } from '@/lib/i18n';
+import type { RouteDefinition } from '@/wayfinder';
+
+export type NavLinkItem = {
+    title: TranslationKey;
+    href: () => RouteDefinition<'get'>;
+    icon: LucideIcon;
+};
+
+type NavSectionProps = {
+    label?: TranslationKey;
+    items: readonly NavLinkItem[];
+    /** Match nested URLs too (e.g. /preforms/12 keeps "Preforms" active). */
+    matchChildren?: boolean;
+};
+
+export function NavSection({
+    label,
+    items,
+    matchChildren = true,
+}: NavSectionProps) {
+    const { t } = useTranslation();
+    const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
+
+    return (
+        <SidebarGroup className="py-1.5">
+            {label && <SidebarGroupLabel>{t(label)}</SidebarGroupLabel>}
+            <SidebarGroupContent>
+                <SidebarMenu>
+                    {items.map((item) => {
+                        const href = item.href();
+                        const isActive = matchChildren
+                            ? isCurrentOrParentUrl(href)
+                            : isCurrentUrl(href);
+
+                        return (
+                            <SidebarMenuItem key={item.title}>
+                                <SidebarMenuButton
+                                    asChild
+                                    isActive={isActive}
+                                    tooltip={t(item.title)}
+                                >
+                                    <Link href={href} prefetch>
+                                        <item.icon aria-hidden="true" />
+                                        <span>{t(item.title)}</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                        );
+                    })}
+                </SidebarMenu>
+            </SidebarGroupContent>
+        </SidebarGroup>
+    );
+}

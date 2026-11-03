@@ -1,0 +1,97 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Enums\Locale;
+use App\Enums\PermissionName;
+use App\Enums\RoleName;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Middleware;
+use Spatie\Permission\Models\Permission;
+
+class HandleInertiaRequests extends Middleware
+{
+    /**
+     * The root template that's loaded on the first page visit.
+     *
+     * @see https://inertiajs.com/server-side-setup#root-template
+     *
+     * @var string
+     */
+    protected $rootView = 'app';
+
+    /**
+     * Determines the current asset version.
+     *
+     * @see https://inertiajs.com/asset-versioning
+     */
+    public function version(Request $request): ?string
+    {
+        return parent::version($request);
+    }
+
+    /**
+     * Define the props that are shared by default.
+     *
+     * @see https://inertiajs.com/shared-data
+     *
+     * @return array<string, mixed>
+     */
+    public function share(Request $request): array
+    {
+        $locale = Locale::tryFrom(app()->getLocale()) ?? Locale::default();
+        $user = $request->user();
+
+        return [
+            ...parent::share($request),
+            'name' => config('app.name'),
+            'locale' => $locale->value,
+            'direction' => $locale->direction(),
+            'translations' => Inertia::once(fn (): array => $this->translations($locale))
+                ->as("translations.{$locale->value}"),
+            'auth' => [
+                'user' => $user instanceof User ? $user->only('id', 'name', 'email') : null,
+                'roles' => $user instanceof User ? $user->getRoleNames()->values()->all() : [],
+                'permissions' => $user instanceof User ? $this->permissionsFor($user) : [],
+            ],
+            'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+        ];
+    }
+
+    /**
+     * Load the JSON translation catalogue for the given locale.
+     *
+     * @return array<string, string>
+     */
+    private function translations(Locale $locale): array
+    {
+        $path = lang_path("{$locale->value}.json");
+
+        if (! is_file($path)) {
+            return [];
+        }
+
+        /** @var array<string, string> $translations */
+        $translations = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+
+        return $translations;
+    }
+
+    /**
+     * The permission names the frontend uses to decide what to show.
+     *
+     * @return list<string>
+     */
+    private function permissionsFor(User $user): array
+    {
+        if ($user->hasRole(RoleName::Admin)) {
+            return PermissionName::values();
+        }
+
+        return array_values($user->getAllPermissions()
+            ->map(fn (Permission $permission): string => $permission->name)
+            ->all());
+    }
+}

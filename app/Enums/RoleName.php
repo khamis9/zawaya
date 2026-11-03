@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Enums;
+
+enum RoleName: string
+{
+    case Admin = 'admin';
+    case Sales = 'sales';
+    case Accounting = 'accounting';
+    case Factory = 'factory';
+
+    /**
+     * The permissions granted to this role by default (see the matrix in CLAUDE.md).
+     *
+     * @return list<PermissionName>
+     */
+    public function defaultPermissions(): array
+    {
+        return match ($this) {
+            self::Admin => PermissionName::cases(),
+            self::Sales => [
+                PermissionName::PreformsView,
+                PermissionName::PreformsCreate,
+                PermissionName::PreformsUpdate,
+                PermissionName::ProductionOrdersView,
+                PermissionName::ProductionOrdersCreate,
+                PermissionName::ProductionOrdersUpdate,
+                PermissionName::ShowroomOrdersView,
+                PermissionName::ShowroomOrdersCreate,
+                PermissionName::ShowroomOrdersUpdate,
+                PermissionName::DeliveriesView,
+                PermissionName::WarehouseView,
+                PermissionName::MaintenanceView,
+                PermissionName::MaintenanceCreate,
+                PermissionName::ModelsView,
+                PermissionName::CustomersView,
+                PermissionName::CustomersCreate,
+                PermissionName::CustomersUpdate,
+            ],
+            self::Accounting => [
+                PermissionName::PreformsView,
+                PermissionName::SupplierOrdersView,
+                PermissionName::SupplierOrdersCreate,
+                PermissionName::SupplierOrdersUpdate,
+                PermissionName::CustomerAccountsView,
+                PermissionName::CustomerAccountsCreate,
+                PermissionName::CustomerAccountsUpdate,
+                PermissionName::ModelsView,
+                PermissionName::CustomersView,
+                PermissionName::SuppliersView,
+            ],
+            self::Factory => [
+                PermissionName::ProductionOrdersView,
+            ],
+        };
+    }
+}
