@@ -12,6 +12,7 @@ void createInertiaApp({
     layout: (name) => {
         switch (true) {
             case name.startsWith('auth/'):
+            case name.startsWith('errors/'):
                 return [RootLayout, AuthLayout];
             case name.startsWith('settings/'):
                 return [RootLayout, AppLayout, SettingsLayout];

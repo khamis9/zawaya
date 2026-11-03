@@ -55,7 +55,7 @@ test('users cannot delete their own account', function () {
 
     $this->actingAs($user)
         ->delete('/settings/profile', ['password' => 'password'])
-        ->assertMethodNotAllowed();
+        ->assertNotFound();
 
     expect($user->fresh())->not->toBeNull();
 });

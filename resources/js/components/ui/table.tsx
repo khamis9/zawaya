@@ -2,11 +2,58 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+/**
+ * Tracks whether a horizontally scrollable element has hidden content at its
+ * inline-start or inline-end. Works in RTL, where scrollLeft is negative.
+ */
+function useScrollEdges() {
+  const ref = React.useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = React.useState({ start: false, end: false })
+
+  React.useEffect(() => {
+    const element = ref.current
+
+    if (!element) {
+      return
+    }
+
+    const update = () => {
+      const offset = Math.abs(element.scrollLeft)
+      const max = element.scrollWidth - element.clientWidth
+
+      setEdges({ start: offset > 1, end: max - offset > 1 })
+    }
+
+    update()
+    element.addEventListener("scroll", update, { passive: true })
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+
+    return () => {
+      element.removeEventListener("scroll", update)
+      observer.disconnect()
+    }
+  }, [])
+
+  return { ref, edges }
+}
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
+  const { ref, edges } = useScrollEdges()
+
   return (
     <div
+      ref={ref}
       data-slot="table-container"
-      className="relative w-full overflow-x-auto"
+      data-scroll-start={edges.start || undefined}
+      data-scroll-end={edges.end || undefined}
+      className={cn(
+        "relative w-full overflow-x-auto overscroll-x-contain",
+        // Fade the edge that has more columns, so a cut-off column reads as scrollable.
+        "data-[scroll-end]:[--fade-end:2.5rem] data-[scroll-start]:[--fade-start:2.5rem]",
+        "[mask-image:linear-gradient(to_var(--fade-dir,right),transparent,black_var(--fade-start,0px),black_calc(100%_-_var(--fade-end,0px)),transparent)]",
+        "rtl:[--fade-dir:left]"
+      )}
     >
       <table
         data-slot="table"

@@ -125,7 +125,6 @@ export function DataTable<TData extends RowData>({
     const firstRow = totalRows === 0 ? 0 : pageIndex * currentPageSize + 1;
     const lastRow = Math.min((pageIndex + 1) * currentPageSize, totalRows);
     const isFiltering = search.trim() !== '';
-    const columnCount = table.getAllLeafColumns().length;
 
     const showToolbar = searchable || toolbar;
 
@@ -204,7 +203,7 @@ export function DataTable<TData extends RowData>({
                                                     type="button"
                                                     onClick={header.column.getToggleSortingHandler()}
                                                     className={cn(
-                                                        '-mx-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:outline-none',
+                                                        '-mx-2 inline-flex h-8 items-center gap-1.5 rounded-md px-2 transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:outline-none pointer-coarse:h-11',
                                                         sorted &&
                                                             'text-foreground',
                                                         meta?.align === 'end' &&
@@ -235,167 +234,161 @@ export function DataTable<TData extends RowData>({
                         ))}
                     </TableHeader>
                     <TableBody>
-                        {loading ? (
-                            Array.from({ length: 5 }, (_, index) => (
-                                <TableRow
-                                    key={`skeleton-${index}`}
-                                    className="hover:bg-transparent"
-                                >
-                                    {table.getAllLeafColumns().map((column) => (
-                                        <TableCell
-                                            key={column.id}
-                                            className={metaClasses(
-                                                column.columnDef.meta as
-                                                    | DataTableColumnMeta
-                                                    | undefined,
-                                            )}
-                                        >
-                                            <Skeleton className="h-4 w-full max-w-32" />
-                                        </TableCell>
-                                    ))}
-                                </TableRow>
-                            ))
-                        ) : rows.length > 0 ? (
-                            rows.map((row) => (
-                                <TableRow key={row.id}>
-                                    {row.getAllCells().map((cell) => (
-                                        <TableCell
-                                            key={cell.id}
-                                            className={metaClasses(
-                                                cell.column.columnDef.meta as
-                                                    | DataTableColumnMeta
-                                                    | undefined,
-                                            )}
-                                        >
-                                            <table.FlexRender cell={cell} />
-                                        </TableCell>
-                                    ))}
-                                </TableRow>
-                            ))
-                        ) : (
-                            <TableRow className="hover:bg-transparent">
-                                <TableCell
-                                    colSpan={columnCount}
-                                    className="h-auto p-0 whitespace-normal"
-                                >
-                                    {isFiltering ? (
-                                        <EmptyState
-                                            variant="plain"
-                                            icon={Search}
-                                            title={t('table.no_results_title')}
-                                            description={t(
-                                                'table.no_results_description',
-                                                { query: search.trim() },
-                                            )}
-                                            action={
-                                                <Button
-                                                    variant="outline"
-                                                    onClick={() =>
-                                                        setSearch('')
-                                                    }
-                                                >
-                                                    {t('table.clear_search')}
-                                                </Button>
-                                            }
-                                        />
-                                    ) : (
-                                        <EmptyState
-                                            variant="plain"
-                                            icon={emptyIcon}
-                                            title={
-                                                emptyTitle ??
-                                                t('table.empty_title')
-                                            }
-                                            description={
-                                                emptyDescription ??
-                                                t('table.empty_description')
-                                            }
-                                            action={emptyAction}
-                                        />
-                                    )}
-                                </TableCell>
-                            </TableRow>
-                        )}
+                        {loading
+                            ? Array.from({ length: 5 }, (_, index) => (
+                                  <TableRow
+                                      key={`skeleton-${index}`}
+                                      className="hover:bg-transparent"
+                                  >
+                                      {table
+                                          .getAllLeafColumns()
+                                          .map((column) => (
+                                              <TableCell
+                                                  key={column.id}
+                                                  className={metaClasses(
+                                                      column.columnDef.meta as
+                                                          | DataTableColumnMeta
+                                                          | undefined,
+                                                  )}
+                                              >
+                                                  <Skeleton className="h-4 w-full max-w-32" />
+                                              </TableCell>
+                                          ))}
+                                  </TableRow>
+                              ))
+                            : rows.map((row) => (
+                                  <TableRow key={row.id}>
+                                      {row.getAllCells().map((cell) => (
+                                          <TableCell
+                                              key={cell.id}
+                                              className={metaClasses(
+                                                  cell.column.columnDef.meta as
+                                                      | DataTableColumnMeta
+                                                      | undefined,
+                                              )}
+                                          >
+                                              <table.FlexRender cell={cell} />
+                                          </TableCell>
+                                      ))}
+                                  </TableRow>
+                              ))}
                     </TableBody>
                 </Table>
+
+                {/* Outside the scroll area so it stays centred on narrow screens. */}
+                {!loading &&
+                    rows.length === 0 &&
+                    (isFiltering ? (
+                        <EmptyState
+                            variant="plain"
+                            icon={Search}
+                            title={t('table.no_results_title')}
+                            description={t('table.no_results_description', {
+                                query: search.trim(),
+                            })}
+                            action={
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setSearch('')}
+                                >
+                                    {t('table.clear_search')}
+                                </Button>
+                            }
+                        />
+                    ) : (
+                        <EmptyState
+                            variant="plain"
+                            icon={emptyIcon}
+                            title={emptyTitle ?? t('table.empty_title')}
+                            description={
+                                emptyDescription ?? t('table.empty_description')
+                            }
+                            action={emptyAction}
+                        />
+                    ))}
             </div>
 
             {!loading && totalRows > 0 && (
-                <div className="flex flex-col gap-3 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-                    <p className="tabular" aria-live="polite">
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-muted-foreground">
+                    <p
+                        className="me-auto whitespace-nowrap tabular"
+                        aria-live="polite"
+                    >
                         {t('table.showing', {
                             from: formatNumber(firstRow),
                             to: formatNumber(lastRow),
                             total: formatNumber(totalRows),
                         })}
                     </p>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <div className="flex items-center gap-2">
-                            <span id={`${searchId}-page-size`}>
-                                {t('table.rows_per_page')}
-                            </span>
-                            <Select
-                                value={String(currentPageSize)}
-                                onValueChange={(value) =>
-                                    table.setPageSize(Number(value))
-                                }
+                    <div className="flex items-center gap-2">
+                        <span
+                            id={`${searchId}-page-size`}
+                            className="whitespace-nowrap"
+                        >
+                            {t('table.rows_per_page')}
+                        </span>
+                        <Select
+                            value={String(currentPageSize)}
+                            onValueChange={(value) =>
+                                table.setPageSize(Number(value))
+                            }
+                        >
+                            <SelectTrigger
+                                size="sm"
+                                className="w-20 tabular"
+                                aria-labelledby={`${searchId}-page-size`}
                             >
-                                <SelectTrigger
-                                    size="sm"
-                                    className="w-20 tabular"
-                                    aria-labelledby={`${searchId}-page-size`}
-                                >
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {PAGE_SIZES.map((size) => (
-                                        <SelectItem
-                                            key={size}
-                                            value={String(size)}
-                                            className="tabular"
-                                        >
-                                            {size}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <span className="tabular">
+                                {/* Explicit text: Radix only mirrors the item label after the list has mounted. */}
+                                <SelectValue>{currentPageSize}</SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                                {PAGE_SIZES.map((size) => (
+                                    <SelectItem
+                                        key={size}
+                                        value={String(size)}
+                                        className="tabular"
+                                    >
+                                        {size}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <span className="whitespace-nowrap tabular">
                             {t('table.page_of', {
                                 page: formatNumber(pageIndex + 1),
                                 pages: formatNumber(pageCount),
                             })}
                         </span>
-                        <div className="flex items-center gap-1">
-                            <Button
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => table.previousPage()}
-                                disabled={!table.getCanPreviousPage()}
-                            >
-                                <ChevronLeft
-                                    aria-hidden="true"
-                                    className="rtl:-scale-x-100"
-                                />
-                                <span className="sr-only">
-                                    {t('table.previous_page')}
-                                </span>
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="icon-sm"
-                                onClick={() => table.nextPage()}
-                                disabled={!table.getCanNextPage()}
-                            >
-                                <ChevronRight
-                                    aria-hidden="true"
-                                    className="rtl:-scale-x-100"
-                                />
-                                <span className="sr-only">
-                                    {t('table.next_page')}
-                                </span>
-                            </Button>
-                        </div>
+                        <Button
+                            variant="outline"
+                            size="icon-sm"
+                            onClick={() => table.previousPage()}
+                            disabled={!table.getCanPreviousPage()}
+                        >
+                            <ChevronLeft
+                                aria-hidden="true"
+                                className="rtl:-scale-x-100"
+                            />
+                            <span className="sr-only">
+                                {t('table.previous_page')}
+                            </span>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            size="icon-sm"
+                            onClick={() => table.nextPage()}
+                            disabled={!table.getCanNextPage()}
+                        >
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="rtl:-scale-x-100"
+                            />
+                            <span className="sr-only">
+                                {t('table.next_page')}
+                            </span>
+                        </Button>
                     </div>
                 </div>
             )}

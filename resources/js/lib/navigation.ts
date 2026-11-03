@@ -57,7 +57,10 @@ export type ModuleDefinition = {
     href: () => RouteDefinition<'get'>;
     icon: LucideIcon;
     permission: Permission;
+    /** Internal roadmap phase (see CLAUDE.md). Never shown to users. */
     phase: RoadmapPhase;
+    /** Whether the module is built. Unbuilt modules show a "Coming soon" badge. */
+    available: boolean;
 };
 
 export type NavGroup = {
@@ -89,6 +92,7 @@ export const modules = {
         icon: ReceiptText,
         permission: 'preforms.view',
         phase: 1,
+        available: false,
     },
     production_orders: {
         key: 'production_orders',
@@ -98,6 +102,7 @@ export const modules = {
         icon: Factory,
         permission: 'production_orders.view',
         phase: 1,
+        available: false,
     },
     showroom_orders: {
         key: 'showroom_orders',
@@ -107,6 +112,7 @@ export const modules = {
         icon: ClipboardList,
         permission: 'showroom_orders.view',
         phase: 1,
+        available: false,
     },
     deliveries: {
         key: 'deliveries',
@@ -116,6 +122,7 @@ export const modules = {
         icon: Truck,
         permission: 'deliveries.view',
         phase: 1,
+        available: false,
     },
     warehouse: {
         key: 'warehouse',
@@ -125,6 +132,7 @@ export const modules = {
         icon: Warehouse,
         permission: 'warehouse.view',
         phase: 2,
+        available: false,
     },
     supplier_orders: {
         key: 'supplier_orders',
@@ -134,6 +142,7 @@ export const modules = {
         icon: PackageSearch,
         permission: 'supplier_orders.view',
         phase: 2,
+        available: false,
     },
     maintenance: {
         key: 'maintenance',
@@ -143,6 +152,7 @@ export const modules = {
         icon: Wrench,
         permission: 'maintenance.view',
         phase: 2,
+        available: false,
     },
     customer_accounts: {
         key: 'customer_accounts',
@@ -152,6 +162,7 @@ export const modules = {
         icon: BookUser,
         permission: 'customer_accounts.view',
         phase: 2,
+        available: false,
     },
     models: {
         key: 'models',
@@ -161,6 +172,7 @@ export const modules = {
         icon: Sofa,
         permission: 'models.view',
         phase: 1,
+        available: false,
     },
     customers: {
         key: 'customers',
@@ -170,6 +182,7 @@ export const modules = {
         icon: Users,
         permission: 'customers.view',
         phase: 1,
+        available: false,
     },
     suppliers: {
         key: 'suppliers',
@@ -179,6 +192,7 @@ export const modules = {
         icon: Handshake,
         permission: 'suppliers.view',
         phase: 1,
+        available: false,
     },
     users: {
         key: 'users',
@@ -188,6 +202,7 @@ export const modules = {
         icon: ShieldCheck,
         permission: 'users.view',
         phase: 1,
+        available: false,
     },
     settings: {
         key: 'settings',
@@ -197,6 +212,7 @@ export const modules = {
         icon: Settings2,
         permission: 'settings.manage',
         phase: 1,
+        available: false,
     },
 } as const satisfies Record<ModuleKey, ModuleDefinition>;
 

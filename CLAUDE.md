@@ -69,7 +69,11 @@ public/brand/              Logos, marks, wordmarks, favicons
 - **Validation:** Form Requests on the server (translated through `lang/ar/validation.php`; add field names to its `attributes`). On the client, `useZodForm({ schema, defaultValues })`: zod messages follow the UI language automatically, and `form.setServerErrors` maps Inertia `onError` onto fields.
 - **Typed Inertia props.** Shared props are typed in `resources/js/types/global.d.ts`; type every page's props.
 - **Routes:** named routes + Wayfinder (`@/routes/...`, `@/actions/...`). Never hardcode URLs.
-- **Adding a module page:** route in `routes/web.php` with its permission → page in `resources/js/pages/<module>/` → entry in `lib/navigation.ts` (title/description keys, icon, permission, phase) → translations in both JSON files.
+- **Adding a module page:** route in `routes/web.php` with its permission → page in `resources/js/pages/<module>/` → entry in `lib/navigation.ts` (title/description keys, icon, permission, phase) → translations in both JSON files. When the module ships, set `available: true` in `lib/navigation.ts`; that removes its "Coming soon" badge.
+- **Roadmap phases are internal.** `phase` lives only in `lib/navigation.ts` and this file; never render it. Users only see "Coming soon" on modules that aren't built yet.
+- **Error pages.** 403, 404, 419, 500 and 503 render the branded Inertia page `pages/errors/error.tsx` (auth-layout look, translated, button to the dashboard or to login) for full page loads and Inertia visits alike. The logic is in `app/Http/Responses/ErrorPage.php`, registered in `bootstrap/app.php`. A `Route::fallback` keeps unknown URLs inside the `web` middleware so 404s know the visitor's language and session. JSON clients still get JSON, and 500s keep Laravel's detailed page while `APP_DEBUG=true`. Note: Laravel 13 accepts same-origin browser requests without a token (`Sec-Fetch-Site`), so 419 mostly appears for cross-site posts and expired tokens on clients that don't send that header.
+- **SSR-safe rendering.** Pages are server-rendered, and the server cannot know the visitor's theme, viewport or pointer. Express those differences with CSS (`dark:`, breakpoints, `pointer-coarse:`) rather than JS branches; for example, the theme toggle renders both icons and lets `dark:` pick.
+- **Logical positioning gotcha:** `start-*`/`end-*` resolve against the element's *own* direction. Don't put `dir="ltr"` on an absolutely positioned element; wrap its text in an inner `<span dir="ltr">` instead.
 - **Tests:** Pest on PostgreSQL (`zawaya_testing`). Seed roles in tests with `$this->seed(RolesAndPermissionsSeeder::class)`; use `User::factory()->withRole(RoleName::Sales)` and `->arabic()`.
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
@@ -92,7 +96,8 @@ Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners
 - Text must meet WCAG AA (verified for every pair above). Never put caramel text on cream; use `text-caramel-ink`.
 - Fonts: **IBM Plex Sans Arabic** for UI and data (`font-sans`); **Playfair Display** + **Noto Naskh Arabic** for headings (`font-heading`, page titles and display only). Arabic gets taller line-heights and zero letter-spacing automatically.
 - Logos: `<BrandLogo variant="logo" | "mark" | "wordmark">` swaps the color and white artwork with the theme.
-- Touch: interactive controls are ≥44px on touch devices (`pointer-coarse:` sizes are built into Button, Input, Select, nav).
+- Touch: interactive controls are ≥44px on touch devices (`pointer-coarse:` sizes are built into Button, Input, Select, Tabs, table sort headers, dialog and sheet close buttons, and nav). Fine-pointer-only extras (such as the `Ctrl K` hint) use `pointer-fine:`.
+- Responsive: phones (<768px) get the sidebar as a start-side sheet and search as an icon button that opens a dialog. Wide tables scroll horizontally, with a fade on the edge that hides more columns. Check every page at 375, 768 and 1024px in both directions.
 - Statuses: `active` → success, `pending` (معلقة) → warning, `archived` → neutral.
 - Building blocks: `PageHeader`, `DataTable`, `StatusBadge`, `EmptyState`, `ConfirmDialog`, form fields, `Money`, `DateDisplay`, sonner toasts. Review them all at **`/styleguide`** (admin, local env only).
 

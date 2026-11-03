@@ -22,11 +22,11 @@ export function ModulePlaceholder({ module }: { module: ModuleKey }) {
                     title={t(definition.title)}
                     description={t(definition.description)}
                     meta={
-                        <StatusBadge variant="brand">
-                            {t('placeholder.phase', {
-                                phase: definition.phase,
-                            })}
-                        </StatusBadge>
+                        definition.available ? undefined : (
+                            <StatusBadge variant="neutral">
+                                {t('modules.coming_soon')}
+                            </StatusBadge>
+                        )
                     }
                 />
 

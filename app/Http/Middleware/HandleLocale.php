@@ -24,25 +24,41 @@ class HandleLocale
      */
     public function handle(Request $request, Closure $next): Response
     {
-        $locale = $this->resolveLocale($request);
+        static::apply($request);
+
+        return $next($request);
+    }
+
+    /**
+     * Resolve the locale for the request, make it the app locale and share it
+     * with the root view. Also used when rendering error pages, which may be
+     * produced before this middleware runs.
+     */
+    public static function apply(Request $request): Locale
+    {
+        $locale = self::resolve($request);
 
         App::setLocale($locale->value);
 
         View::share('locale', $locale->value);
         View::share('direction', $locale->direction());
 
-        return $next($request);
+        return $locale;
     }
 
     /**
-     * Resolve the locale: the user's saved preference, then the session, then the app default.
+     * The user's saved preference, then the session, then the app default.
      */
-    private function resolveLocale(Request $request): Locale
+    private static function resolve(Request $request): Locale
     {
         $user = $request->user();
 
         if ($user instanceof User) {
             return $user->locale;
+        }
+
+        if (! $request->hasSession()) {
+            return Locale::default();
         }
 
         return Locale::tryFrom((string) $request->session()->get(self::SESSION_KEY)) ?? Locale::default();

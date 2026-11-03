@@ -47,6 +47,19 @@
     "dashboard.welcome": "Welcome back, :name",
     "dashboard.your_modules": "Your modules",
 
+    "errors.403.description": "Your role does not include this section. If you need it, ask your administrator.",
+    "errors.403.title": "You don't have access to this page",
+    "errors.404.description": "The link may be broken, or the page may have moved.",
+    "errors.404.title": "We couldn't find that page",
+    "errors.419.description": "For your security, your session timed out. Go back and try again.",
+    "errors.419.title": "This page has expired",
+    "errors.500.description": "The problem has been recorded. Please try again in a moment.",
+    "errors.500.title": "Something went wrong on our side",
+    "errors.503.description": "Zawaya is being updated. Please check back in a few minutes.",
+    "errors.503.title": "Down for a short maintenance",
+    "errors.back_to_dashboard": "Back to the dashboard",
+    "errors.back_to_login": "Go to the login page",
+
     "fields.current_password": "Current password",
     "fields.email": "Email address",
     "fields.email_placeholder": "name@example.com",
@@ -67,6 +80,7 @@
     "login.submit": "Log in",
     "login.title": "Welcome back",
 
+    "modules.coming_soon": "Coming soon",
     "modules.customer_accounts.description": "Each customer's balance, with manual instalments and payments.",
     "modules.customer_accounts.title": "Customer accounts",
     "modules.customers.description": "Retail and wholesale customers, their contact details and history.",
@@ -109,7 +123,6 @@
     "nav.user_menu": "Account menu",
 
     "placeholder.description": "It is on the roadmap and will open here once it is ready. There is nothing to do here yet.",
-    "placeholder.phase": "Phase :phase",
     "placeholder.title": "This module is being crafted",
 
     "roles.accounting": "Accounting",
@@ -143,7 +156,7 @@
 
     "styleguide.alert.description": "The remaining balance was due on 01/11/2026.",
     "styleguide.alert.title": "Payment overdue",
-    "styleguide.badges.brand": "Phase 1",
+    "styleguide.badges.brand": "Wholesale",
     "styleguide.badges.danger": "Overdue",
     "styleguide.badges.info": "Information",
     "styleguide.badges.outline": "Outline",

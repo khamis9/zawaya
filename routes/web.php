@@ -76,3 +76,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
 });
 
 require __DIR__.'/settings.php';
+
+// Unknown URLs run through the web middleware (session, auth, locale) so the
+// branded 404 page knows the visitor's language and whether they are signed in.
+Route::any('{path}', fn () => abort(404))
+    ->where('path', '.*')
+    ->fallback();

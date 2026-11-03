@@ -47,6 +47,19 @@
     "dashboard.welcome": "أهلًا بعودتك، :name",
     "dashboard.your_modules": "أقسامك",
 
+    "errors.403.description": "دورك لا يشمل هذا القسم. إذا كنت بحاجة إليه، اطلب ذلك من المدير.",
+    "errors.403.title": "لا تملك صلاحية الوصول إلى هذه الصفحة",
+    "errors.404.description": "قد يكون الرابط غير صحيح، أو ربما نُقلت الصفحة.",
+    "errors.404.title": "لم نجد هذه الصفحة",
+    "errors.419.description": "حرصًا على أمانك، انتهت مدة الجلسة. ارجع وحاول مجددًا.",
+    "errors.419.title": "انتهت صلاحية هذه الصفحة",
+    "errors.500.description": "تم تسجيل المشكلة. يرجى المحاولة مجددًا بعد قليل.",
+    "errors.500.title": "حدث خطأ من جهتنا",
+    "errors.503.description": "يجري تحديث زوايا حاليًا. يرجى العودة بعد دقائق.",
+    "errors.503.title": "صيانة قصيرة",
+    "errors.back_to_dashboard": "العودة إلى لوحة التحكم",
+    "errors.back_to_login": "الذهاب إلى صفحة تسجيل الدخول",
+
     "fields.current_password": "كلمة المرور الحالية",
     "fields.email": "البريد الإلكتروني",
     "fields.email_placeholder": "name@example.com",
@@ -67,6 +80,7 @@
     "login.submit": "تسجيل الدخول",
     "login.title": "أهلًا بعودتك",
 
+    "modules.coming_soon": "قريبًا",
     "modules.customer_accounts.description": "رصيد كل زبون مع الدفعات والأقساط اليدوية.",
     "modules.customer_accounts.title": "حسابات الزبائن",
     "modules.customers.description": "زبائن المفرّق والجملة مع بيانات التواصل والسجل.",
@@ -109,7 +123,6 @@
     "nav.user_menu": "قائمة الحساب",
 
     "placeholder.description": "هذا القسم على خطة العمل وسيفتح هنا عند جهوزيته. لا يوجد ما تفعله هنا بعد.",
-    "placeholder.phase": "المرحلة :phase",
     "placeholder.title": "هذا القسم قيد الإعداد",
 
     "roles.accounting": "المحاسبة",
@@ -143,7 +156,7 @@
 
     "styleguide.alert.description": "كان الرصيد المتبقي مستحقًا في 01/11/2026.",
     "styleguide.alert.title": "دفعة متأخرة",
-    "styleguide.badges.brand": "المرحلة 1",
+    "styleguide.badges.brand": "جملة",
     "styleguide.badges.danger": "متأخرة",
     "styleguide.badges.info": "معلومة",
     "styleguide.badges.outline": "محدّد",

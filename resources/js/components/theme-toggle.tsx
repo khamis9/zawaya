@@ -25,9 +25,7 @@ export const appearanceOptions: {
 
 export function ThemeToggle() {
     const { t } = useTranslation();
-    const { appearance, resolvedAppearance, updateAppearance } =
-        useAppearance();
-    const TriggerIcon = resolvedAppearance === 'dark' ? Moon : Sun;
+    const { appearance, updateAppearance } = useAppearance();
 
     return (
         <DropdownMenu>
@@ -38,7 +36,9 @@ export function ThemeToggle() {
                     size="icon-sm"
                     className="text-muted-foreground hover:text-foreground"
                 >
-                    <TriggerIcon aria-hidden="true" />
+                    {/* CSS picks the icon: the server cannot know the visitor's theme. */}
+                    <Sun aria-hidden="true" className="dark:hidden" />
+                    <Moon aria-hidden="true" className="hidden dark:block" />
                     <span className="sr-only">{t('appearance.toggle')}</span>
                 </Button>
             </DropdownMenuTrigger>

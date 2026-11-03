@@ -111,7 +111,7 @@ export default function TwoFactorChallenge() {
                         <div className="text-center text-sm text-muted-foreground">
                             <button
                                 type="button"
-                                className="cursor-pointer rounded-sm text-caramel-ink underline decoration-caramel/40 underline-offset-4 transition-colors hover:decoration-current focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:outline-none"
+                                className="inline-flex min-h-11 cursor-pointer items-center rounded-sm px-2 text-caramel-ink underline decoration-caramel/40 underline-offset-4 transition-colors hover:decoration-current focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:outline-none"
                                 onClick={() => toggleRecoveryMode(clearErrors)}
                             >
                                 {showRecoveryInput

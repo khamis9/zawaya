@@ -18,7 +18,7 @@ export function AppTopbar() {
             <Link
                 href={dashboard()}
                 aria-label={t('nav.home')}
-                className="flex items-center rounded-md md:hidden"
+                className="flex size-11 items-center justify-center rounded-md focus-visible:ring-[3px] focus-visible:ring-ring/45 focus-visible:outline-none md:hidden"
             >
                 <BrandLogo variant="mark" decorative className="h-7" />
             </Link>

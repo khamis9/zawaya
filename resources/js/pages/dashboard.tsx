@@ -168,23 +168,21 @@ export default function Dashboard() {
                                             />
                                         </span>
                                         <span className="min-w-0 flex-1">
-                                            <span className="block truncate text-sm font-medium">
+                                            <span className="line-clamp-2 block text-sm leading-snug font-medium">
                                                 {t(module.title)}
                                             </span>
-                                            <span className="mt-0.5 block">
-                                                <StatusBadge
-                                                    variant={
-                                                        module.phase === 1
-                                                            ? 'brand'
-                                                            : 'neutral'
-                                                    }
-                                                    className="px-2 py-0 text-[0.6875rem]"
-                                                >
-                                                    {t('placeholder.phase', {
-                                                        phase: module.phase,
-                                                    })}
-                                                </StatusBadge>
-                                            </span>
+                                            {!module.available && (
+                                                <span className="mt-0.5 block">
+                                                    <StatusBadge
+                                                        variant="neutral"
+                                                        className="px-2 py-0 text-[0.6875rem]"
+                                                    >
+                                                        {t(
+                                                            'modules.coming_soon',
+                                                        )}
+                                                    </StatusBadge>
+                                                </span>
+                                            )}
                                         </span>
                                         <ChevronRight
                                             aria-hidden="true"
