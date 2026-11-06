@@ -72,6 +72,8 @@ enum PermissionName: string
 
     case SettingsManage = 'settings.manage';
 
+    case AreasCreate = 'areas.create';
+
     /**
      * All permission names as plain strings.
      *

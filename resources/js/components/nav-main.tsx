@@ -18,6 +18,8 @@ export type NavLinkItem = {
     title: TranslationKey;
     href: () => RouteDefinition<'get'>;
     icon: LucideIcon;
+    /** Other pages where this item counts as active. */
+    alsoActiveOn?: ReadonlyArray<() => RouteDefinition<'get'>>;
 };
 
 type NavSectionProps = {
@@ -48,9 +50,16 @@ export function NavSection({
                 <SidebarMenu>
                     {items.map((item) => {
                         const href = item.href();
-                        const isActive = matchChildren
-                            ? isCurrentOrParentUrl(href)
-                            : isCurrentUrl(href);
+                        const isActive = [
+                            href,
+                            ...(item.alsoActiveOn ?? []).map((route) =>
+                                route(),
+                            ),
+                        ].some((candidate) =>
+                            matchChildren
+                                ? isCurrentOrParentUrl(candidate)
+                                : isCurrentUrl(candidate),
+                        );
 
                         return (
                             <SidebarMenuItem key={item.title}>

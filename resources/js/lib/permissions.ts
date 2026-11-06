@@ -53,6 +53,7 @@ export const PERMISSIONS = [
     'users.update',
     'users.delete',
     'settings.manage',
+    'areas.create',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

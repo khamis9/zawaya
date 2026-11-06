@@ -62,6 +62,26 @@ class UserFactory extends Factory
     }
 
     /**
+     * A deactivated account (cannot sign in).
+     */
+    public function inactive(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'is_active' => false,
+        ]);
+    }
+
+    /**
+     * A user with a Lebanese mobile number on file.
+     */
+    public function withPhone(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'phone' => fake()->randomElement(['03', '70', '71', '76', '81']).fake()->numerify('######'),
+        ]);
+    }
+
+    /**
      * Indicate that the user prefers Arabic.
      */
     public function arabic(): static

@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useId } from 'react';
 import type {
@@ -7,6 +8,7 @@ import type {
     FieldValues,
 } from 'react-hook-form';
 import { Controller } from 'react-hook-form';
+import { AreaCombobox } from '@/components/area-combobox';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Field,
@@ -23,6 +25,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 
@@ -348,6 +351,285 @@ export function CheckboxField<TValues extends FieldValues>({
                     </FieldContent>
                 </Field>
             )}
+        />
+    );
+}
+
+/**
+ * An area picker bound to a `{ id, name } | null` form value.
+ */
+export function AreaField<TValues extends FieldValues>({
+    control,
+    name,
+    label,
+    description,
+    required,
+    disabled,
+    className,
+    clearable,
+}: BaseFieldProps<TValues> & { clearable?: boolean }) {
+    const id = useId();
+    const descriptionId = `${id}-description`;
+
+    return (
+        <Controller
+            control={control}
+            name={name}
+            disabled={disabled}
+            render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className={className}>
+                    <FieldLabel htmlFor={id}>
+                        {label}
+                        {required && <RequiredMark />}
+                    </FieldLabel>
+                    <AreaCombobox
+                        id={id}
+                        value={field.value ?? null}
+                        onChange={field.onChange}
+                        onBlur={field.onBlur}
+                        disabled={field.disabled}
+                        required={required}
+                        clearable={clearable}
+                        invalid={fieldState.invalid}
+                        describedBy={description ? descriptionId : undefined}
+                    />
+                    <FieldFooter
+                        descriptionId={descriptionId}
+                        description={description}
+                        fieldState={fieldState}
+                    />
+                </Field>
+            )}
+        />
+    );
+}
+
+/**
+ * An on/off setting with its label and explanation beside the switch.
+ */
+export function SwitchField<TValues extends FieldValues>({
+    control,
+    name,
+    label,
+    description,
+    disabled,
+    className,
+}: BaseFieldProps<TValues>) {
+    const id = useId();
+    const descriptionId = `${id}-description`;
+
+    return (
+        <Controller
+            control={control}
+            name={name}
+            disabled={disabled}
+            render={({ field, fieldState }) => (
+                <Field
+                    orientation="horizontal"
+                    data-invalid={fieldState.invalid}
+                    className={cn(
+                        'items-start justify-between gap-4 rounded-lg border bg-card px-4 py-3',
+                        className,
+                    )}
+                >
+                    <FieldContent>
+                        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                        <FieldFooter
+                            descriptionId={descriptionId}
+                            description={description}
+                            fieldState={fieldState}
+                        />
+                    </FieldContent>
+                    <Switch
+                        id={id}
+                        name={field.name}
+                        ref={field.ref}
+                        checked={field.value === true}
+                        onCheckedChange={field.onChange}
+                        onBlur={field.onBlur}
+                        disabled={field.disabled}
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                            description ? descriptionId : undefined
+                        }
+                        className="mt-0.5"
+                    />
+                </Field>
+            )}
+        />
+    );
+}
+
+/**
+ * A small set of exclusive choices shown side by side (e.g. retail / wholesale).
+ */
+export function ChoiceField<TValues extends FieldValues>({
+    control,
+    name,
+    label,
+    description,
+    required,
+    disabled,
+    className,
+    options,
+}: BaseFieldProps<TValues> & { options: SelectOption[] }) {
+    const id = useId();
+    const descriptionId = `${id}-description`;
+
+    return (
+        <Controller
+            control={control}
+            name={name}
+            disabled={disabled}
+            render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className={className}>
+                    <FieldLabel id={`${id}-label`}>
+                        {label}
+                        {required && <RequiredMark />}
+                    </FieldLabel>
+                    <div
+                        role="radiogroup"
+                        aria-labelledby={`${id}-label`}
+                        aria-describedby={
+                            description ? descriptionId : undefined
+                        }
+                        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+                    >
+                        {options.map((option) => {
+                            const checked = field.value === option.value;
+
+                            return (
+                                <button
+                                    key={option.value}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={checked}
+                                    disabled={field.disabled}
+                                    onClick={() => field.onChange(option.value)}
+                                    onBlur={field.onBlur}
+                                    className={cn(
+                                        'inline-flex h-10 min-w-28 items-center justify-center gap-2 rounded-lg border px-4 text-sm font-medium transition-[color,background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:opacity-50 pointer-coarse:h-11',
+                                        checked
+                                            ? 'border-primary bg-caramel-soft text-foreground'
+                                            : 'border-input bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                                    )}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className={cn(
+                                            'size-2 rounded-full transition-colors',
+                                            checked
+                                                ? 'bg-primary'
+                                                : 'bg-border',
+                                        )}
+                                    />
+                                    {option.label}
+                                </button>
+                            );
+                        })}
+                    </div>
+                    <FieldFooter
+                        descriptionId={descriptionId}
+                        description={description}
+                        fieldState={fieldState}
+                    />
+                </Field>
+            )}
+        />
+    );
+}
+
+/**
+ * Several choices that can be combined, shown as toggleable chips. The value
+ * keeps the order of `options`.
+ */
+export function MultiChoiceField<TValues extends FieldValues>({
+    control,
+    name,
+    label,
+    description,
+    required,
+    disabled,
+    className,
+    options,
+}: BaseFieldProps<TValues> & { options: SelectOption[] }) {
+    const id = useId();
+    const descriptionId = `${id}-description`;
+
+    return (
+        <Controller
+            control={control}
+            name={name}
+            disabled={disabled}
+            render={({ field, fieldState }) => {
+                const selected: string[] = field.value ?? [];
+
+                const toggle = (value: string): void =>
+                    field.onChange(
+                        options
+                            .map((option) => option.value)
+                            .filter((item) =>
+                                item === value
+                                    ? !selected.includes(item)
+                                    : selected.includes(item),
+                            ),
+                    );
+
+                return (
+                    <Field
+                        data-invalid={fieldState.invalid}
+                        className={className}
+                    >
+                        <FieldLabel id={`${id}-label`}>
+                            {label}
+                            {required && <RequiredMark />}
+                        </FieldLabel>
+                        <div
+                            role="group"
+                            aria-labelledby={`${id}-label`}
+                            aria-describedby={
+                                description ? descriptionId : undefined
+                            }
+                            className="flex flex-wrap gap-2"
+                        >
+                            {options.map((option) => {
+                                const checked = selected.includes(option.value);
+
+                                return (
+                                    <button
+                                        key={option.value}
+                                        type="button"
+                                        role="checkbox"
+                                        aria-checked={checked}
+                                        disabled={field.disabled}
+                                        onClick={() => toggle(option.value)}
+                                        onBlur={field.onBlur}
+                                        className={cn(
+                                            'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-[color,background-color,border-color,box-shadow] duration-150 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45 disabled:opacity-50 pointer-coarse:h-11',
+                                            checked
+                                                ? 'border-primary bg-caramel-soft font-medium text-foreground'
+                                                : 'border-input bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
+                                        )}
+                                    >
+                                        {checked && (
+                                            <Check
+                                                aria-hidden="true"
+                                                className="-ms-0.5 size-3.5 text-caramel-ink"
+                                            />
+                                        )}
+                                        {option.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                        <FieldFooter
+                            descriptionId={descriptionId}
+                            description={description}
+                            fieldState={fieldState}
+                        />
+                    </Field>
+                );
+            }}
         />
     );
 }

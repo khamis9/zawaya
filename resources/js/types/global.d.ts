@@ -1,5 +1,6 @@
 import type { Direction, Locale, Translations } from '@/lib/i18n';
 import type { Auth } from '@/types/auth';
+import type { Customer, ManagedUser, Supplier } from '@/types/models';
 import type { FlashToast } from '@/types/ui';
 
 declare module 'react' {
@@ -21,6 +22,12 @@ declare module '@inertiajs/core' {
         };
         flashDataType: {
             toast?: FlashToast;
+            /** The record a form just created or updated, for the form that sent it. */
+            saved?: {
+                customer?: Customer;
+                supplier?: Supplier;
+                user?: ManagedUser;
+            };
         };
         layoutProps: {
             title?: string;

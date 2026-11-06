@@ -18,4 +18,16 @@ return [
         'password' => env('ADMIN_PASSWORD'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Demo Data
+    |--------------------------------------------------------------------------
+    |
+    | Password for the demo users created by `php artisan db:seed --class=DemoSeeder`
+    | (local environment only).
+    |
+    */
+
+    'demo_password' => env('DEMO_PASSWORD', 'password'),
+
 ];

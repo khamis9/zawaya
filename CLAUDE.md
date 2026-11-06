@@ -37,23 +37,36 @@ Product categories: living rooms (صالونات), bedrooms (غرف نوم), din
 ## Folder structure
 
 ```
-app/Enums/                 Locale, RoleName (role → default permissions), PermissionName (all permissions)
-app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInertiaRequests (shared props), EnsureLocalEnvironment
-app/Http/Controllers/      LocaleController (PUT /locale), Settings/*
-config/zawaya.php          First admin credentials (from ADMIN_* env vars)
-database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder (both idempotent)
+app/Actions/Users/         GuardAdministrators (self-protection + "at least one active admin" rules)
+app/Concerns/              SearchesByNameAndPhone (scopeSearch on search_name + phone columns)
+app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory
+app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInertiaRequests (shared props),
+                           EnsureUserIsActive (signs out deactivated users), EnsureLocalEnvironment
+app/Http/Controllers/      CustomerController, SupplierController, AreaController, LocaleController,
+                           Admin/{UserController, RoleController, SettingsController}, Settings/*
+app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
+app/Support/               TableQuery (server tables), Phone, SearchText, ActivityHistory, Toast, UserSessions
+config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD)
+database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder, AreaSeeder (all idempotent); DemoSeeder (local only)
 lang/en.json, lang/ar.json UI strings (flat semantic keys); lang/ar/*.php Arabic server messages
 resources/css/app.css      Design tokens (CSS variables → Tailwind theme + shadcn tokens)
 resources/js/
-  components/              App components: page-header, empty-state, status-badge, money, date-display,
-                           confirm-dialog, module-placeholder, brand-logo, app-sidebar, app-topbar…
-  components/data-table/   DataTable + typed column helper (TanStack v9 features)
-  components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField
+  components/              App components: page-header, page-container, empty-state, status-badge, money,
+                           date-display, confirm-dialog, phone-link, trans, combobox, area-combobox,
+                           resource-sheet, record-actions, record-tabs, info-card, activity-timeline,
+                           archived-notice, module-placeholder, brand-logo, app-sidebar, app-topbar…
+  components/<module>/     Module pieces reused elsewhere: customers/ (CustomerSheet, CustomerPicker),
+                           suppliers/, users/, areas/
+  components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
+  components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField, AreaField,
+                           SwitchField, ChoiceField, MultiChoiceField
   components/ui/           shadcn primitives (customized: logical classes, tokens, translations)
   hooks/                   use-translation (t()), use-auth (can()), use-zod-form, use-appearance…
   layouts/                 root-layout (direction, tooltips, toaster), app-layout, auth-layout, settings/layout
-  lib/                     i18n.ts, format.ts, navigation.ts (modules + nav groups), permissions.ts, zod.ts
-  pages/                   One folder per module (pages/preforms/index.tsx…), auth/, settings/, styleguide.tsx
+  lib/                     i18n.ts, format.ts, navigation.ts, permissions.ts, permission-labels.ts, http.ts, zod.ts
+  pages/                   One folder per module (pages/customers/index.tsx, show.tsx…), admin/, auth/,
+                           settings/, styleguide.tsx
+  types/                   global.d.ts (shared props, flash), models.ts (Customer, Supplier, Paginated, TableState…)
 public/brand/              Logos, marks, wordmarks, favicons
 ```
 
@@ -74,7 +87,22 @@ public/brand/              Logos, marks, wordmarks, favicons
 - **Error pages.** 403, 404, 419, 500 and 503 render the branded Inertia page `pages/errors/error.tsx` (auth-layout look, translated, button to the dashboard or to login) for full page loads and Inertia visits alike. The logic is in `app/Http/Responses/ErrorPage.php`, registered in `bootstrap/app.php`. A `Route::fallback` keeps unknown URLs inside the `web` middleware so 404s know the visitor's language and session. JSON clients still get JSON, and 500s keep Laravel's detailed page while `APP_DEBUG=true`. Note: Laravel 13 accepts same-origin browser requests without a token (`Sec-Fetch-Site`), so 419 mostly appears for cross-site posts and expired tokens on clients that don't send that header.
 - **SSR-safe rendering.** Pages are server-rendered, and the server cannot know the visitor's theme, viewport or pointer. Express those differences with CSS (`dark:`, breakpoints, `pointer-coarse:`) rather than JS branches; for example, the theme toggle renders both icons and lets `dark:` pick.
 - **Logical positioning gotcha:** `start-*`/`end-*` resolve against the element's *own* direction. Don't put `dir="ltr"` on an absolutely positioned element; wrap its text in an inner `<span dir="ltr">` instead.
-- **Tests:** Pest on PostgreSQL (`zawaya_testing`). Seed roles in tests with `$this->seed(RolesAndPermissionsSeeder::class)`; use `User::factory()->withRole(RoleName::Sales)` and `->arabic()`.
+- **Tests:** Pest on PostgreSQL (`zawaya_testing`). Seed roles in tests with `$this->seed(RolesAndPermissionsSeeder::class)`; use `User::factory()->withRole(RoleName::Sales)` and `->arabic()`. Factory states: `Customer::factory()->wholesale()|retail()|withSecondaryPhone()`, `Supplier::factory()->inactive()|supplying([...])`, `User::factory()->inactive()|withPhone()`. Feature tests that render a new page need `npm run build` first (the Vite manifest).
+
+## Module patterns
+
+Users, customers and suppliers set the patterns every later module follows.
+
+- **Server tables.** Lists that grow use `App\Support\TableQuery` on the server and `<ServerDataTable>` on the client. The controller declares a search closure, a sortable whitelist (`key => column` or closure) with a default, and filters (`key => closure`, with allowed values); unknown sort/filter keys and page sizes are ignored. It returns `paginate()` (through an API resource) and `state()` as the `table` prop. The query string holds the state (`search`, `sort`, `direction`, `filter[key]`, `per_page`, `page`), so URLs are shareable and Back works; search replaces the history entry, everything else pushes. Column ids must equal the sort keys. Make rows clickable with `rowHref` and keep a real `<Link>` in the name cell. Short lists already on the page use the client `<DataTable>`.
+- **Sheet forms.** Create and edit happen in a sheet from the inline end: `<ResourceSheet>` + `<ResourceSheetForm>` (header, scrolling body, sticky Cancel/Save). The form remounts each time the sheet opens. Submit with `router.post/put` + `preserveState`, map `onError` through `form.setServerErrors`, and rename server keys when the field differs (`area_id` → `area`). Controllers answer with `back()`, a toast (`App\Support\Toast::success('…')`) and the saved record as flash (`Inertia::flash('saved', ['customer' => …])`), read in `onFlash`; that is how `<CustomerPicker>` selects a customer it just created. Keep module sheets in `components/<module>/` so other modules can reuse them.
+- **Detail pages.** `PageHeader` (breadcrumbs, badges, Edit + `<RecordActions>` menu) → `<ArchivedNotice>` when archived → `<InfoCard>`/`<InfoItem>` cards → `<RecordTabs>`. A tab whose module isn't built sets `comingWith: 'modules.x.title'` and shows "Coming soon"; the Activity tab renders `<ActivityTimeline>` from a deferred `activity` prop (`ActivityHistory::forSubject($model)` through `ActivityResource`).
+- **Activity.** Business models use `LogsActivity` with `useLogName('<module>')->logOnly([...business fields])->logOnlyDirty()->dontLogEmptyChanges()`; never log passwords, tokens, `search_name` or `last_login_at`. Changes that aren't attribute updates are logged by hand with `activity('<log>')->performedOn()->event()->withChanges([...])` (role change, permission matrix, password reset, area merge). `ActivityResource` turns area ids into names and phones into display form; the timeline translates field labels, enum values and booleans (add new fields to its `fieldLabels`).
+- **Phones.** Validate with `new PhoneNumber`, store `Phone::normalize()` (Lebanese numbers as 8 digits `03123456`, foreign as `+` digits), send `Phone::present()` (`value`, `display` "03 123 456", `tel`, `whatsapp`), and show with `<PhoneLink phone={…} actions? />` (always `dir="ltr"`). Phone inputs are `type="tel" dir="ltr"`.
+- **Search.** Names are matched through a hidden `search_name` column (`SearchText::normalize`: lowercase, Arabic letter variants folded, diacritics stripped) set in the model's `saving` hook; phones by their digits. Both are trigram-indexed (`pg_trgm`). Escape user input in LIKE with `SearchText::escapeLike()`.
+- **Areas.** One managed list (`areas`), starter list in `AreaSeeder`. Pick with `<AreaField>`/`<AreaCombobox>`; users with `areas.create` can add one inline (an existing name, ignoring case and Arabic variants, is reused). Rename, merge (moves customers and suppliers, archived ones too) and delete-if-unused live in Administration › Settings (`settings.manage`).
+- **Deleting is two-step.** "Archive" soft-deletes (the module's `delete` permission); archived records are hidden from lists and searches, listed under the *Archived* status filter for those who may delete, and can be restored. "Delete permanently" is admin-only, only on archived records (`common.archive_first`), and refused while `hasLinkedData()` is true; extend that method when a module starts depending on the record. Users are normally deactivated, not archived.
+- **User safety rules** (`GuardAdministrators`, server-side): nobody deactivates, demotes, archives or resets the password of their own account here, and the last active administrator can't lose the role or be deactivated or archived. Deactivating, archiving or resetting a password signs the user out everywhere (`UserSessions::invalidate`); `EnsureUserIsActive` and `Fortify::authenticateUsing` keep disabled accounts out with a translated message. `last_login_at` is recorded by the `RecordLastLogin` listener.
+- **Roles matrix.** Admins edit role permissions at Users & roles › Roles (`users.update`); the admin role is locked. `RolesAndPermissionsSeeder` is non-destructive: admin always gets everything, other roles get their defaults only when first created plus permissions introduced later, so edits survive `db:seed`.
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -99,11 +127,11 @@ Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners
 - Touch: interactive controls are ≥44px on touch devices (`pointer-coarse:` sizes are built into Button, Input, Select, Tabs, table sort headers, dialog and sheet close buttons, and nav). Fine-pointer-only extras (such as the `Ctrl K` hint) use `pointer-fine:`.
 - Responsive: phones (<768px) get the sidebar as a start-side sheet and search as an icon button that opens a dialog. Wide tables scroll horizontally, with a fade on the edge that hides more columns. Check every page at 375, 768 and 1024px in both directions.
 - Statuses: `active` → success, `pending` (معلقة) → warning, `archived` → neutral.
-- Building blocks: `PageHeader`, `DataTable`, `StatusBadge`, `EmptyState`, `ConfirmDialog`, form fields, `Money`, `DateDisplay`, sonner toasts. Review them all at **`/styleguide`** (admin, local env only).
+- Building blocks: `PageHeader`, `DataTable`, `ServerDataTable`, `StatusBadge`, `EmptyState`, `ConfirmDialog`, form fields, `Money`, `DateDisplay`, `PhoneLink`, `InfoCard`, `CustomerPicker`, `AreaCombobox`, sonner toasts. Review them all at **`/styleguide`** (admin, local env only).
 
 ## Roles & permissions
 
-Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `models.view_cost` and `settings.manage`. These are defaults: change `RoleName::defaultPermissions()` and re-seed.
+Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `models.view_cost`, `areas.create` (add an area inline) and `settings.manage` (also covers renaming, merging and deleting areas). These are the defaults for new roles; admins change them in the roles matrix, and re-seeding keeps those changes. Restoring an archived record uses the module's `delete` permission; deleting permanently is admin-only.
 
 | Module | admin | sales | accounting | factory |
 |---|---|---|---|---|
@@ -119,13 +147,16 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `mod
 | customers | all | view, create, update | view | – |
 | suppliers | all | – | view | – |
 | users (users & roles) | all | – | – | – |
+| areas.create | ✓ | ✓ | – | – |
 | settings.manage | ✓ | – | – | – |
 
 ## Commands
 
 ```bash
 composer run dev            # server (http://localhost:8000) + queue + Vite (SSR in dev)
-php artisan migrate --seed  # roles, permissions and the first admin (ADMIN_EMAIL / ADMIN_PASSWORD in .env)
+php artisan migrate --seed  # roles, permissions, starter areas and the first admin (ADMIN_EMAIL / ADMIN_PASSWORD in .env)
+php artisan db:seed --class=DemoSeeder  # local only, once: ~60 customers, 12 suppliers, one user per role
+                            # (admin.demo@, sales@, accounting@, factory@zawaya.test; password from DEMO_PASSWORD, default "password")
 php artisan test --compact  # Pest (PostgreSQL database zawaya_testing)
 vendor/bin/pint --format agent
 composer types:check        # Larastan

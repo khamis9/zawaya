@@ -3,22 +3,32 @@
 namespace App\Models;
 
 use App\Enums\Locale;
+use App\Enums\RoleName;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\Traits\HasRoles;
 
 /**
  * @property int $id
  * @property string $name
  * @property string $email
+ * @property string|null $phone
  * @property Locale $locale
+ * @property bool $is_active
+ * @property Carbon|null $last_login_at
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -27,13 +37,14 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string|null $remember_token
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
  */
-#[Fillable(['name', 'email', 'locale', 'password'])]
+#[Fillable(['name', 'email', 'phone', 'locale', 'is_active', 'password'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, Notifiable, TwoFactorAuthenticatable;
+    use HasFactory, HasRoles, LogsActivity, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
      * The model's default values for attributes.
@@ -42,6 +53,7 @@ class User extends Authenticatable implements HasLocalePreference
      */
     protected $attributes = [
         'locale' => 'en',
+        'is_active' => true,
     ];
 
     /**
@@ -53,10 +65,25 @@ class User extends Authenticatable implements HasLocalePreference
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'locale' => Locale::class,
+            'is_active' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Log profile and status changes. Passwords, tokens and logins are never logged;
+     * role and password-reset events are logged explicitly by the admin actions.
+     */
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('users')
+            ->logOnly(['name', 'email', 'phone', 'locale', 'is_active'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
     }
 
     /**
@@ -65,5 +92,56 @@ class User extends Authenticatable implements HasLocalePreference
     public function preferredLocale(): string
     {
         return $this->locale->value;
+    }
+
+    /**
+     * The user's single role (Zawaya gives each user exactly one).
+     */
+    public function primaryRole(): ?RoleName
+    {
+        $role = $this->roles->first();
+
+        return $role instanceof Role ? RoleName::tryFrom($role->name) : null;
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->hasRole(RoleName::Admin);
+    }
+
+    /**
+     * @return HasMany<Customer, $this>
+     */
+    public function createdCustomers(): HasMany
+    {
+        return $this->hasMany(Customer::class, 'created_by');
+    }
+
+    /**
+     * @return HasMany<Supplier, $this>
+     */
+    public function createdSuppliers(): HasMany
+    {
+        return $this->hasMany(Supplier::class, 'created_by');
+    }
+
+    /**
+     * Whether business records were created by this user, which rules out
+     * permanent deletion (deactivate or archive the account instead).
+     */
+    public function hasLinkedData(): bool
+    {
+        return $this->createdCustomers()->withTrashed()->exists()
+            || $this->createdSuppliers()->withTrashed()->exists();
+    }
+
+    /**
+     * Active (not deactivated, not archived) administrators.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeActiveAdmins(Builder $query): void
+    {
+        $query->where('is_active', true)->role(RoleName::Admin);
     }
 }

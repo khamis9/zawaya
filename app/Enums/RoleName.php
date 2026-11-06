@@ -36,6 +36,7 @@ enum RoleName: string
                 PermissionName::CustomersView,
                 PermissionName::CustomersCreate,
                 PermissionName::CustomersUpdate,
+                PermissionName::AreasCreate,
             ],
             self::Accounting => [
                 PermissionName::PreformsView,

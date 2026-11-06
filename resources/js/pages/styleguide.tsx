@@ -1,15 +1,19 @@
 import { Head } from '@inertiajs/react';
 import { DirectionProvider } from '@radix-ui/react-direction';
-import { Inbox, Plus, Sofa, Trash2 } from 'lucide-react';
+import { Inbox, Phone, Plus, Sofa, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import * as z from 'zod';
+import { AreaCombobox } from '@/components/area-combobox';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { CustomerPicker } from '@/components/customers/customer-picker';
+import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
 import { DataTable } from '@/components/data-table/data-table';
 import { createDataTableColumnHelper } from '@/components/data-table/features';
 import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
+import { InfoCard, InfoItem } from '@/components/info-card';
 import {
     CheckboxField,
     MoneyField,
@@ -19,6 +23,7 @@ import {
 } from '@/components/form/form-fields';
 import { Money } from '@/components/money';
 import { PageHeader } from '@/components/page-header';
+import { PhoneLink } from '@/components/phone-link';
 import type { DocumentStatus } from '@/components/status-badge';
 import { StatusBadge } from '@/components/status-badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -32,6 +37,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import type { Direction } from '@/lib/i18n';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { cn } from '@/lib/utils';
+import type { Customer, PhoneValue, Reference } from '@/types';
 
 type SamplePreform = {
     number: number;
@@ -180,6 +186,35 @@ function Section({
             </div>
             {children}
         </section>
+    );
+}
+
+/** Synthetic number for the phone examples. */
+const samplePhone: PhoneValue = {
+    value: '03123456',
+    display: '03 123 456',
+    tel: 'tel:+9613123456',
+    whatsapp: 'https://wa.me/9613123456',
+};
+
+function PickerExamples() {
+    const { t } = useTranslation();
+    const [customer, setCustomer] = useState<Customer | null>(null);
+    const [area, setArea] = useState<Reference | null>(null);
+
+    return (
+        <div className="grid max-w-2xl gap-5 sm:grid-cols-2">
+            <div className="space-y-2">
+                <p className="text-sm font-medium">
+                    {t('styleguide.table.customer')}
+                </p>
+                <CustomerPicker value={customer} onChange={setCustomer} />
+            </div>
+            <div className="space-y-2">
+                <p className="text-sm font-medium">{t('fields.area')}</p>
+                <AreaCombobox value={area} onChange={setArea} clearable />
+            </div>
+        </div>
     );
 }
 
@@ -597,6 +632,36 @@ export default function Styleguide() {
                                 searchable={false}
                                 emptyIcon={Inbox}
                             />
+                        </Section>
+
+                        <Section
+                            title={t('styleguide.sections.pickers')}
+                            description={t(
+                                'styleguide.sections.pickers_description',
+                            )}
+                        >
+                            <PickerExamples />
+                        </Section>
+
+                        <Section
+                            title={t('styleguide.sections.records')}
+                            description={t(
+                                'styleguide.sections.records_description',
+                            )}
+                        >
+                            <InfoCard
+                                title={t('customers.contact_title')}
+                                icon={Phone}
+                                action={<CustomerTypeBadge type="wholesale" />}
+                            >
+                                <InfoItem label={t('fields.phone')}>
+                                    <PhoneLink phone={samplePhone} actions />
+                                </InfoItem>
+                                <InfoItem label={t('fields.phone_secondary')} />
+                                <InfoItem label={t('fields.notes')} wide>
+                                    {t('styleguide.alert.description')}
+                                </InfoItem>
+                            </InfoCard>
                         </Section>
 
                         <Section title={t('styleguide.sections.feedback')}>

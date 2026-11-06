@@ -2,7 +2,13 @@
 
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Http\Controllers\Admin\RoleController;
+use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\AreaController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Middleware\EnsureLocalEnvironment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -52,19 +58,63 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('models', 'models/index')
         ->permission(PermissionName::ModelsView)
         ->name('models.index');
-    Route::inertia('customers', 'customers/index')
-        ->permission(PermissionName::CustomersView)
-        ->name('customers.index');
-    Route::inertia('suppliers', 'suppliers/index')
-        ->permission(PermissionName::SuppliersView)
-        ->name('suppliers.index');
+
+    // Customers. "Delete" archives; archived records are restored by whoever may
+    // delete them and purged by an admin only.
+    Route::controller(CustomerController::class)->prefix('customers')->name('customers.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::CustomersView)->name('index');
+        Route::get('search', 'search')->permission(PermissionName::CustomersView)->name('search');
+        Route::get('phone-check', 'phoneCheck')->permission(PermissionName::CustomersView)->name('phone-check');
+        Route::post('/', 'store')->permission(PermissionName::CustomersCreate)->name('store');
+        Route::get('{customer}', 'show')->withTrashed()->permission(PermissionName::CustomersView)->name('show');
+        Route::put('{customer}', 'update')->permission(PermissionName::CustomersUpdate)->name('update');
+        Route::delete('{customer}', 'destroy')->permission(PermissionName::CustomersDelete)->name('destroy');
+        Route::put('{customer}/restore', 'restore')->withTrashed()->permission(PermissionName::CustomersDelete)->name('restore');
+        Route::delete('{customer}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
+
+    // Suppliers
+    Route::controller(SupplierController::class)->prefix('suppliers')->name('suppliers.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::SuppliersView)->name('index');
+        Route::post('/', 'store')->permission(PermissionName::SuppliersCreate)->name('store');
+        Route::get('{supplier}', 'show')->withTrashed()->permission(PermissionName::SuppliersView)->name('show');
+        Route::put('{supplier}', 'update')->permission(PermissionName::SuppliersUpdate)->name('update');
+        Route::delete('{supplier}', 'destroy')->permission(PermissionName::SuppliersDelete)->name('destroy');
+        Route::put('{supplier}/restore', 'restore')->withTrashed()->permission(PermissionName::SuppliersDelete)->name('restore');
+        Route::delete('{supplier}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
+
+    // Areas: anyone signed in can search them, adding one inline needs areas.create,
+    // and renaming, merging and deleting happen in Administration › Settings.
+    Route::controller(AreaController::class)->prefix('areas')->name('areas.')->group(function () {
+        Route::get('search', 'search')->name('search');
+        Route::post('/', 'store')->permission(PermissionName::AreasCreate)->name('store');
+        Route::put('{area}', 'update')->permission(PermissionName::SettingsManage)->name('update');
+        Route::post('{area}/merge', 'merge')->permission(PermissionName::SettingsManage)->name('merge');
+        Route::delete('{area}', 'destroy')->permission(PermissionName::SettingsManage)->name('destroy');
+    });
 
     // Administration
     Route::prefix('admin')->name('admin.')->group(function () {
-        Route::inertia('users', 'admin/users/index')
+        Route::controller(UserController::class)->prefix('users')->name('users.')->group(function () {
+            Route::get('/', 'index')->permission(PermissionName::UsersView)->name('index');
+            Route::post('/', 'store')->permission(PermissionName::UsersCreate)->name('store');
+            Route::get('{user}', 'show')->withTrashed()->permission(PermissionName::UsersView)->name('show');
+            Route::put('{user}', 'update')->permission(PermissionName::UsersUpdate)->name('update');
+            Route::put('{user}/password', 'resetPassword')->permission(PermissionName::UsersUpdate)->name('password');
+            Route::delete('{user}', 'destroy')->permission(PermissionName::UsersDelete)->name('destroy');
+            Route::put('{user}/restore', 'restore')->withTrashed()->permission(PermissionName::UsersDelete)->name('restore');
+            Route::delete('{user}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+        });
+
+        Route::get('roles', [RoleController::class, 'index'])
             ->permission(PermissionName::UsersView)
-            ->name('users.index');
-        Route::inertia('settings', 'admin/settings/index')
+            ->name('roles.index');
+        Route::put('roles/{role}', [RoleController::class, 'update'])
+            ->permission(PermissionName::UsersUpdate)
+            ->name('roles.update');
+
+        Route::get('settings', [SettingsController::class, 'index'])
             ->permission(PermissionName::SettingsManage)
             ->name('settings.index');
     });

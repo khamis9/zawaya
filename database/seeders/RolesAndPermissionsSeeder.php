@@ -12,26 +12,43 @@ use Spatie\Permission\PermissionRegistrar;
 class RolesAndPermissionsSeeder extends Seeder
 {
     /**
-     * Create every permission and sync each role to its default permissions.
+     * Create every permission and role without undoing an admin's matrix edits.
      *
-     * Safe to re-run: it upserts permissions and re-syncs roles to the matrix.
+     * - Admin always holds every permission.
+     * - Other roles get their defaults when the role is first created, and later
+     *   only the defaults for permissions introduced since the last run.
      */
     public function run(): void
     {
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $registrar = app(PermissionRegistrar::class);
+        $registrar->forgetCachedPermissions();
+
+        $newPermissions = [];
 
         foreach (PermissionName::cases() as $permission) {
+            if (Permission::query()->where('name', $permission->value)->where('guard_name', 'web')->doesntExist()) {
+                $newPermissions[] = $permission->value;
+            }
+
             Permission::findOrCreate($permission->value, 'web');
         }
 
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $registrar->forgetCachedPermissions();
 
         foreach (RoleName::cases() as $roleName) {
-            Role::findOrCreate($roleName->value, 'web')->syncPermissions(
-                array_map(fn (PermissionName $permission): string => $permission->value, $roleName->defaultPermissions()),
-            );
+            $isNewRole = Role::query()->where('name', $roleName->value)->where('guard_name', 'web')->doesntExist();
+            $role = Role::findOrCreate($roleName->value, 'web');
+            $defaults = array_map(fn (PermissionName $permission): string => $permission->value, $roleName->defaultPermissions());
+
+            if ($roleName === RoleName::Admin || $isNewRole) {
+                $role->syncPermissions($defaults);
+
+                continue;
+            }
+
+            $role->givePermissionTo(array_values(array_intersect($defaults, $newPermissions)));
         }
 
-        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $registrar->forgetCachedPermissions();
     }
 }

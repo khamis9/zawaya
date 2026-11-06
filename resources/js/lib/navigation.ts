@@ -19,6 +19,7 @@ import {
 import type { TranslationKey } from '@/lib/i18n';
 import type { Permission } from '@/lib/permissions';
 import { dashboard } from '@/routes';
+import { index as adminRolesIndex } from '@/routes/admin/roles';
 import { index as adminSettingsIndex } from '@/routes/admin/settings';
 import { index as adminUsersIndex } from '@/routes/admin/users';
 import { index as customerAccountsIndex } from '@/routes/customer-accounts';
@@ -61,6 +62,8 @@ export type ModuleDefinition = {
     phase: RoadmapPhase;
     /** Whether the module is built. Unbuilt modules show a "Coming soon" badge. */
     available: boolean;
+    /** Other pages that belong to this module (its nav item stays active there). */
+    alsoActiveOn?: ReadonlyArray<() => RouteDefinition<'get'>>;
 };
 
 export type NavGroup = {
@@ -182,7 +185,7 @@ export const modules = {
         icon: Users,
         permission: 'customers.view',
         phase: 1,
-        available: false,
+        available: true,
     },
     suppliers: {
         key: 'suppliers',
@@ -192,7 +195,7 @@ export const modules = {
         icon: Handshake,
         permission: 'suppliers.view',
         phase: 1,
-        available: false,
+        available: true,
     },
     users: {
         key: 'users',
@@ -202,7 +205,8 @@ export const modules = {
         icon: ShieldCheck,
         permission: 'users.view',
         phase: 1,
-        available: false,
+        available: true,
+        alsoActiveOn: [adminRolesIndex],
     },
     settings: {
         key: 'settings',
@@ -212,7 +216,7 @@ export const modules = {
         icon: Settings2,
         permission: 'settings.manage',
         phase: 1,
-        available: false,
+        available: true,
     },
 } as const satisfies Record<ModuleKey, ModuleDefinition>;
 

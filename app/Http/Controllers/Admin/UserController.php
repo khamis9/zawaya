@@ -1,0 +1,198 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Actions\Users\GuardAdministrators;
+use App\Enums\PermissionName;
+use App\Enums\RoleName;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ResetUserPasswordRequest;
+use App\Http\Requests\Admin\StoreUserRequest;
+use App\Http\Requests\Admin\UpdateUserRequest;
+use App\Http\Resources\ActivityResource;
+use App\Http\Resources\UserResource;
+use App\Models\User;
+use App\Support\ActivityHistory;
+use App\Support\SearchText;
+use App\Support\TableQuery;
+use App\Support\Toast;
+use App\Support\UserSessions;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class UserController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $table = TableQuery::for(User::query()->with('roles'), $request)
+            ->search(function (Builder $query, string $term): void {
+                $like = '%'.SearchText::escapeLike($term).'%';
+                $digits = (string) preg_replace('/\D+/', '', $term);
+
+                $query->where(fn (Builder $query) => $query
+                    ->whereLike('name', $like)
+                    ->orWhereLike('email', $like)
+                    ->when(strlen($digits) >= 3, fn (Builder $query) => $query->orWhereLike('phone', '%'.$digits.'%')));
+            })
+            ->sortable([
+                'name' => 'name',
+                'email' => 'email',
+                'last_login' => 'last_login_at',
+                'created' => 'created_at',
+            ], default: 'name')
+            ->filter('role', fn (Builder $query, string $role) => $query->role($role), array_map(fn (RoleName $role) => $role->value, RoleName::cases()))
+            ->filter('status', fn (Builder $query, string $status) => match ($status) {
+                'active' => $query->where('is_active', true),
+                'inactive' => $query->where('is_active', false),
+                default => $query->onlyTrashed(),
+            }, ['active', 'inactive', 'archived']);
+
+        return Inertia::render('admin/users/index', [
+            'users' => UserResource::collection($table->paginate()),
+            'table' => $table->state(),
+        ]);
+    }
+
+    public function show(User $user): Response
+    {
+        $user->load('roles');
+
+        return Inertia::render('admin/users/show', [
+            'user' => new UserResource($user),
+            'permissions' => $user->isAdmin()
+                ? PermissionName::values()
+                : $user->getAllPermissions()->pluck('name')->values()->all(),
+            'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::involving($user))),
+        ]);
+    }
+
+    public function store(StoreUserRequest $request): RedirectResponse
+    {
+        $user = DB::transaction(function () use ($request): User {
+            $user = User::query()->create([
+                ...$request->profile(),
+                'password' => (string) $request->validated('password'),
+            ]);
+            $user->forceFill(['email_verified_at' => now()])->saveQuietly();
+            $user->assignRole($request->role());
+
+            return $user;
+        });
+
+        Toast::success('users.toasts.created', ['name' => $user->name]);
+        Inertia::flash('saved', ['user' => (new UserResource($user->load('roles')))->resolve()]);
+
+        return back();
+    }
+
+    public function update(UpdateUserRequest $request, User $user): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+        $role = $request->role();
+        $profile = $request->profile();
+
+        GuardAdministrators::ensureCanUpdate($actor, $user, $role, $profile['is_active']);
+
+        DB::transaction(function () use ($user, $role, $profile): void {
+            $wasActive = $user->is_active;
+            $previousRole = $user->primaryRole();
+
+            $user->update($profile);
+
+            if ($previousRole !== $role) {
+                $user->syncRoles([$role]);
+
+                activity('users')
+                    ->performedOn($user)
+                    ->event('updated')
+                    ->withChanges(['attributes' => ['role' => $role->value], 'old' => ['role' => $previousRole?->value]])
+                    ->log('updated');
+            }
+
+            if ($wasActive && ! $user->is_active) {
+                UserSessions::invalidate($user);
+            }
+        });
+
+        Toast::success('users.toasts.updated', ['name' => $user->name]);
+        Inertia::flash('saved', ['user' => (new UserResource($user->load('roles')))->resolve()]);
+
+        return back();
+    }
+
+    /**
+     * Set a new password chosen by the admin (there is no email in Zawaya)
+     * and sign the user out everywhere.
+     */
+    public function resetPassword(ResetUserPasswordRequest $request, User $user): RedirectResponse
+    {
+        if ($request->user()?->is($user)) {
+            throw ValidationException::withMessages(['password' => __('users.errors.self_password')]);
+        }
+
+        $user->forceFill(['password' => (string) $request->validated('password')])->saveQuietly();
+        UserSessions::invalidate($user);
+
+        activity('users')->performedOn($user)->event('password_reset')->log('password_reset');
+
+        Toast::success('users.toasts.password_reset', ['name' => $user->name]);
+
+        return back();
+    }
+
+    /**
+     * Archive (soft delete) the account. It can be restored, or permanently deleted
+     * once archived if no records depend on it.
+     */
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        GuardAdministrators::ensureCanArchive($actor, $user);
+
+        UserSessions::invalidate($user);
+        $user->delete();
+
+        Toast::success('users.toasts.archived', ['name' => $user->name]);
+
+        return to_route('admin.users.index');
+    }
+
+    public function restore(User $user): RedirectResponse
+    {
+        $user->restore();
+
+        Toast::success('users.toasts.restored', ['name' => $user->name]);
+
+        return back();
+    }
+
+    public function forceDelete(User $user): RedirectResponse
+    {
+        if (! $user->trashed()) {
+            Toast::error('common.archive_first');
+
+            return back();
+        }
+
+        if ($user->hasLinkedData()) {
+            Toast::error('users.errors.has_linked_data');
+
+            return back();
+        }
+
+        $user->syncRoles([]);
+        $user->forceDelete();
+
+        Toast::success('users.toasts.deleted', ['name' => $user->name]);
+
+        return to_route('admin.users.index', ['filter' => ['status' => 'archived']]);
+    }
+}

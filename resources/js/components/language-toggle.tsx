@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { update } from '@/routes/locale';
 
-const nativeNames: Record<Locale, string> = {
+export const nativeLanguageNames: Record<Locale, string> = {
     en: 'English',
     ar: 'العربية',
 };
@@ -46,7 +46,7 @@ export function LanguageToggle({ className }: { className?: string }) {
             onClick={switchLanguage}
             disabled={isSwitching}
             aria-label={t('locale.switch_to', {
-                language: nativeNames[target],
+                language: nativeLanguageNames[target],
             })}
             className={cn(
                 'gap-2 px-2.5 text-muted-foreground hover:text-foreground',
@@ -55,7 +55,7 @@ export function LanguageToggle({ className }: { className?: string }) {
         >
             <Languages aria-hidden="true" />
             <span lang={target} className="hidden text-foreground sm:inline">
-                {nativeNames[target]}
+                {nativeLanguageNames[target]}
             </span>
             <span lang={target} className="text-foreground sm:hidden">
                 {shortNames[target]}

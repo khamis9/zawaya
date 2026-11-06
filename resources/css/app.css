@@ -274,6 +274,22 @@ html:lang(ar) {
     font-variant-numeric: tabular-nums lining-nums;
 }
 
+/*
+ * Gives a text link (a name in a table, a breadcrumb, a phone number) a 44px
+ * tall tap area on touch screens without changing its layout.
+ */
+@utility touch-hitbox {
+    position: relative;
+
+    @media (pointer: coarse) {
+        &::after {
+            content: '';
+            position: absolute;
+            inset: -0.75rem -0.5rem;
+        }
+    }
+}
+
 /* Thin caramel corner marks ("zawaya" = corners), framing key moments. */
 @utility corner-frame {
     position: relative;
