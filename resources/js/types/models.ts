@@ -27,6 +27,95 @@ export type ProductCategory =
     | 'curtains'
     | 'other';
 
+/** A stored photo and its conversions (App\Http\Resources\ImageResource). */
+export type ImageValue = {
+    id: number;
+    name: string;
+    thumb: string;
+    medium: string;
+    original: string;
+};
+
+export type LivingRoomSize =
+    | 'large'
+    | 'medium'
+    | 'small'
+    | 'pouf'
+    | 'chaise_longue';
+
+export type SaleUnit = 'set' | 'pieces';
+
+export type DisplayStatus = 'on_display' | 'sold' | 'removed';
+
+/** A model piece. `cost_price` is absent unless the user may see costs. */
+export type FurnitureModelPiece = {
+    id: number;
+    name: string;
+    size_type: LivingRoomSize | null;
+    retail_price: string | null;
+    wholesale_price: string | null;
+    cost_price?: string | null;
+    sort_order: number;
+};
+
+/** A catalog model. Cost fields are absent unless the user may see costs. */
+export type FurnitureModel = {
+    id: number;
+    name: string;
+    category: ProductCategory;
+    description: string | null;
+    set_retail_price: string | null;
+    set_wholesale_price: string | null;
+    set_cost_price?: string | null;
+    /** Lowest piece retail price ("From $X"). */
+    from_price?: string | null;
+    pieces?: FurnitureModelPiece[];
+    pieces_count?: number;
+    is_active: boolean;
+    photo: ImageValue | null;
+    created_by?: Reference | null;
+    created_at: string;
+    updated_at: string;
+    deleted_at: string | null;
+};
+
+export type DisplayItemPiece = {
+    id: number;
+    piece_id: number | null;
+    name: string;
+    quantity: number;
+};
+
+export type ShowroomDisplayItem = {
+    id: number;
+    model?: {
+        id: number;
+        name: string;
+        category: ProductCategory;
+        set_retail_price: string | null;
+        archived: boolean;
+    };
+    furniture_model_id: number;
+    sale_unit: SaleUnit;
+    pieces?: DisplayItemPiece[];
+    color: string | null;
+    price: string;
+    /** yyyy-MM-dd */
+    displayed_on: string;
+    status: DisplayStatus;
+    status_changed_on: string | null;
+    notes: string | null;
+    /** The item's own photo. */
+    photo: ImageValue | null;
+    /** The photo to show: the item's, or the model's. */
+    image: ImageValue | null;
+    image_source: 'item' | 'model' | null;
+    created_by?: Reference | null;
+    created_at: string;
+    updated_at: string;
+    deleted_at: string | null;
+};
+
 export type Area = Reference & {
     customers_count?: number;
     suppliers_count?: number;
@@ -96,6 +185,8 @@ export type RoleSummary = {
 
 export type ActivityChange = {
     field: string;
+    /** The piece a change belongs to (catalog models). */
+    piece: string | null;
     old: unknown;
     new: unknown;
 };
@@ -106,6 +197,8 @@ export type ActivitySubjectType =
     | 'user'
     | 'role'
     | 'area'
+    | 'model'
+    | 'display_item'
     | 'record';
 
 export type ActivityEntry = {
@@ -152,7 +245,12 @@ export type TableState = {
     search: string;
     sort: string | null;
     direction: 'asc' | 'desc';
-    /** PHP sends `[]` when no filter is active. */
+    /** Effective filters, defaults included. PHP sends `[]` when there are none. */
     filters: Record<string, string> | [];
+    /** Filters applied when the URL doesn't set them (e.g. status "on_display"). */
+    filter_defaults: Record<string, string> | [];
     per_page: number;
+    per_page_options: number[];
+    /** "grid" or "table" for lists that offer both. */
+    view: string | null;
 };

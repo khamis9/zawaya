@@ -127,6 +127,7 @@ export function CustomerPicker({
                 onOpenChange={(open) => !open && setCreating(null)}
                 initialValues={creating ?? undefined}
                 onSaved={onChange}
+                restoreInPlace
             />
         </>
     );

@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Enums\PermissionName;
+use App\Models\FurnitureModel;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * A catalog model. Cost prices are only included for users with
+ * `models.view_cost`; for everyone else the keys are absent, not null.
+ *
+ * @mixin FurnitureModel
+ */
+class FurnitureModelResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $photo = $this->photo();
+
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'category' => $this->category->value,
+            'description' => $this->description,
+            'set_retail_price' => $this->set_retail_price,
+            'set_wholesale_price' => $this->set_wholesale_price,
+            'set_cost_price' => $this->when(
+                (bool) $request->user()?->can(PermissionName::ModelsViewCost->value),
+                fn () => $this->set_cost_price,
+            ),
+            // "From $X" when the model is only sold by piece.
+            'from_price' => $this->whenLoaded('pieces', fn () => $this->lowestPieceRetailPrice()),
+            'pieces' => FurnitureModelPieceResource::collection($this->whenLoaded('pieces')),
+            'pieces_count' => $this->whenCounted('pieces'),
+            'is_active' => $this->is_active,
+            'photo' => $photo === null ? null : new ImageResource($photo),
+            'created_by' => $this->whenLoaded('creator', fn () => $this->creator === null ? null : ['id' => $this->creator->id, 'name' => $this->creator->name]),
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+            'deleted_at' => $this->deleted_at?->toIso8601String(),
+        ];
+    }
+}

@@ -116,8 +116,71 @@ describe('phone check', function () {
             ->assertExactJson(['matches' => [[
                 'id' => $relative->id,
                 'name' => 'Nour Haddad',
+                'archived' => false,
                 'url' => route('customers.show', $relative),
+                'can_restore' => false,
             ]]]);
+    });
+
+    test('also finds archived customers, offering sales a restore instead of a link', function () {
+        $archived = Customer::factory()->create(['name' => 'Maya Khoury', 'phone' => '03123456']);
+        $archived->delete();
+
+        $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
+            ->getJson(route('customers.phone-check', ['phone' => '03 123 456']))
+            ->assertExactJson(['matches' => [[
+                'id' => $archived->id,
+                'name' => 'Maya Khoury',
+                'archived' => true,
+                'url' => null,
+                'can_restore' => true,
+            ]]]);
+
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->getJson(route('customers.phone-check', ['phone' => '03 123 456']))
+            ->assertJsonPath('matches.0.url', route('customers.show', $archived));
+    });
+});
+
+describe('archived duplicates', function () {
+    test('saving warns that the number belongs to an archived customer', function () {
+        $archived = Customer::factory()->create(['name' => 'Maya Khoury', 'phone' => '03123456']);
+        $archived->delete();
+
+        $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
+            ->post(route('customers.store'), customerPayload(['phone' => '03123456']))
+            ->assertSessionHasErrors(['phone' => __('customers.duplicate_phone_archived', ['name' => 'Maya Khoury'])]);
+    });
+
+    test('sales restores the archived customer and lands on their page', function () {
+        $archived = Customer::factory()->create();
+        $archived->delete();
+
+        $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
+            ->put(route('customers.restore', $archived))
+            ->assertRedirect(route('customers.show', $archived));
+
+        expect($archived->fresh()->trashed())->toBeFalse();
+    });
+
+    test('from the customer picker, the restored customer comes back to the form', function () {
+        $archived = Customer::factory()->create(['name' => 'Maya Khoury']);
+        $archived->delete();
+
+        $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
+            ->from(route('customers.index'))
+            ->put(route('customers.restore', ['customer' => $archived, 'stay' => 1]))
+            ->assertRedirect(route('customers.index'))
+            ->assertInertiaFlash('saved.customer.name', 'Maya Khoury');
+    });
+
+    test('roles that may neither create nor archive customers cannot restore them', function () {
+        $archived = Customer::factory()->create();
+        $archived->delete();
+
+        $this->actingAs(User::factory()->withRole(RoleName::Accounting)->create())
+            ->put(route('customers.restore', $archived))
+            ->assertForbidden();
     });
 });
 

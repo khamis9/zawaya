@@ -58,7 +58,7 @@ class UserController extends Controller
         ]);
     }
 
-    public function show(User $user): Response
+    public function show(Request $request, User $user): Response
     {
         $user->load('roles');
 
@@ -67,7 +67,7 @@ class UserController extends Controller
             'permissions' => $user->isAdmin()
                 ? PermissionName::values()
                 : $user->getAllPermissions()->pluck('name')->values()->all(),
-            'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::involving($user))),
+            'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::involving($user, $request->user()))),
         ]);
     }
 

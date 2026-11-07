@@ -11,6 +11,7 @@ import {
     Settings2,
     ShieldCheck,
     Sofa,
+    Store,
     Truck,
     Users,
     Warehouse,
@@ -29,6 +30,7 @@ import { index as maintenanceIndex } from '@/routes/maintenance';
 import { index as modelsIndex } from '@/routes/models';
 import { index as preformsIndex } from '@/routes/preforms';
 import { index as productionOrdersIndex } from '@/routes/production-orders';
+import { index as showroomDisplayIndex } from '@/routes/showroom-display';
 import { index as showroomOrdersIndex } from '@/routes/showroom-orders';
 import { index as supplierOrdersIndex } from '@/routes/supplier-orders';
 import { index as suppliersIndex } from '@/routes/suppliers';
@@ -44,6 +46,7 @@ export type ModuleKey =
     | 'maintenance'
     | 'customer_accounts'
     | 'models'
+    | 'showroom_display'
     | 'customers'
     | 'suppliers'
     | 'users'
@@ -175,7 +178,17 @@ export const modules = {
         icon: Sofa,
         permission: 'models.view',
         phase: 1,
-        available: false,
+        available: true,
+    },
+    showroom_display: {
+        key: 'showroom_display',
+        title: 'modules.showroom_display.title',
+        description: 'modules.showroom_display.description',
+        href: showroomDisplayIndex,
+        icon: Store,
+        permission: 'showroom_display.view',
+        phase: 1,
+        available: true,
     },
     customers: {
         key: 'customers',
@@ -245,7 +258,12 @@ export const navGroups: NavGroup[] = [
     {
         key: 'catalog',
         title: 'nav.groups.catalog',
-        items: [modules.models, modules.customers, modules.suppliers],
+        items: [
+            modules.models,
+            modules.showroom_display,
+            modules.customers,
+            modules.suppliers,
+        ],
     },
     {
         key: 'administration',

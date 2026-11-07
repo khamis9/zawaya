@@ -2,13 +2,20 @@
 
 namespace Database\Seeders;
 
+use App\Enums\DisplayStatus;
 use App\Enums\Locale;
 use App\Enums\ProductCategory;
 use App\Enums\RoleName;
+use App\Enums\SaleUnit;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\FurnitureModel;
+use App\Models\FurnitureModelPiece;
+use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\User;
+use Database\Seeders\Support\DemoCatalog;
+use Database\Seeders\Support\DemoPhotos;
 use Illuminate\Database\Seeder;
 use Spatie\Activitylog\Facades\Activity;
 
@@ -16,7 +23,9 @@ use Spatie\Activitylog\Facades\Activity;
  * Realistic sample data for trying the app locally:
  * php artisan db:seed --class=DemoSeeder
  *
- * Never runs outside the local environment, and runs only once.
+ * Never runs outside the local environment. Each section (users, areas,
+ * customers, suppliers, models, showroom display) is only filled when it is
+ * empty, so running it again adds whatever is new without duplicating.
  */
 class DemoSeeder extends Seeder
 {
@@ -30,6 +39,21 @@ class DemoSeeder extends Seeder
         'sales@zawaya.test' => ['name' => 'رنا خوري', 'role' => RoleName::Sales, 'locale' => Locale::Ar],
         'accounting@zawaya.test' => ['name' => 'Georges Nassar', 'role' => RoleName::Accounting, 'locale' => Locale::En],
         'factory@zawaya.test' => ['name' => 'علي حمدان', 'role' => RoleName::Factory, 'locale' => Locale::Ar],
+    ];
+
+    /**
+     * Sample Lebanese areas. Production databases start empty: staff add the
+     * areas they use while entering customers.
+     *
+     * @var list<string>
+     */
+    public const array AREAS = [
+        'Beirut', 'Achrafieh', 'Hamra', 'Ras Beirut', 'Verdun', 'Mazraa', 'Tariq El Jdideh',
+        'Dahieh', 'Haret Hreik', 'Ghobeiry', 'Chiyah', 'Hadath', 'Baabda', 'Hazmieh',
+        'Furn El Chebbak', 'Ain El Remmaneh', 'Sin El Fil', 'Dekwaneh', 'Jdeideh', 'Bourj Hammoud',
+        'Antelias', 'Dbayeh', 'Jal El Dib', 'Zalka', 'Jounieh', 'Kaslik', 'Byblos', 'Batroun',
+        'Tripoli', 'Zgharta', 'Aley', 'Bchamoun', 'Choueifat', 'Khaldeh', 'Damour', 'Saida',
+        'Tyre', 'Nabatieh', 'Zahle', 'Chtaura', 'Baalbek', 'Broummana', 'Beit Mery',
     ];
 
     /** @var list<string> */
@@ -73,28 +97,33 @@ class DemoSeeder extends Seeder
             return;
         }
 
-        if (User::query()->where('email', 'sales@zawaya.test')->exists()) {
-            $this->command?->warn('Demo data is already loaded.');
-
-            return;
-        }
-
-        $this->call([RolesAndPermissionsSeeder::class, AreaSeeder::class]);
+        $this->call(RolesAndPermissionsSeeder::class);
 
         fake()->seed(2026);
 
         $users = $this->seedUsers();
+        $this->seedAreas();
 
-        Activity::defaultCauser($users[RoleName::Sales->value], function (): void {
-            $this->seedCustomers();
-        });
+        if (Customer::withTrashed()->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedCustomers($users[RoleName::Sales->value]));
+        }
 
-        Activity::defaultCauser($users[RoleName::Admin->value], function (): void {
-            $this->seedSuppliers();
-        });
+        if (Supplier::withTrashed()->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Admin->value], fn () => $this->seedSuppliers($users[RoleName::Admin->value]));
+        }
+
+        if (FurnitureModel::withTrashed()->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Admin->value], fn () => $this->seedModels($users[RoleName::Admin->value]));
+        }
+
+        if (ShowroomDisplayItem::withTrashed()->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedDisplayItems($users[RoleName::Sales->value]));
+        }
     }
 
     /**
+     * The demo users, created when missing.
+     *
      * @return array<string, User>
      */
     private function seedUsers(): array
@@ -102,24 +131,33 @@ class DemoSeeder extends Seeder
         $users = [];
 
         foreach (self::USERS as $email => $user) {
-            $users[$user['role']->value] = User::factory()
-                ->withPhone()
-                ->withRole($user['role'])
-                ->create([
-                    'name' => $user['name'],
-                    'email' => $email,
-                    'locale' => $user['locale'],
-                    'password' => (string) config('zawaya.demo_password'),
-                ]);
+            $users[$user['role']->value] = User::query()->where('email', $email)->first()
+                ?? User::factory()
+                    ->withPhone()
+                    ->withRole($user['role'])
+                    ->create([
+                        'name' => $user['name'],
+                        'email' => $email,
+                        'locale' => $user['locale'],
+                        'password' => (string) config('zawaya.demo_password'),
+                    ]);
         }
 
         return $users;
     }
 
-    private function seedCustomers(): void
+    private function seedAreas(): void
     {
-        $areas = Area::query()->whereIn('name', AreaSeeder::AREAS)->pluck('id')->all();
-        $sales = User::query()->where('email', 'sales@zawaya.test')->firstOrFail();
+        foreach (self::AREAS as $name) {
+            if (Area::findByName($name) === null) {
+                Area::query()->create(['name' => $name]);
+            }
+        }
+    }
+
+    private function seedCustomers(User $sales): void
+    {
+        $areas = Area::query()->whereIn('name', self::AREAS)->pluck('id')->all();
         $familyPhones = [];
 
         for ($index = 0; $index < 60; $index++) {
@@ -158,10 +196,8 @@ class DemoSeeder extends Seeder
         }
     }
 
-    private function seedSuppliers(): void
+    private function seedSuppliers(User $admin): void
     {
-        $admin = User::query()->where('email', 'admin.demo@zawaya.test')->firstOrFail();
-
         foreach (self::SUPPLIERS as $index => $supplier) {
             Supplier::factory()->supplying($supplier['categories'])->create([
                 'name' => $supplier['name'],
@@ -172,5 +208,98 @@ class DemoSeeder extends Seeder
                 'created_by' => $admin->id,
             ]);
         }
+    }
+
+    /**
+     * The catalog, each model with a generated photo. Wholesale prices are 85%
+     * of retail and costs 55%, rounded to $10.
+     */
+    private function seedModels(User $admin): void
+    {
+        foreach (DemoCatalog::models() as $index => $entry) {
+            $model = new FurnitureModel([
+                'name' => $entry['name'],
+                'category' => $entry['category'],
+                'description' => $entry['description'] ?? null,
+                'set_retail_price' => self::price($entry['set']),
+                'set_wholesale_price' => self::price($entry['set'], 0.85),
+                'set_cost_price' => self::price($entry['set'], 0.55),
+                'is_active' => ! ($entry['inactive'] ?? false),
+            ]);
+            $model->forceFill(['created_by' => $admin->id, 'created_at' => now()->subDays(200 - $index * 6)])->save();
+
+            foreach ($entry['pieces'] as $order => $piece) {
+                $model->pieces()->save(new FurnitureModelPiece([
+                    'name' => $piece['name'],
+                    'size_type' => $piece['size'],
+                    'retail_price' => self::price($piece['retail']),
+                    'wholesale_price' => self::price($piece['retail'], 0.85),
+                    'cost_price' => self::price($piece['retail'], 0.55),
+                    'sort_order' => $order,
+                ]));
+            }
+
+            $model->addMedia(DemoPhotos::make($entry['category'], $entry['color'], $index))
+                ->usingName($entry['name'])
+                ->usingFileName('demo-model-'.$model->id.'.jpg')
+                ->toMediaCollection('photo');
+        }
+    }
+
+    private function seedDisplayItems(User $sales): void
+    {
+        foreach (DemoCatalog::displayItems() as $index => $entry) {
+            $model = FurnitureModel::query()->with('pieces')->where('name', $entry['model'])->first();
+
+            if ($model === null) {
+                continue;
+            }
+
+            $pieces = collect($entry['pieces'] ?? [])->map(function (int $quantity, string $name) use ($model): ?array {
+                $piece = $model->pieces->firstWhere('name', $name);
+
+                return $piece === null ? null : ['furniture_model_piece_id' => $piece->id, 'piece_name' => $piece->name, 'quantity' => $quantity, 'price' => (float) $piece->retail_price * $quantity];
+            })->filter()->values();
+
+            $price = $pieces->isEmpty()
+                ? (float) ($model->set_retail_price ?? $model->pieces->sum(fn (FurnitureModelPiece $piece): float => (float) $piece->retail_price))
+                : (float) $pieces->sum('price');
+
+            $item = new ShowroomDisplayItem([
+                'furniture_model_id' => $model->id,
+                'sale_unit' => $pieces->isEmpty() ? SaleUnit::Set : SaleUnit::Pieces,
+                'color' => $entry['color'],
+                'price' => number_format($price, 2, '.', ''),
+                'displayed_on' => now()->subDays($entry['days'])->toDateString(),
+                'status' => DisplayStatus::from($entry['status']),
+                'status_changed_on' => isset($entry['changed']) ? now()->subDays($entry['changed'])->toDateString() : null,
+                'notes' => $entry['notes'] ?? null,
+            ]);
+            $item->created_by = $sales->id;
+            $item->save();
+
+            $item->pieces()->createMany($pieces->map(fn (array $piece): array => collect($piece)->except('price')->all())->all());
+
+            if ($entry['photo'] !== null) {
+                $item->addMedia(DemoPhotos::make($model->category, $entry['photo'], $index + 3))
+                    ->usingName($model->name.' — '.$entry['color'])
+                    ->usingFileName('demo-display-'.$item->id.'.jpg')
+                    ->toMediaCollection('photo');
+            }
+        }
+    }
+
+    /**
+     * A USD price as a decimal string, scaled and rounded to $10.
+     */
+    private static function price(?int $retail, float $factor = 1.0): ?string
+    {
+        if ($retail === null) {
+            return null;
+        }
+
+        $value = $factor === 1.0 ? $retail : round($retail * $factor / 10) * 10;
+
+        return number_format($value, 2, '.', '');
     }
 }

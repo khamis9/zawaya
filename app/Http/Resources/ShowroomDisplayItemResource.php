@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\ShowroomDisplayItem;
+use App\Models\ShowroomDisplayItemPiece;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Something on the showroom floor. `image` is the item's own photo, or the
+ * model's photo when it has none (`image_source` says which).
+ *
+ * @mixin ShowroomDisplayItem
+ */
+class ShowroomDisplayItemResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $photo = $this->photo();
+        $modelPhoto = $this->relationLoaded('furnitureModel') ? $this->furnitureModel->photo() : null;
+        $image = $photo ?? $modelPhoto;
+
+        return [
+            'id' => $this->id,
+            'model' => $this->whenLoaded('furnitureModel', fn () => [
+                'id' => $this->furnitureModel->id,
+                'name' => $this->furnitureModel->name,
+                'category' => $this->furnitureModel->category->value,
+                'set_retail_price' => $this->furnitureModel->set_retail_price,
+                'archived' => $this->furnitureModel->trashed(),
+            ]),
+            'furniture_model_id' => $this->furniture_model_id,
+            'sale_unit' => $this->sale_unit->value,
+            'pieces' => $this->whenLoaded('pieces', fn () => $this->pieces->map(fn (ShowroomDisplayItemPiece $piece): array => [
+                'id' => $piece->id,
+                'piece_id' => $piece->furniture_model_piece_id,
+                'name' => $piece->piece_name,
+                'quantity' => $piece->quantity,
+            ])->all()),
+            'color' => $this->color,
+            'price' => $this->price,
+            'displayed_on' => $this->displayed_on->toDateString(),
+            'status' => $this->status->value,
+            'status_changed_on' => $this->status_changed_on?->toDateString(),
+            'notes' => $this->notes,
+            'photo' => $photo === null ? null : new ImageResource($photo),
+            'image' => $image === null ? null : new ImageResource($image),
+            'image_source' => $photo !== null ? 'item' : ($modelPhoto !== null ? 'model' : null),
+            'created_by' => $this->whenLoaded('creator', fn () => $this->creator === null ? null : ['id' => $this->creator->id, 'name' => $this->creator->name]),
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+            'deleted_at' => $this->deleted_at?->toIso8601String(),
+        ];
+    }
+}

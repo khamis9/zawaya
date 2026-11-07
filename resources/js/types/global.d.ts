@@ -1,6 +1,11 @@
 import type { Direction, Locale, Translations } from '@/lib/i18n';
 import type { Auth } from '@/types/auth';
-import type { Customer, ManagedUser, Supplier } from '@/types/models';
+import type {
+    Customer,
+    FurnitureModel,
+    ManagedUser,
+    Supplier,
+} from '@/types/models';
 import type { FlashToast } from '@/types/ui';
 
 declare module 'react' {
@@ -18,6 +23,10 @@ declare module '@inertiajs/core' {
             translations: Translations;
             auth: Auth;
             sidebarOpen: boolean;
+            uploads: {
+                /** The largest photo the server accepts (our rule or PHP's limit). */
+                max_image_bytes: number;
+            };
             [key: string]: unknown;
         };
         flashDataType: {
@@ -27,6 +36,7 @@ declare module '@inertiajs/core' {
                 customer?: Customer;
                 supplier?: Supplier;
                 user?: ManagedUser;
+                model?: FurnitureModel;
             };
         };
         layoutProps: {

@@ -5,7 +5,6 @@ use App\Enums\RoleName;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\User;
-use Database\Seeders\AreaSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Hash;
@@ -95,14 +94,18 @@ test('every role is seeded with its default permissions', function (RoleName $ro
     ],
 ]);
 
-test('seeding loads the starter areas once', function () {
+test('seeding a database creates no areas', function () {
     $this->seed();
-    $count = Area::query()->count();
+
+    expect(Area::query()->count())->toBe(0);
+});
+
+test('seeding leaves existing areas alone', function () {
+    Area::factory()->create(['name' => 'Hamra']);
 
     $this->seed();
 
-    expect($count)->toBe(count(AreaSeeder::AREAS))
-        ->and(Area::query()->count())->toBe($count);
+    expect(Area::query()->pluck('name')->all())->toBe(['Hamra']);
 });
 
 test('the demo data refuses to load outside the local environment', function () {

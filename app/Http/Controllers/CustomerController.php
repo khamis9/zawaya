@@ -95,13 +95,24 @@ class CustomerController extends Controller
         return back();
     }
 
-    public function restore(Customer $customer): RedirectResponse
+    /**
+     * Bring an archived customer back and open their page. With `?stay=1`
+     * (the customer picker) the current page stays and the customer comes
+     * back in the `saved` flash so the picker can select them.
+     */
+    public function restore(Request $request, Customer $customer): RedirectResponse
     {
         $customer->restore();
 
         Toast::success('customers.toasts.restored', ['name' => $customer->name]);
 
-        return back();
+        if ($request->boolean('stay')) {
+            Inertia::flash('saved', ['customer' => (new CustomerResource($customer->load('area')))->resolve()]);
+
+            return back();
+        }
+
+        return to_route('customers.show', $customer);
     }
 
     /**
@@ -155,14 +166,21 @@ class CustomerController extends Controller
         $ignore = $request->integer('ignore') ?: null;
 
         $matches = Phone::isValid($phone)
-            ? SaveCustomerRequest::customersWithPhone($phone, $ignore)->limit(5)->get(['id', 'name'])
+            ? SaveCustomerRequest::customersWithPhone($phone, $ignore)->limit(5)->get(['id', 'name', 'deleted_at'])
             : collect();
+
+        $user = $request->user();
+        $canSeeArchived = (bool) $user?->can(PermissionName::CustomersDelete->value);
+        $canRestore = $canSeeArchived || (bool) $user?->can(PermissionName::CustomersCreate->value);
 
         return response()->json([
             'matches' => $matches->map(fn (Customer $customer): array => [
                 'id' => $customer->id,
                 'name' => $customer->name,
-                'url' => route('customers.show', $customer),
+                'archived' => $customer->trashed(),
+                // Archived customers can only be opened by those who may archive them.
+                'url' => ! $customer->trashed() || $canSeeArchived ? route('customers.show', $customer) : null,
+                'can_restore' => $customer->trashed() && $canRestore,
             ])->values(),
         ]);
     }

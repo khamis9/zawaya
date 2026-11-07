@@ -114,3 +114,44 @@ export function toIsoDate(value: string | Date | null | undefined): string {
 
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+const DISPLAY_DATE = /^(\d{1,2})[/.\-\s](\d{1,2})[/.\-\s](\d{2}|\d{4})$/;
+
+/**
+ * Read a date typed as day/month/year: "7/11/2026", "07-11-2026",
+ * "07.11.26". Arabic-Indic digits are accepted too. Returns an ISO date
+ * (yyyy-MM-dd), or null when the text isn't a real calendar day.
+ */
+export function parseDisplayDate(input: string): string | null {
+    const western = input
+        .trim()
+        .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660));
+    const match = DISPLAY_DATE.exec(western);
+
+    if (!match) {
+        return null;
+    }
+
+    const day = Number(match[1]);
+    const month = Number(match[2]);
+    const year =
+        match[3].length === 2 ? 2000 + Number(match[3]) : Number(match[3]);
+    const date = new Date(year, month - 1, day);
+
+    if (
+        date.getFullYear() !== year ||
+        date.getMonth() !== month - 1 ||
+        date.getDate() !== day
+    ) {
+        return null;
+    }
+
+    return toIsoDate(date);
+}
+
+/**
+ * Today as an ISO date (yyyy-MM-dd) in the device's time zone.
+ */
+export function todayIsoDate(): string {
+    return toIsoDate(new Date());
+}

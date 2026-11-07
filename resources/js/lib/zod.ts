@@ -1,3 +1,4 @@
+import * as z from 'zod';
 import type { $ZodErrorMap } from 'zod/v4/core';
 import type { TranslateFn } from '@/hooks/use-translation';
 
@@ -79,4 +80,28 @@ export function makeZodErrorMap(t: TranslateFn): $ZodErrorMap {
                 return t('zod.invalid');
         }
     };
+}
+
+/**
+ * A calendar date as sent to Laravel (yyyy-MM-dd), the value of `DateField`.
+ * Empty fails as "required"; anything else invalid as "Enter a valid date".
+ */
+export function isoDate() {
+    return z.iso.date();
+}
+
+const MONEY = /^\d{1,7}(\.\d{1,2})?$/;
+
+/**
+ * A USD amount typed in a MoneyField ("1250" or "1250.50"), kept as a string
+ * so no float maths happens on stored values. Optional amounts accept "".
+ */
+export function moneyString(message: string, { required = false } = {}) {
+    const base = z.string().trim();
+
+    return required
+        ? base.min(1).regex(MONEY, { error: message })
+        : base.refine((value) => value === '' || MONEY.test(value), {
+              error: message,
+          });
 }

@@ -6,6 +6,7 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -89,4 +90,24 @@ test('seeding again keeps the permissions an administrator changed', function ()
     $this->seed(RolesAndPermissionsSeeder::class);
 
     expect($role->fresh()->permissions->pluck('name')->all())->toBe(['customers.view']);
+});
+
+test('seeding again grants newly added permissions by default without undoing edits', function () {
+    // As if the showroom display permissions shipped after an admin edited the matrix.
+    Permission::query()->where('name', 'like', 'showroom_display.%')->delete();
+    $sales = Role::findByName(RoleName::Sales->value);
+    $sales->revokePermissionTo(PermissionName::CustomersUpdate->value);
+
+    $this->seed(RolesAndPermissionsSeeder::class);
+
+    $sales = $sales->fresh();
+    $accounting = Role::findByName(RoleName::Accounting->value);
+    $factory = Role::findByName(RoleName::Factory->value);
+
+    expect($sales->hasPermissionTo(PermissionName::ShowroomDisplayCreate->value))->toBeTrue()
+        ->and($sales->hasPermissionTo(PermissionName::ShowroomDisplayDelete->value))->toBeFalse()
+        ->and($sales->hasPermissionTo(PermissionName::CustomersUpdate->value))->toBeFalse()
+        ->and($accounting->hasPermissionTo(PermissionName::ShowroomDisplayView->value))->toBeTrue()
+        ->and($accounting->hasPermissionTo(PermissionName::ShowroomDisplayCreate->value))->toBeFalse()
+        ->and($factory->hasPermissionTo(PermissionName::ShowroomDisplayView->value))->toBeFalse();
 });

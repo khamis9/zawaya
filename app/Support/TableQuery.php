@@ -45,8 +45,18 @@ class TableQuery
     /** @var 'asc'|'desc' */
     private string $defaultDirection = 'asc';
 
-    /** @var array<string, array{apply: Closure(Builder<TModel>, string): mixed, allowed: list<string>|null}> */
+    /** @var array<string, array{apply: Closure(Builder<TModel>, string): mixed, allowed: list<string>|null, default: string|null}> */
     private array $filters = [];
+
+    /** @var list<int> */
+    private array $perPageOptions = self::PER_PAGE;
+
+    private int $defaultPerPage = self::DEFAULT_PER_PAGE;
+
+    /** @var list<string> */
+    private array $views = [];
+
+    private ?string $defaultView = null;
 
     /**
      * @param  Builder<TModel>  $query
@@ -91,11 +101,40 @@ class TableQuery
     /**
      * @param  Closure(Builder<TModel>, string): mixed  $callback
      * @param  list<string>|null  $allowed  accepted values; null accepts any short string
+     * @param  string|null  $default  applied when the URL doesn't set this filter (e.g. "on display")
      * @return $this
      */
-    public function filter(string $key, Closure $callback, ?array $allowed = null): static
+    public function filter(string $key, Closure $callback, ?array $allowed = null, ?string $default = null): static
     {
-        $this->filters[$key] = ['apply' => $callback, 'allowed' => $allowed];
+        $this->filters[$key] = ['apply' => $callback, 'allowed' => $allowed, 'default' => $default];
+
+        return $this;
+    }
+
+    /**
+     * Page sizes offered (card grids use multiples of 12 so rows fill up).
+     *
+     * @param  list<int>  $options
+     * @return $this
+     */
+    public function perPage(array $options, int $default): static
+    {
+        $this->perPageOptions = $options;
+        $this->defaultPerPage = in_array($default, $options, true) ? $default : $options[0];
+
+        return $this;
+    }
+
+    /**
+     * Ways the list can be shown (?view=grid|table).
+     *
+     * @param  list<string>  $views
+     * @return $this
+     */
+    public function views(array $views, string $default): static
+    {
+        $this->views = $views;
+        $this->defaultView = $default;
 
         return $this;
     }
@@ -135,7 +174,10 @@ class TableQuery
     /**
      * The sanitized table state, shared with the page so the UI mirrors the URL.
      *
-     * @return array{search: string, sort: string|null, direction: 'asc'|'desc', filters: array<string, string>, per_page: int}
+     * `filters` holds the effective values (defaults included); `filter_defaults`
+     * lets the UI tell a chosen filter from a default one.
+     *
+     * @return array{search: string, sort: string|null, direction: 'asc'|'desc', filters: array<string, string>, filter_defaults: array<string, string>, per_page: int, per_page_options: list<int>, view: string|null}
      */
     public function state(): array
     {
@@ -147,43 +189,42 @@ class TableQuery
             'desc' => 'desc',
             default => $sort === $this->defaultSort ? $this->defaultDirection : 'asc',
         };
-        $perPage = (int) $this->request->query('per_page', (string) self::DEFAULT_PER_PAGE);
+        $perPage = (int) $this->request->query('per_page', (string) $this->defaultPerPage);
+        $view = $this->stringInput('view');
 
         return [
             'search' => mb_substr($search, 0, 100),
             'sort' => $sort,
             'direction' => $direction,
             'filters' => $this->activeFilters(),
-            'per_page' => in_array($perPage, self::PER_PAGE, true) ? $perPage : self::DEFAULT_PER_PAGE,
+            'filter_defaults' => array_filter(array_map(fn (array $filter): ?string => $filter['default'], $this->filters)),
+            'per_page' => in_array($perPage, $this->perPageOptions, true) ? $perPage : $this->defaultPerPage,
+            'per_page_options' => $this->perPageOptions,
+            'view' => $view !== null && in_array($view, $this->views, true) ? $view : $this->defaultView,
         ];
     }
 
     /**
-     * Filters present in the URL with an accepted value.
+     * Filters present in the URL with an accepted value, or their default.
      *
      * @return array<string, string>
      */
     private function activeFilters(): array
     {
         $input = $this->request->query('filter');
+        $input = is_array($input) ? $input : [];
         $active = [];
-
-        if (! is_array($input)) {
-            return $active;
-        }
 
         foreach ($this->filters as $key => $filter) {
             $value = $input[$key] ?? null;
+            $accepted = is_string($value) && $value !== '' && mb_strlen($value) <= 100
+                && ($filter['allowed'] === null || in_array($value, $filter['allowed'], true));
 
-            if (! is_string($value) || $value === '' || mb_strlen($value) > 100) {
-                continue;
+            if ($accepted) {
+                $active[$key] = $value;
+            } elseif ($filter['default'] !== null) {
+                $active[$key] = $filter['default'];
             }
-
-            if ($filter['allowed'] !== null && ! in_array($value, $filter['allowed'], true)) {
-                continue;
-            }
-
-            $active[$key] = $value;
         }
 
         return $active;

@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Models;
+
+use App\Concerns\HasPhoto;
+use App\Enums\DisplayStatus;
+use App\Enums\SaleUnit;
+use Database\Factories\ShowroomDisplayItemFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+use Spatie\MediaLibrary\HasMedia;
+
+/**
+ * Something physically on the showroom floor: a model (as a full set or some
+ * pieces), in a colour, at a display price. It can have its own photo; the
+ * model's photo is shown otherwise.
+ *
+ * @property int $id
+ * @property int $furniture_model_id
+ * @property SaleUnit $sale_unit
+ * @property string|null $color
+ * @property string $price
+ * @property Carbon $displayed_on
+ * @property DisplayStatus $status
+ * @property Carbon|null $status_changed_on
+ * @property string|null $notes
+ * @property int|null $created_by
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
+ * @property-read FurnitureModel $furnitureModel
+ * @property-read Collection<int, ShowroomDisplayItemPiece> $pieces
+ * @property-read User|null $creator
+ */
+#[Fillable(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'notes'])]
+class ShowroomDisplayItem extends Model implements HasMedia
+{
+    /** @use HasFactory<ShowroomDisplayItemFactory> */
+    use HasFactory, HasPhoto, LogsActivity, SoftDeletes;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'status' => 'on_display',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'sale_unit' => SaleUnit::class,
+            'status' => DisplayStatus::class,
+            'price' => 'decimal:2',
+            'displayed_on' => 'date:Y-m-d',
+            'status_changed_on' => 'date:Y-m-d',
+        ];
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('showroom_display')
+            ->logOnly(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'notes'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
+
+    /**
+     * @return BelongsTo<FurnitureModel, $this>
+     */
+    public function furnitureModel(): BelongsTo
+    {
+        return $this->belongsTo(FurnitureModel::class)->withTrashed();
+    }
+
+    /**
+     * @return HasMany<ShowroomDisplayItemPiece, $this>
+     */
+    public function pieces(): HasMany
+    {
+        return $this->hasMany(ShowroomDisplayItemPiece::class)->orderBy('id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
+    }
+
+    /**
+     * Records that depend on this item. A preform could later point at a sold
+     * display item; nothing does yet.
+     */
+    public function hasLinkedData(): bool
+    {
+        return false;
+    }
+}

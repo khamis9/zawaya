@@ -9,14 +9,12 @@ import { PageHeader } from '@/components/page-header';
 import { PhoneLink } from '@/components/phone-link';
 import { StatusBadge } from '@/components/status-badge';
 import { CategoryList } from '@/components/suppliers/category-list';
-import {
-    PRODUCT_CATEGORIES,
-    SupplierSheet,
-} from '@/components/suppliers/supplier-sheet';
+import { SupplierSheet } from '@/components/suppliers/supplier-sheet';
 import { SupplierStatusBadge } from '@/components/suppliers/supplier-status-badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { PRODUCT_CATEGORIES } from '@/lib/catalog';
 import { index, show } from '@/routes/suppliers';
 import type { Paginated, Supplier, TableState } from '@/types';
 

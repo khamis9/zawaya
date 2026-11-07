@@ -5,11 +5,14 @@ namespace App\Http\Middleware;
 use App\Enums\Locale;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Http\Requests\SaveFurnitureModelRequest;
 use App\Models\User;
+use App\Support\PhpIni;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Spatie\Permission\Models\Permission;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -57,7 +60,23 @@ class HandleInertiaRequests extends Middleware
                 'permissions' => $user instanceof User ? $this->permissionsFor($user) : [],
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'uploads' => Inertia::once(fn (): array => ['max_image_bytes' => $this->maxImageBytes()]),
         ];
+    }
+
+    /**
+     * The largest photo the server accepts: our 10 MB rule, or less when PHP's
+     * upload_max_filesize / post_max_size are lower.
+     */
+    private function maxImageBytes(): int
+    {
+        $postMax = PhpIni::bytes('post_max_size');
+
+        return (int) min(
+            SaveFurnitureModelRequest::MAX_PHOTO_KB * 1024,
+            UploadedFile::getMaxFilesize(),
+            $postMax > 0 ? $postMax : PHP_INT_MAX,
+        );
     }
 
     /**

@@ -2,8 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\Catalog\SaveFurnitureModel;
+use App\Enums\PermissionName;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\FurnitureModel;
+use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Support\Phone;
@@ -19,6 +23,8 @@ use Spatie\Permission\Models\Role;
  * One entry of an activity timeline: who did what, when, and which fields
  * changed (old → new), with ids and phones turned into readable values.
  *
+ * Cost prices are left out for viewers without `models.view_cost`.
+ *
  * @mixin Activity
  */
 class ActivityResource extends JsonResource
@@ -31,14 +37,17 @@ class ActivityResource extends JsonResource
     private const array PHONE_FIELDS = ['phone', 'phone_secondary'];
 
     /**
+     * Fields only shown to users who may see cost prices.
+     *
+     * @var list<string>
+     */
+    private const array COST_FIELDS = ['set_cost_price', 'cost_price'];
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
     {
-        $changes = $this->attribute_changes ?? new Collection;
-        $new = collect(Arr::wrap($changes->get('attributes')));
-        $old = collect(Arr::wrap($changes->get('old')));
-
         return [
             'id' => $this->id,
             'event' => $this->event,
@@ -48,14 +57,103 @@ class ActivityResource extends JsonResource
             'subject' => $this->subjectSummary(),
             // Context for events without attribute changes (an area merge says what moved).
             'properties' => (object) ($this->properties?->only(['from', 'customers', 'suppliers'])->all() ?? []),
-            'changes' => $this->event === 'created'
-                ? []
-                : $new->keys()->merge($old->keys())->unique()->values()->map(fn (string $field): array => [
-                    'field' => $field,
-                    'old' => $this->present($field, $old->get($field)),
-                    'new' => $this->present($field, $new->get($field)),
-                ])->all(),
+            'changes' => self::visibleChanges($this->resource, self::canSeeCost($request->user())),
         ];
+    }
+
+    /**
+     * Whether an entry only changed things the viewer may not see (cost prices).
+     */
+    public static function isHiddenFrom(Activity $activity, ?User $viewer): bool
+    {
+        if ($activity->event !== 'updated' || self::canSeeCost($viewer)) {
+            return false;
+        }
+
+        return self::visibleChanges($activity, true) !== [] && self::visibleChanges($activity, false) === [];
+    }
+
+    /**
+     * @return list<array{field: string, piece: string|null, old: mixed, new: mixed}>
+     */
+    private static function visibleChanges(Activity $activity, bool $canSeeCost): array
+    {
+        if ($activity->event === 'created') {
+            return [];
+        }
+
+        $changes = $activity->attribute_changes ?? new Collection;
+        $new = collect(Arr::wrap($changes->get('attributes')));
+        $old = collect(Arr::wrap($changes->get('old')));
+        $list = [];
+
+        foreach ($new->keys()->merge($old->keys())->unique() as $field) {
+            if ($field === 'pieces') {
+                array_push($list, ...self::pieceChanges(Arr::wrap($old->get('pieces')), Arr::wrap($new->get('pieces')), $canSeeCost));
+
+                continue;
+            }
+
+            if (! $canSeeCost && in_array($field, self::COST_FIELDS, true)) {
+                continue;
+            }
+
+            $list[] = [
+                'field' => (string) $field,
+                'piece' => null,
+                'old' => self::present((string) $field, $old->get($field)),
+                'new' => self::present((string) $field, $new->get($field)),
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
+     * Piece-level changes recorded by SaveFurnitureModel: added, removed, or
+     * changed fields of each piece.
+     *
+     * @param  array<int|string, mixed>  $before
+     * @param  array<int|string, mixed>  $after
+     * @return list<array{field: string, piece: string|null, old: mixed, new: mixed}>
+     */
+    private static function pieceChanges(array $before, array $after, bool $canSeeCost): array
+    {
+        $list = [];
+
+        foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $id) {
+            $old = is_array($before[$id] ?? null) ? $before[$id] : null;
+            $new = is_array($after[$id] ?? null) ? $after[$id] : null;
+
+            if ($old === null && $new !== null) {
+                $list[] = ['field' => 'piece_added', 'piece' => (string) $new['name'], 'old' => null, 'new' => $new['retail_price'] ?? null];
+
+                continue;
+            }
+
+            if ($new === null && $old !== null) {
+                $list[] = ['field' => 'piece_removed', 'piece' => (string) $old['name'], 'old' => null, 'new' => null];
+
+                continue;
+            }
+
+            foreach (SaveFurnitureModel::pieceFields() as $field) {
+                if (! $canSeeCost && in_array($field, self::COST_FIELDS, true)) {
+                    continue;
+                }
+
+                if (($old[$field] ?? null) !== ($new[$field] ?? null)) {
+                    $list[] = ['field' => 'piece_'.$field, 'piece' => (string) $new['name'], 'old' => $old[$field] ?? null, 'new' => $new[$field] ?? null];
+                }
+            }
+        }
+
+        return $list;
+    }
+
+    private static function canSeeCost(?User $viewer): bool
+    {
+        return (bool) $viewer?->can(PermissionName::ModelsViewCost->value);
     }
 
     /**
@@ -75,16 +173,22 @@ class ActivityResource extends JsonResource
             $subject instanceof User => 'user',
             $subject instanceof Role => 'role',
             $subject instanceof Area => 'area',
+            $subject instanceof FurnitureModel => 'model',
+            $subject instanceof ShowroomDisplayItem => 'display_item',
             default => 'record',
         };
 
-        return ['type' => $type, 'id' => $subject->getKey(), 'label' => (string) $subject->getAttribute('name')];
+        $label = $subject instanceof ShowroomDisplayItem
+            ? $subject->furnitureModel->name
+            : (string) $subject->getAttribute('name');
+
+        return ['type' => $type, 'id' => $subject->getKey(), 'label' => $label];
     }
 
     /**
-     * A value ready for display (the frontend translates enum keys and booleans).
+     * A value ready for display (the frontend translates enum keys, booleans and money).
      */
-    private function present(string $field, mixed $value): mixed
+    private static function present(string $field, mixed $value): mixed
     {
         if ($value === null || $value === '') {
             return null;
@@ -96,6 +200,10 @@ class ActivityResource extends JsonResource
 
         if ($field === 'area_id' && is_numeric($value)) {
             return Area::query()->whereKey((int) $value)->value('name') ?? '#'.$value;
+        }
+
+        if ($field === 'furniture_model_id' && is_numeric($value)) {
+            return FurnitureModel::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
         }
 
         return $value;

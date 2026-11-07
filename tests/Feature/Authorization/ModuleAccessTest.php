@@ -18,6 +18,7 @@ dataset('module routes', [
     'maintenance' => 'maintenance.index',
     'customer accounts' => 'customer-accounts.index',
     'models & prices' => 'models.index',
+    'showroom display' => 'showroom-display.index',
     'customers' => 'customers.index',
     'suppliers' => 'suppliers.index',
     'users & roles' => 'admin.users.index',
@@ -50,6 +51,8 @@ test('roles can open the modules they are granted', function (RoleName $role, st
     'accounting on customer accounts' => [RoleName::Accounting, 'customer-accounts.index'],
     'accounting on supplier orders' => [RoleName::Accounting, 'supplier-orders.index'],
     'factory on production orders' => [RoleName::Factory, 'production-orders.index'],
+    'sales on showroom display' => [RoleName::Sales, 'showroom-display.index'],
+    'accounting on showroom display' => [RoleName::Accounting, 'showroom-display.index'],
 ]);
 
 test('non-admin roles cannot reach admin-only pages', function (RoleName $role, string $route) {
@@ -71,6 +74,8 @@ test('roles cannot reach modules outside their permissions', function (RoleName 
     'factory on preforms' => [RoleName::Factory, 'preforms.index'],
     'sales on customer accounts' => [RoleName::Sales, 'customer-accounts.index'],
     'accounting on production orders' => [RoleName::Accounting, 'production-orders.index'],
+    'factory on showroom display' => [RoleName::Factory, 'showroom-display.index'],
+    'factory on models & prices' => [RoleName::Factory, 'models.index'],
 ]);
 
 test('the navigation only lists permissions the user holds', function () {

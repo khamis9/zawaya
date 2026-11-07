@@ -29,8 +29,8 @@ Product categories: living rooms (صالونات), bedrooms (غرف نوم), din
 
 ## Stack
 
-- Laravel 13 (PHP 8.4), PostgreSQL, Fortify (login, 2FA, password confirmation), spatie/laravel-permission v8, spatie/laravel-activitylog v5, Pest 5, Larastan, Pint.
-- Inertia v3 + React 19 + TypeScript, Tailwind CSS v4, shadcn/ui (new-york, Radix), Wayfinder, TanStack Table v9, react-hook-form + zod v4, sonner.
+- Laravel 13 (PHP 8.4), PostgreSQL, Fortify (login, 2FA, password confirmation), spatie/laravel-permission v8, spatie/laravel-activitylog v5, spatie/laravel-medialibrary v11 (photos, GD driver), Pest 5, Larastan, Pint.
+- Inertia v3 + React 19 + TypeScript, Tailwind CSS v4, shadcn/ui (new-york, Radix), Wayfinder, TanStack Table v9, react-hook-form + zod v4, react-day-picker v10 (calendar), sonner.
 - Tooling: Vite+ (`vp`): Oxlint (lint) and Oxfmt (format) stand in for ESLint and Prettier. Fonts are self-hosted through the Laravel Vite fonts plugin.
 - On this Windows machine, run PHP/Composer/Artisan from **PowerShell**: it resolves Herd's PHP 8.4, while Git Bash resolves an older PHP 8.2.
 
@@ -38,16 +38,21 @@ Product categories: living rooms (صالونات), bedrooms (غرف نوم), din
 
 ```
 app/Actions/Users/         GuardAdministrators (self-protection + "at least one active admin" rules)
-app/Concerns/              SearchesByNameAndPhone (scopeSearch on search_name + phone columns)
-app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory
+app/Actions/Catalog/       SaveFurnitureModel, SaveShowroomDisplayItem (pieces sync + one activity entry per save)
+app/Actions/Media/         SyncPhoto (replace/remove a record's photo, conversions generated right away)
+app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo)
+app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory,
+                           LivingRoomSize, SaleUnit (set | pieces), DisplayStatus
 app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInertiaRequests (shared props),
                            EnsureUserIsActive (signs out deactivated users), EnsureLocalEnvironment
-app/Http/Controllers/      CustomerController, SupplierController, AreaController, LocaleController,
-                           Admin/{UserController, RoleController, SettingsController}, Settings/*
+app/Http/Controllers/      CustomerController, SupplierController, AreaController, FurnitureModelController,
+                           ShowroomDisplayController, LocaleController, Admin/{User,Role,Settings}Controller, Settings/*
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
-app/Support/               TableQuery (server tables), Phone, SearchText, ActivityHistory, Toast, UserSessions
+app/Support/               TableQuery (server tables), Phone, SearchText, ActivityHistory, Toast, UserSessions, PhpIni
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD)
-database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder, AreaSeeder (all idempotent); DemoSeeder (local only)
+config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
+database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder (idempotent); DemoSeeder (local only) with
+                           Support/DemoCatalog (sample models) and Support/DemoPhotos (GD-drawn placeholder photos)
 lang/en.json, lang/ar.json UI strings (flat semantic keys); lang/ar/*.php Arabic server messages
 resources/css/app.css      Design tokens (CSS variables → Tailwind theme + shadcn tokens)
 resources/js/
@@ -55,18 +60,22 @@ resources/js/
                            date-display, confirm-dialog, phone-link, trans, combobox, area-combobox,
                            resource-sheet, record-actions, record-tabs, info-card, activity-timeline,
                            archived-notice, module-placeholder, brand-logo, app-sidebar, app-topbar…
+  components/images/       ImageField (upload), CatalogImage (photo or brand-mark placeholder), ImageLightbox
   components/<module>/     Module pieces reused elsewhere: customers/ (CustomerSheet, CustomerPicker),
-                           suppliers/, users/, areas/
+                           models/ (ModelSheet, ModelPicker, ModelCard, CardGrid, ModelPrice),
+                           showroom-display/ (DisplayItemSheet, DisplayItemCard, status dialog), suppliers/, users/, areas/
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
   components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField, AreaField,
-                           SwitchField, ChoiceField, MultiChoiceField
+                           SwitchField, ChoiceField, MultiChoiceField; date-field.tsx (DateField, DateInput)
   components/ui/           shadcn primitives (customized: logical classes, tokens, translations)
   hooks/                   use-translation (t()), use-auth (can()), use-zod-form, use-appearance…
   layouts/                 root-layout (direction, tooltips, toaster), app-layout, auth-layout, settings/layout
-  lib/                     i18n.ts, format.ts, navigation.ts, permissions.ts, permission-labels.ts, http.ts, zod.ts
+  lib/                     i18n.ts, format.ts, navigation.ts, permissions.ts, permission-labels.ts, http.ts, zod.ts,
+                           catalog.ts (categories, sizes, suggested pieces, prices), image-compress.ts
   pages/                   One folder per module (pages/customers/index.tsx, show.tsx…), admin/, auth/,
                            settings/, styleguide.tsx
-  types/                   global.d.ts (shared props, flash), models.ts (Customer, Supplier, Paginated, TableState…)
+  types/                   global.d.ts (shared props, flash), models.ts (Customer, FurnitureModel, ShowroomDisplayItem,
+                           ImageValue, Paginated, TableState…)
 public/brand/              Logos, marks, wordmarks, favicons
 ```
 
@@ -76,6 +85,9 @@ public/brand/              Logos, marks, wordmarks, favicons
 - **No hardcoded UI strings**, including aria-labels, placeholders, `<Head title>` and toasts. Use `const { t } = useTranslation()`; `t()` is typed from `lang/en.json`, so unknown keys fail `tsc`. Add every key to **both** `lang/en.json` and `lang/ar.json` (`TranslationParityTest` checks keys and `:placeholders`). Keys are flat and namespaced (`nav.*`, `modules.<key>.*`, `common.*`, `fields.*`, `table.*`, `zod.*`, `toast.*`…). Never use the `auth.`, `validation.`, `passwords.` or `pagination.` prefixes in JSON: they would override Laravel's PHP language files. Server code uses the same keys: `__('toast.profile_updated')`.
 - **Locale.** `users.locale` (`en`/`ar`) wins, then the session (guests), then `APP_LOCALE`. `<html lang dir>` is rendered server-side; `RootLayout` keeps it in sync after a switch. Latin-only data (emails, phone numbers, codes, IDs) uses `dir="ltr"` inputs.
 - **Numbers and dates.** Western digits (0-9) in both languages. Money is shown as `$1,250.00` via `<Money>` / `formatMoney()`; dates as `dd/MM/yyyy` via `<DateDisplay>` / `formatDate()`. Tables and figures use the `tabular` utility.
+- **Entering dates:** always `<DateField>` (`components/form/date-field.tsx`), never `<input type="date">`, whose format follows the device locale (a US tablet would show 11/07/2026 for 7 November). It shows and accepts dd/mm/yyyy (7/11/2026, 07-11-2026, 07.11.26) and has a calendar with Levantine month names in Arabic, Western digits, Monday first and mirrored navigation in RTL, plus Today and Clear. The value is an ISO `yyyy-MM-dd` string: validate with `isoDate()` from `@/lib/zod` and `date_format:Y-m-d` on the server.
+- **Entering money:** `<MoneyField>` with `moneyString(t('zod.money'), { required })` from `@/lib/zod`; amounts stay strings end to end. Server rule: `numeric|decimal:0,2|min:0|max:9999999.99`.
+- **User-entered names in mixed scripts** (an English "3-seater sofa" piece in the Arabic UI) are wrapped in `<bdi>` where displayed, and their inputs use `dir="auto"`.
 - **Money in the database:** `decimal(12,2)`, USD, cast with `'decimal:2'`, and never float math in PHP or JS for stored values.
 - **Authorization is server-side.** Every route is gated by a permission (`->permission(PermissionName::X)` route macro, or policies using `$user->can()`). Admin passes every check through `Gate::before`. The frontend `useAuth().can()` only hides UI. New permissions go in `PermissionName`, `RoleName::defaultPermissions()` **and** `resources/js/lib/permissions.ts` (`PermissionParityTest`), then re-run `php artisan db:seed`.
 - **Activity log** on every financial and order model (preforms, payments, production orders, supplier orders, accounts…): `use LogsActivity` with `LogOptions::defaults()->logFillable()->logOnlyDirty()->dontLogEmptyChanges()`.
@@ -99,10 +111,30 @@ Users, customers and suppliers set the patterns every later module follows.
 - **Activity.** Business models use `LogsActivity` with `useLogName('<module>')->logOnly([...business fields])->logOnlyDirty()->dontLogEmptyChanges()`; never log passwords, tokens, `search_name` or `last_login_at`. Changes that aren't attribute updates are logged by hand with `activity('<log>')->performedOn()->event()->withChanges([...])` (role change, permission matrix, password reset, area merge). `ActivityResource` turns area ids into names and phones into display form; the timeline translates field labels, enum values and booleans (add new fields to its `fieldLabels`).
 - **Phones.** Validate with `new PhoneNumber`, store `Phone::normalize()` (Lebanese numbers as 8 digits `03123456`, foreign as `+` digits), send `Phone::present()` (`value`, `display` "03 123 456", `tel`, `whatsapp`), and show with `<PhoneLink phone={…} actions? />` (always `dir="ltr"`). Phone inputs are `type="tel" dir="ltr"`.
 - **Search.** Names are matched through a hidden `search_name` column (`SearchText::normalize`: lowercase, Arabic letter variants folded, diacritics stripped) set in the model's `saving` hook; phones by their digits. Both are trigram-indexed (`pg_trgm`). Escape user input in LIKE with `SearchText::escapeLike()`.
-- **Areas.** One managed list (`areas`), starter list in `AreaSeeder`. Pick with `<AreaField>`/`<AreaCombobox>`; users with `areas.create` can add one inline (an existing name, ignoring case and Arabic variants, is reused). Rename, merge (moves customers and suppliers, archived ones too) and delete-if-unused live in Administration › Settings (`settings.manage`).
-- **Deleting is two-step.** "Archive" soft-deletes (the module's `delete` permission); archived records are hidden from lists and searches, listed under the *Archived* status filter for those who may delete, and can be restored. "Delete permanently" is admin-only, only on archived records (`common.archive_first`), and refused while `hasLinkedData()` is true; extend that method when a module starts depending on the record. Users are normally deactivated, not archived.
+- **Areas.** One managed list (`areas`). Production starts empty: staff add areas while entering customers (`DatabaseSeeder` creates none and never deletes any). Sample areas live in `DemoSeeder::AREAS`. Pick with `<AreaField>`/`<AreaCombobox>`; users with `areas.create` can add one inline (an existing name, ignoring case and Arabic variants, is reused). Rename, merge (moves customers and suppliers, archived ones too) and delete-if-unused live in Administration › Settings (`settings.manage`).
+- **Deleting is two-step.** "Archive" soft-deletes (the module's `delete` permission); archived records are hidden from lists and searches, listed under the *Archived* status filter for those who may delete, and can be restored. Customers can also be restored by anyone who may create them: the duplicate-phone check finds archived customers and offers **Restore** instead of creating a duplicate. "Delete permanently" is admin-only, only on archived records (`common.archive_first`), and refused while `hasLinkedData()` is true; extend that method when a module starts depending on the record. Users are normally deactivated, not archived.
 - **User safety rules** (`GuardAdministrators`, server-side): nobody deactivates, demotes, archives or resets the password of their own account here, and the last active administrator can't lose the role or be deactivated or archived. Deactivating, archiving or resetting a password signs the user out everywhere (`UserSessions::invalidate`); `EnsureUserIsActive` and `Fortify::authenticateUsing` keep disabled accounts out with a translated message. `last_login_at` is recorded by the `RecordLastLogin` listener.
 - **Roles matrix.** Admins edit role permissions at Users & roles › Roles (`users.update`); the admin role is locked. `RolesAndPermissionsSeeder` is non-destructive: admin always gets everything, other roles get their defaults only when first created plus permissions introduced later, so edits survive `db:seed`.
+- **Photos** (`HasPhoto` / `HasImageConversions`, medialibrary on the `public` disk, `php artisan storage:link`):
+  - Each photo keeps its original plus `thumb` (≤640px) and `medium` (≤1600px) WebP conversions, generated during the upload request (`nonQueued`, no optimizer binaries). `SyncPhoto` raises `memory_limit` to 512M while decoding.
+  - Send photos as `ImageResource` (`thumb`, `medium`, `original` URLs). Show them with `<CatalogImage>`, which falls back to a brand-mark placeholder when there is no photo or it fails to load; open them full screen with `<ImageLightbox>` (arrows and keys follow the reading direction).
+  - Upload with `<ImageField>` (form value `{ file, remove }`): drag and drop on computers, Take photo / Choose photo on touch screens, preview, replace, remove and upload progress. Photos over 1.5 MB or 2560px are resized in the browser first.
+  - Forms with files post with `router.post(url, { ...data, _method: 'put' }, { forceFormData: true, onProgress })` (PHP doesn't parse multipart PUT). Validate with `File::image()->types(['jpg','jpeg','png','webp'])->max(10240)`.
+  - The limit users see is the shared prop `uploads.max_image_bytes`: our 10 MB rule, or PHP's `upload_max_filesize`/`post_max_size` when lower (Herd ships 2 MB; raise it in Herd's PHP settings). Production orders will reuse this pipeline with a multi-photo collection.
+- **Card grids.** `ServerDataTable` takes `grid={(rows) => …}` for a card view with a cards/table toggle (`?view=grid|table`, declared with `TableQuery::views()`), `sortOptions` for the card view, and per-table page sizes (`TableQuery::perPage([12, 24, 48, 96], 24)` so rows fill up). `TableQuery::filter(..., default: 'x')` applies a filter unless the URL sets another value; the UI only counts it as chosen when it differs from the default. Cards are stretched links (`after:absolute after:inset-0`) inside `<CardGrid>`.
+- **Catalog pricing** (`furniture_models`, `furniture_model_pieces`; PHP classes `FurnitureModel`, `FurnitureModelPiece`):
+  - A model is sold as a full set when it has a set retail price, and/or by piece. Pieces have their own retail/wholesale/cost prices and a sort order. Living-room pieces must have a size (large, medium, small, pouf, chaise longue), because production orders count per size.
+  - Rule: a set retail price, or at least one piece retail price.
+  - Wholesale is optional and falls back to retail: `FurnitureModel::setPriceFor(CustomerType)`, `FurnitureModelPiece::priceFor(CustomerType)`, `priceFor()` in `lib/catalog.ts`.
+  - **Cost prices** are only sent with `models.view_cost`: resources use `$this->when(...)`, so the keys are absent rather than null. Cost input from users without it is ignored and existing costs are kept. `ActivityResource` strips cost changes, and `ActivityHistory::forSubject($model, $viewer)` drops entries that only changed costs.
+  - A model update is one activity entry: changed fields, a `pieces` map (piece id → snapshot, null when added or removed) and `photo`. The timeline renders "Added piece…", "Removed piece…" and "3-seater sofa · Retail price: $1,200 → $1,350".
+  - **Preform lines** (later) reference a model like display items do: `furniture_model_id` + `sale_unit` (`set` | `pieces`) + a child table of pieces (`furniture_model_piece_id` nullable, `piece_name`/size snapshot, `quantity`, unit price prefilled by customer type and editable). Add them to `FurnitureModel::hasLinkedData()`.
+- **Showroom display** (`showroom_display_items` + `showroom_display_item_pieces`): what stands on the floor now.
+  - Each item has a model (the picker shows active models only), shown as the full set or as pieces with quantities, and a colour (free text: colours are chosen at the shop).
+  - The display price is prefilled from retail and follows the selection until the user types over it.
+  - Each item also has a display date, an optional photo of its own (otherwise the model photo is shown), notes, and a status: `on_display`, `sold` or `removed`, with `status_changed_on`.
+  - Quick actions (`PUT showroom-display/{item}/status` with a date) are logged; "Put back on display" sets a new display date.
+  - A model with display items (archived ones too) can't be deleted permanently.
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -127,7 +159,7 @@ Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners
 - Touch: interactive controls are ≥44px on touch devices (`pointer-coarse:` sizes are built into Button, Input, Select, Tabs, table sort headers, dialog and sheet close buttons, and nav). Fine-pointer-only extras (such as the `Ctrl K` hint) use `pointer-fine:`.
 - Responsive: phones (<768px) get the sidebar as a start-side sheet and search as an icon button that opens a dialog. Wide tables scroll horizontally, with a fade on the edge that hides more columns. Check every page at 375, 768 and 1024px in both directions.
 - Statuses: `active` → success, `pending` (معلقة) → warning, `archived` → neutral.
-- Building blocks: `PageHeader`, `DataTable`, `ServerDataTable`, `StatusBadge`, `EmptyState`, `ConfirmDialog`, form fields, `Money`, `DateDisplay`, `PhoneLink`, `InfoCard`, `CustomerPicker`, `AreaCombobox`, sonner toasts. Review them all at **`/styleguide`** (admin, local env only).
+- Building blocks: `PageHeader`, `DataTable`, `ServerDataTable` (table or cards), `StatusBadge`, `EmptyState`, `ConfirmDialog`, form fields, `DateField`, `ImageField`, `CatalogImage`, `ImageLightbox`, `Money`, `DateDisplay`, `PhoneLink`, `InfoCard`, `CustomerPicker`, `ModelPicker`, `AreaCombobox`, sonner toasts. Review them all at **`/styleguide`** (admin, local env only).
 
 ## Roles & permissions
 
@@ -144,6 +176,7 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `mod
 | maintenance | all | view, create | – | – |
 | customer_accounts | all | – | view, create, update | – |
 | models | all (+ `view_cost`) | view | view | – |
+| showroom_display | all | view, create, update | view | – |
 | customers | all | view, create, update | view | – |
 | suppliers | all | – | view | – |
 | users (users & roles) | all | – | – | – |
@@ -154,8 +187,10 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `mod
 
 ```bash
 composer run dev            # server (http://localhost:8000) + queue + Vite (SSR in dev)
-php artisan migrate --seed  # roles, permissions, starter areas and the first admin (ADMIN_EMAIL / ADMIN_PASSWORD in .env)
-php artisan db:seed --class=DemoSeeder  # local only, once: ~60 customers, 12 suppliers, one user per role
+php artisan migrate --seed  # roles, permissions and the first admin (ADMIN_EMAIL / ADMIN_PASSWORD in .env)
+php artisan storage:link    # once per machine: serves uploaded photos from public/storage
+php artisan db:seed --class=DemoSeeder  # local only; fills each empty section: one user per role, sample areas,
+                            # ~60 customers, 12 suppliers, 25 models with photos, 10 showroom display items
                             # (admin.demo@, sales@, accounting@, factory@zawaya.test; password from DEMO_PASSWORD, default "password")
 php artisan test --compact  # Pest (PostgreSQL database zawaya_testing)
 vendor/bin/pint --format agent
@@ -169,7 +204,7 @@ php artisan wayfinder:generate --with-form
 ## Roadmap
 
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
-- **Phase 1:** users & roles admin, customers, suppliers, models & prices, preforms, production orders (with images), printing, showroom orders log, delivery schedule.
+- **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display (done); preforms, production orders (with images), printing, showroom orders log, delivery schedule.
 - **Phase 2:** customer accounts & payments, supplier orders, warehouse, maintenance, dashboard stats.
 
 ===

@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { TriangleAlert } from 'lucide-react';
+import { ArchiveRestore, TriangleAlert } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import * as z from 'zod';
@@ -10,13 +10,22 @@ import {
     TextField,
 } from '@/components/form/form-fields';
 import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
+import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { getJson } from '@/lib/http';
-import { phoneCheck, show, store, update } from '@/routes/customers';
+import { phoneCheck, restore, store, update } from '@/routes/customers';
 import type { Customer } from '@/types';
 
-type DuplicateMatch = { id: number; name: string; url: string };
+type DuplicateMatch = {
+    id: number;
+    name: string;
+    archived: boolean;
+    /** Null when the user may not open an archived customer. */
+    url: string | null;
+    can_restore: boolean;
+};
 
 export type CustomerSheetProps = {
     open: boolean;
@@ -27,6 +36,11 @@ export type CustomerSheetProps = {
     initialValues?: { name?: string; phone?: string };
     /** Called with the saved customer (from the server's `saved` flash). */
     onSaved?: (customer: Customer) => void;
+    /**
+     * Restoring an archived duplicate keeps the current page and hands the
+     * customer to `onSaved` (the customer picker) instead of opening it.
+     */
+    restoreInPlace?: boolean;
 };
 
 /**
@@ -49,6 +63,7 @@ function CustomerForm({
     customer,
     initialValues,
     onSaved,
+    restoreInPlace = false,
     onClose,
 }: Omit<CustomerSheetProps, 'open' | 'onOpenChange'> & {
     onClose: () => void;
@@ -57,6 +72,29 @@ function CustomerForm({
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const [duplicates, setDuplicates] = useState<DuplicateMatch[]>([]);
+    const [restoring, setRestoring] = useState<number | null>(null);
+
+    const restoreDuplicate = (match: DuplicateMatch): void => {
+        router.put(
+            restore.url(
+                match.id,
+                restoreInPlace ? { query: { stay: 1 } } : undefined,
+            ),
+            {},
+            {
+                preserveScroll: true,
+                preserveState: restoreInPlace,
+                onStart: () => setRestoring(match.id),
+                onFinish: () => setRestoring(null),
+                onFlash: (flash) => {
+                    if (flash.saved?.customer) {
+                        onSaved?.(flash.saved.customer);
+                    }
+                },
+                onSuccess: () => restoreInPlace && onClose(),
+            },
+        );
+    };
     /** The phones the duplicate warning was computed for. */
     const [checkedPhones, setCheckedPhones] = useState('');
 
@@ -197,19 +235,50 @@ function CustomerForm({
                     {t('customers.duplicate_title')}
                 </p>
                 <p>{t('customers.duplicate_description')}</p>
-                <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
+                {duplicates.some((match) => match.archived) && (
+                    <p>{t('customers.duplicate_archived_hint')}</p>
+                )}
+                <ul className="space-y-1.5 pt-0.5">
                     {duplicates.map((match) => (
-                        <li key={match.id}>
-                            <a
-                                href={show.url(match.id)}
-                                target="_blank"
-                                rel="noopener"
-                                className="touch-hitbox font-medium underline underline-offset-4"
-                            >
-                                {t('customers.duplicate_open', {
-                                    name: match.name,
-                                })}
-                            </a>
+                        <li
+                            key={match.id}
+                            className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
+                        >
+                            {match.url ? (
+                                <a
+                                    href={match.url}
+                                    target="_blank"
+                                    rel="noopener"
+                                    className="touch-hitbox font-medium underline underline-offset-4"
+                                >
+                                    {t('customers.duplicate_open', {
+                                        name: match.name,
+                                    })}
+                                </a>
+                            ) : (
+                                <span className="font-medium">
+                                    {match.name}
+                                </span>
+                            )}
+                            {match.archived && (
+                                <StatusBadge variant="neutral">
+                                    {t('customers.duplicate_archived')}
+                                </StatusBadge>
+                            )}
+                            {match.can_restore && (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={restoring !== null}
+                                    onClick={() => restoreDuplicate(match)}
+                                >
+                                    <ArchiveRestore aria-hidden="true" />
+                                    {t('customers.restore_customer', {
+                                        name: match.name,
+                                    })}
+                                </Button>
+                            )}
                         </li>
                     ))}
                 </ul>

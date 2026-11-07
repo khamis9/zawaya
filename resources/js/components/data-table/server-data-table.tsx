@@ -2,7 +2,7 @@ import { router } from '@inertiajs/react';
 import type { RowData, SortingState, Updater } from '@tanstack/react-table';
 import { useTable } from '@tanstack/react-table';
 import type { LucideIcon } from 'lucide-react';
-import { FilterX, Search } from 'lucide-react';
+import { FilterX, LayoutGrid, Rows3, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
@@ -14,6 +14,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import type { Paginated, TableState } from '@/types';
@@ -32,9 +33,19 @@ export type ServerTableFilter = {
     /** The `filter[key]` query parameter the server understands. */
     key: string;
     label: string;
-    /** Text of the "no filter" choice, e.g. "All areas". */
-    allLabel: string;
+    /**
+     * Text of the "no filter" choice, e.g. "All areas". Omit it for filters
+     * with a server default (every choice is then an explicit option).
+     */
+    allLabel?: string;
     options: ReadonlyArray<{ value: string; label: string }>;
+};
+
+/** A way to order the card view (the table sorts by its headers). */
+export type ServerSortOption = {
+    label: string;
+    sort: string;
+    direction: 'asc' | 'desc';
 };
 
 type QueryChanges = Partial<{
@@ -43,6 +54,7 @@ type QueryChanges = Partial<{
     direction: 'asc' | 'desc';
     per_page: number;
     page: number;
+    view: string;
     filters: Record<string, string | null>;
 }>;
 
@@ -62,22 +74,29 @@ type ServerDataTableProps<TData extends RowData> = {
     toolbar?: ReactNode;
     rowHref?: (row: TData) => string;
     getRowId?: (row: TData, index: number) => string;
+    /**
+     * Render the rows as cards. Adds a cards/table toggle, kept in the URL as
+     * `?view=grid|table` (the controller declares the views).
+     */
+    grid?: (rows: TData[]) => ReactNode;
+    /** Orderings offered in the card view. */
+    sortOptions?: ReadonlyArray<ServerSortOption>;
     emptyIcon?: LucideIcon;
     emptyTitle?: string;
     emptyDescription?: ReactNode;
     emptyAction?: ReactNode;
 };
 
-function activeFilters(state: TableState): Record<string, string> {
-    return Array.isArray(state.filters) ? {} : state.filters;
+function record(value: Record<string, string> | []): Record<string, string> {
+    return Array.isArray(value) ? {} : value;
 }
 
 /**
- * A table whose search, sorting, filters and pagination run on the server
- * (App\Support\TableQuery). Every change is a GET visit that keeps the state in
- * the query string, so URLs can be shared and the back button restores the
- * previous view. Typing in the search box replaces the history entry instead
- * of adding one per keystroke.
+ * A table (or card grid) whose search, sorting, filters and pagination run on
+ * the server (App\Support\TableQuery). Every change is a GET visit that keeps
+ * the state in the query string, so URLs can be shared and the back button
+ * restores the previous view. Typing in the search box replaces the history
+ * entry instead of adding one per keystroke.
  */
 export function ServerDataTable<TData extends RowData>({
     columns,
@@ -91,6 +110,8 @@ export function ServerDataTable<TData extends RowData>({
     toolbar,
     rowHref,
     getRowId,
+    grid,
+    sortOptions = [],
     emptyIcon,
     emptyTitle,
     emptyDescription,
@@ -100,7 +121,9 @@ export function ServerDataTable<TData extends RowData>({
     const [search, setSearch] = useState(state.search);
     const [refreshing, setRefreshing] = useState(false);
     const lastSentSearch = useRef(state.search);
-    const current = activeFilters(state);
+    const current = record(state.filters);
+    const defaults = record(state.filter_defaults);
+    const view = grid ? (state.view ?? 'grid') : 'table';
 
     const visit = useCallback(
         (changes: QueryChanges, { replace = false } = {}): void => {
@@ -127,6 +150,10 @@ export function ServerDataTable<TData extends RowData>({
 
             if (changes.per_page !== undefined) {
                 set('per_page', changes.per_page);
+            }
+
+            if (changes.view !== undefined) {
+                set('view', changes.view);
             }
 
             for (const [key, value] of Object.entries(changes.filters ?? {})) {
@@ -211,13 +238,15 @@ export function ServerDataTable<TData extends RowData>({
 
     const { meta } = rows;
     const hasSearch = state.search !== '';
-    const hasFilters = Object.keys(current).length > 0;
+    // A filter only counts as chosen when it differs from its default.
+    const chosen = Object.keys(current).filter(
+        (key) => current[key] !== defaults[key],
+    );
+    const hasFilters = chosen.length > 0;
 
     const clearFilters = (): void =>
         visit({
-            filters: Object.fromEntries(
-                Object.keys(current).map((key) => [key, null]),
-            ),
+            filters: Object.fromEntries(chosen.map((key) => [key, null])),
         });
 
     const empty = hasSearch ? (
@@ -263,6 +292,11 @@ export function ServerDataTable<TData extends RowData>({
         />
     );
 
+    const currentSort = sortOptions.find(
+        (option) =>
+            option.sort === state.sort && option.direction === state.direction,
+    );
+
     return (
         <div className="space-y-4">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -273,72 +307,164 @@ export function ServerDataTable<TData extends RowData>({
                     className="lg:max-w-xs"
                 />
                 <div className="flex flex-wrap items-center gap-2 lg:ms-auto">
-                    {filters.map((filter) => (
+                    {filters.map((filter) => {
+                        const value = current[filter.key];
+                        const isChosen =
+                            value !== undefined &&
+                            value !== defaults[filter.key];
+
+                        return (
+                            <Select
+                                key={filter.key}
+                                value={value ?? ALL}
+                                onValueChange={(next) =>
+                                    visit({
+                                        filters: {
+                                            [filter.key]:
+                                                next === ALL ||
+                                                next === defaults[filter.key]
+                                                    ? null
+                                                    : next,
+                                        },
+                                    })
+                                }
+                            >
+                                <SelectTrigger
+                                    aria-label={t('table.filter_by', {
+                                        name: filter.label,
+                                    })}
+                                    className={cn(
+                                        'min-w-36 flex-1 sm:flex-none',
+                                        isChosen &&
+                                            'border-primary/60 bg-caramel-soft/50',
+                                    )}
+                                >
+                                    <SelectValue>
+                                        {filter.options.find(
+                                            (option) => option.value === value,
+                                        )?.label ?? filter.allLabel}
+                                    </SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {filter.allLabel !== undefined && (
+                                        <SelectItem value={ALL}>
+                                            {filter.allLabel}
+                                        </SelectItem>
+                                    )}
+                                    {filter.options.map((option) => (
+                                        <SelectItem
+                                            key={option.value}
+                                            value={option.value}
+                                        >
+                                            {option.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        );
+                    })}
+                    {view === 'grid' && sortOptions.length > 0 && (
                         <Select
-                            key={filter.key}
-                            value={current[filter.key] ?? ALL}
-                            onValueChange={(value) =>
-                                visit({
-                                    filters: {
-                                        [filter.key]:
-                                            value === ALL ? null : value,
-                                    },
-                                })
+                            value={
+                                currentSort
+                                    ? `${currentSort.sort}:${currentSort.direction}`
+                                    : undefined
                             }
+                            onValueChange={(next) => {
+                                const [sort, direction] = next.split(':');
+                                visit({
+                                    sort,
+                                    direction:
+                                        direction === 'desc' ? 'desc' : 'asc',
+                                });
+                            }}
                         >
                             <SelectTrigger
-                                aria-label={t('table.filter_by', {
-                                    name: filter.label,
-                                })}
-                                className={cn(
-                                    'min-w-36 flex-1 sm:flex-none',
-                                    current[filter.key] &&
-                                        'border-primary/60 bg-caramel-soft/50',
-                                )}
+                                aria-label={t('table.sort_by')}
+                                className="min-w-36 flex-1 sm:flex-none"
                             >
-                                <SelectValue>
-                                    {filter.options.find(
-                                        (option) =>
-                                            option.value ===
-                                            current[filter.key],
-                                    )?.label ?? filter.allLabel}
+                                <SelectValue placeholder={t('table.sort_by')}>
+                                    {currentSort?.label}
                                 </SelectValue>
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value={ALL}>
-                                    {filter.allLabel}
-                                </SelectItem>
-                                {filter.options.map((option) => (
+                                {sortOptions.map((option) => (
                                     <SelectItem
-                                        key={option.value}
-                                        value={option.value}
+                                        key={`${option.sort}:${option.direction}`}
+                                        value={`${option.sort}:${option.direction}`}
                                     >
                                         {option.label}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
                         </Select>
-                    ))}
+                    )}
                     {hasFilters && (
                         <Button variant="ghost" onClick={clearFilters}>
                             <FilterX aria-hidden="true" />
                             {t('table.clear_filters')}
                         </Button>
                     )}
+                    {grid && (
+                        <ToggleGroup
+                            type="single"
+                            variant="outline"
+                            size="lg"
+                            value={view}
+                            onValueChange={(next) =>
+                                next && next !== view && visit({ view: next })
+                            }
+                            aria-label={t('table.view_label')}
+                        >
+                            <ToggleGroupItem
+                                value="grid"
+                                aria-label={t('table.view_grid')}
+                                title={t('table.view_grid')}
+                            >
+                                <LayoutGrid aria-hidden="true" />
+                            </ToggleGroupItem>
+                            <ToggleGroupItem
+                                value="table"
+                                aria-label={t('table.view_table')}
+                                title={t('table.view_table')}
+                            >
+                                <Rows3 aria-hidden="true" />
+                            </ToggleGroupItem>
+                        </ToggleGroup>
+                    )}
                     {toolbar}
                 </div>
             </div>
 
-            <DataTableGrid
-                table={table}
-                label={label}
-                refreshing={refreshing}
-                rowHref={rowHref}
-                empty={empty}
-            />
+            {view === 'grid' && grid ? (
+                <div
+                    aria-busy={refreshing || undefined}
+                    className={cn(
+                        'transition-opacity duration-150',
+                        refreshing && 'opacity-60',
+                    )}
+                >
+                    {rows.data.length > 0 ? (
+                        grid(rows.data)
+                    ) : (
+                        <div className="rounded-xl border bg-card shadow-soft">
+                            {empty}
+                        </div>
+                    )}
+                </div>
+            ) : (
+                <DataTableGrid
+                    table={table}
+                    label={label}
+                    refreshing={refreshing}
+                    rowHref={rowHref}
+                    empty={empty}
+                />
+            )}
 
             {meta.total > 0 && (
                 <DataTablePagination
+                    pageSizes={state.per_page_options}
                     from={meta.from ?? 0}
                     to={meta.to ?? 0}
                     total={meta.total}

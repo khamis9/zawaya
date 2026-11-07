@@ -12,18 +12,9 @@ import {
 import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
+import { PRODUCT_CATEGORIES } from '@/lib/catalog';
 import { store, update } from '@/routes/suppliers';
-import type { ProductCategory, Supplier } from '@/types';
-
-export const PRODUCT_CATEGORIES: ProductCategory[] = [
-    'living_rooms',
-    'bedrooms',
-    'dining_rooms',
-    'kitchens',
-    'tables',
-    'curtains',
-    'other',
-];
+import type { Supplier } from '@/types';
 
 export type SupplierSheetProps = {
     open: boolean;

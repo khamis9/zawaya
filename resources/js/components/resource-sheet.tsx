@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
+import { cn } from '@/lib/utils';
 
 /**
  * The create/edit panel used by every module. It slides in from the inline
@@ -18,15 +19,24 @@ import { useTranslation } from '@/hooks/use-translation';
 export function ResourceSheet({
     open,
     onOpenChange,
+    size = 'default',
     children,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    /** `wide` for forms with repeating rows (a model's pieces). */
+    size?: 'default' | 'wide';
     children: ReactNode;
 }) {
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="end" className="w-full gap-0 sm:max-w-lg">
+            <SheetContent
+                side="end"
+                className={cn(
+                    'w-full gap-0',
+                    size === 'wide' ? 'sm:max-w-2xl' : 'sm:max-w-lg',
+                )}
+            >
                 {children}
             </SheetContent>
         </Sheet>

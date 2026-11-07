@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Http\Resources\ActivityResource;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -10,6 +11,9 @@ use Spatie\Activitylog\Models\Activity;
 
 /**
  * Queries behind the "Activity" tab of detail pages.
+ *
+ * With a viewer, entries that only changed what they may not see (cost
+ * prices) are left out.
  */
 class ActivityHistory
 {
@@ -23,12 +27,12 @@ class ActivityHistory
      *
      * @return Collection<int, Activity>
      */
-    public static function forSubject(Model $subject): Collection
+    public static function forSubject(Model $subject, ?User $viewer = null): Collection
     {
-        return self::query()
+        return self::visibleTo(self::query()
             ->where('subject_type', $subject->getMorphClass())
             ->where('subject_id', $subject->getKey())
-            ->get();
+            ->get(), $viewer);
     }
 
     /**
@@ -36,9 +40,9 @@ class ActivityHistory
      *
      * @return Collection<int, Activity>
      */
-    public static function involving(User $user): Collection
+    public static function involving(User $user, ?User $viewer = null): Collection
     {
-        return self::query()
+        return self::visibleTo(self::query()
             ->where(function (Builder $query) use ($user): void {
                 $query->where(fn (Builder $query) => $query
                     ->where('subject_type', $user->getMorphClass())
@@ -47,7 +51,7 @@ class ActivityHistory
                         ->where('causer_type', $user->getMorphClass())
                         ->where('causer_id', $user->getKey()));
             })
-            ->get();
+            ->get(), $viewer);
     }
 
     /**
@@ -60,5 +64,18 @@ class ActivityHistory
             ->latest()
             ->latest('id')
             ->limit(self::LIMIT);
+    }
+
+    /**
+     * @param  Collection<int, Activity>  $entries
+     * @return Collection<int, Activity>
+     */
+    private static function visibleTo(Collection $entries, ?User $viewer): Collection
+    {
+        if ($viewer === null) {
+            return $entries;
+        }
+
+        return $entries->reject(fn (Activity $activity): bool => ActivityResource::isHiddenFrom($activity, $viewer))->values();
     }
 }

@@ -3,17 +3,22 @@ import { DirectionProvider } from '@radix-ui/react-direction';
 import { Inbox, Phone, Plus, Sofa, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useMemo, useState } from 'react';
+import { useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import * as z from 'zod';
 import { AreaCombobox } from '@/components/area-combobox';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { CustomerPicker } from '@/components/customers/customer-picker';
 import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
+import { DateField } from '@/components/form/date-field';
 import { DataTable } from '@/components/data-table/data-table';
 import { createDataTableColumnHelper } from '@/components/data-table/features';
 import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
+import { emptyImageValue, ImageField } from '@/components/images/image-field';
+import type { ImageFieldValue } from '@/components/images/image-field';
 import { InfoCard, InfoItem } from '@/components/info-card';
+import { ModelCard } from '@/components/models/model-card';
 import {
     CheckboxField,
     MoneyField,
@@ -36,8 +41,10 @@ import { useAppearance } from '@/hooks/use-appearance';
 import { useTranslation } from '@/hooks/use-translation';
 import type { Direction } from '@/lib/i18n';
 import { useZodForm } from '@/hooks/use-zod-form';
+import { todayIsoDate } from '@/lib/format';
+import { isoDate } from '@/lib/zod';
 import { cn } from '@/lib/utils';
-import type { Customer, PhoneValue, Reference } from '@/types';
+import type { Customer, FurnitureModel, PhoneValue, Reference } from '@/types';
 
 type SamplePreform = {
     number: number;
@@ -196,6 +203,78 @@ const samplePhone: PhoneValue = {
     tel: 'tel:+9613123456',
     whatsapp: 'https://wa.me/9613123456',
 };
+
+/** Synthetic catalog model for the card example (no photo: shows the placeholder). */
+const sampleModel: FurnitureModel = {
+    id: 0,
+    name: 'Milano',
+    category: 'living_rooms',
+    description: null,
+    set_retail_price: null,
+    set_wholesale_price: null,
+    from_price: '650.00',
+    is_active: true,
+    photo: null,
+    created_at: '2026-11-07T09:00:00+00:00',
+    updated_at: '2026-11-07T09:00:00+00:00',
+    deleted_at: null,
+};
+
+const mediaSchema = z.object({
+    date: isoDate(),
+    photo: z.custom<ImageFieldValue>(),
+});
+
+function MediaExamples() {
+    const { t } = useTranslation();
+    const form = useZodForm({
+        schema: mediaSchema,
+        defaultValues: { date: todayIsoDate(), photo: emptyImageValue },
+    });
+    const date = useWatch({ control: form.control, name: 'date' });
+
+    return (
+        <div className="grid gap-8 lg:grid-cols-2">
+            <div className="grid max-w-sm gap-6">
+                <DateField
+                    control={form.control}
+                    name="date"
+                    label={t('fields.date')}
+                    required
+                    description={
+                        <span dir="ltr" className="tabular">
+                            {String(date ?? '')}
+                        </span>
+                    }
+                />
+                <ImageField
+                    control={form.control}
+                    name="photo"
+                    label={t('fields.photo')}
+                    current={null}
+                    alt={t('fields.photo')}
+                />
+            </div>
+            <ul className="grid max-w-md grid-cols-2 gap-3">
+                <li>
+                    <ModelCard model={sampleModel} />
+                </li>
+                <li>
+                    <ModelCard
+                        model={{
+                            ...sampleModel,
+                            id: -1,
+                            name: 'Cedar Royal',
+                            category: 'bedrooms',
+                            set_retail_price: '5400.00',
+                            is_active: false,
+                        }}
+                    />
+                </li>
+            </ul>
+        </div>
+    );
+}
 
 function PickerExamples() {
     const { t } = useTranslation();
@@ -641,6 +720,15 @@ export default function Styleguide() {
                             )}
                         >
                             <PickerExamples />
+                        </Section>
+
+                        <Section
+                            title={t('styleguide.sections.media')}
+                            description={t(
+                                'styleguide.sections.media_description',
+                            )}
+                        >
+                            <MediaExamples />
                         </Section>
 
                         <Section

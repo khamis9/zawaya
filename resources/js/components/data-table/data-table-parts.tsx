@@ -274,6 +274,8 @@ export function DataTableSearch({
 }
 
 type DataTablePaginationProps = {
+    /** Page sizes offered (defaults to 10, 25, 50, 100). */
+    pageSizes?: readonly number[];
     from: number;
     to: number;
     total: number;
@@ -288,6 +290,7 @@ type DataTablePaginationProps = {
 };
 
 export function DataTablePagination({
+    pageSizes = PAGE_SIZES,
     from,
     to,
     total,
@@ -329,7 +332,7 @@ export function DataTablePagination({
                         <SelectValue>{pageSize}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                        {PAGE_SIZES.map((size) => (
+                        {pageSizes.map((size) => (
                             <SelectItem
                                 key={size}
                                 value={String(size)}

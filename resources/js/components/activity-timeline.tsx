@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import type { TranslateFn } from '@/hooks/use-translation';
+import { formatDate, formatMoney } from '@/lib/format';
 import type { Locale, TranslationKey } from '@/lib/i18n';
 import {
     actionLabelKey,
@@ -31,12 +32,16 @@ import { index as rolesIndex } from '@/routes/admin/roles';
 import { index as settingsIndex } from '@/routes/admin/settings';
 import { show as userShow } from '@/routes/admin/users';
 import { show as customerShow } from '@/routes/customers';
+import { show as modelShow } from '@/routes/models';
+import { show as displayShow } from '@/routes/showroom-display';
 import { show as supplierShow } from '@/routes/suppliers';
 import type {
     ActivityChange,
     ActivityEntry,
     ActivitySubjectType,
     CustomerType,
+    DisplayStatus,
+    LivingRoomSize,
     ProductCategory,
 } from '@/types';
 
@@ -64,6 +69,8 @@ const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     user: 'activity.subjects.user',
     role: 'activity.subjects.role',
     area: 'activity.subjects.area',
+    model: 'activity.subjects.model',
+    display_item: 'activity.subjects.display_item',
     record: 'activity.subjects.record',
 };
 
@@ -85,10 +92,53 @@ const fieldLabels: Record<string, TranslationKey> = {
     locale: 'fields.locale',
     role: 'fields.role',
     permissions: 'fields.permissions',
+    category: 'fields.category',
+    description: 'fields.description',
+    photo: 'fields.photo',
+    furniture_model_id: 'fields.model',
+    sale_unit: 'fields.sale_unit',
+    displayed_pieces: 'fields.displayed',
+    color: 'fields.color',
+    price: 'fields.display_price',
+    displayed_on: 'fields.displayed_on',
+    status: 'fields.status',
+    status_changed_on: 'fields.status_changed_on',
+    piece_name: 'fields.piece_name',
+    piece_size_type: 'fields.size_type',
+    piece_retail_price: 'fields.retail_price',
+    piece_wholesale_price: 'fields.wholesale_price',
+    piece_cost_price: 'fields.cost_price',
 };
 
+/** Full-set prices of a catalog model ("Full set · Retail price"). */
+const setPriceLabels: Record<string, TranslationKey> = {
+    set_retail_price: 'fields.retail_price',
+    set_wholesale_price: 'fields.wholesale_price',
+    set_cost_price: 'fields.cost_price',
+};
+
+const dateFields = new Set(['displayed_on', 'status_changed_on']);
+
+function isMoneyField(field: string): boolean {
+    return field === 'price' || field.endsWith('_price');
+}
+
 /** Fields whose values read left to right whatever the language. */
-const latinFields = new Set(['email', 'phone', 'phone_secondary']);
+function isLatinField(field: string): boolean {
+    return (
+        ['email', 'phone', 'phone_secondary'].includes(field) ||
+        isMoneyField(field) ||
+        dateFields.has(field)
+    );
+}
+
+function fieldLabel(t: TranslateFn, field: string): string {
+    if (setPriceLabels[field]) {
+        return `${t('models.set_price_title')} · ${t(setPriceLabels[field])}`;
+    }
+
+    return fieldLabels[field] ? t(fieldLabels[field]) : field;
+}
 
 function presentValue(
     t: TranslateFn,
@@ -100,7 +150,28 @@ function presentValue(
         return null;
     }
 
+    if (isMoneyField(field)) {
+        return formatMoney(plainText(value));
+    }
+
+    if (dateFields.has(field)) {
+        return formatDate(plainText(value));
+    }
+
     switch (field) {
+        case 'category':
+            return t(`categories.${value as ProductCategory}`);
+        case 'size_type':
+        case 'piece_size_type':
+            return t(`sizes.${value as LivingRoomSize}`);
+        case 'sale_unit':
+            return t(
+                value === 'set'
+                    ? 'showroom_display.full_set'
+                    : 'showroom_display.pieces',
+            );
+        case 'status':
+            return t(`showroom_display.statuses.${value as DisplayStatus}`);
         case 'type':
             return t(`customers.types.${value as CustomerType}`);
         case 'is_active':
@@ -191,7 +262,7 @@ function ChangeValue({
 
     return (
         <span
-            dir={latinFields.has(field) ? 'ltr' : undefined}
+            dir={isLatinField(field) ? 'ltr' : undefined}
             className="line-clamp-3 break-words text-foreground"
         >
             {value}
@@ -207,9 +278,41 @@ function Change({ change }: { change: ActivityChange }) {
         return <PermissionChanges change={change} />;
     }
 
-    const label = fieldLabels[change.field]
-        ? t(fieldLabels[change.field])
-        : change.field;
+    if (change.field === 'piece_added' || change.field === 'piece_removed') {
+        const added = change.field === 'piece_added';
+        const price = presentValue(t, 'retail_price', change.new, separator);
+
+        return (
+            <li>
+                <span
+                    className={cn(
+                        'font-medium',
+                        added ? 'text-success' : 'text-danger',
+                    )}
+                >
+                    {t(
+                        added
+                            ? 'activity.piece_added'
+                            : 'activity.piece_removed',
+                    )}
+                    :{' '}
+                </span>
+                <bdi>{change.piece}</bdi>
+                {added && price && (
+                    <span
+                        dir="ltr"
+                        className="ms-1.5 text-muted-foreground tabular"
+                    >
+                        {price}
+                    </span>
+                )}
+            </li>
+        );
+    }
+
+    const label = change.piece
+        ? `${change.piece} · ${fieldLabel(t, change.field)}`
+        : fieldLabel(t, change.field);
     const before = presentValue(t, change.field, change.old, separator);
     const after = presentValue(t, change.field, change.new, separator);
 
@@ -226,7 +329,17 @@ function Change({ change }: { change: ActivityChange }) {
                 aria-hidden="true"
                 className="flex flex-wrap items-baseline gap-x-1.5"
             >
-                <span className="text-muted-foreground">{label}:</span>
+                <span className="text-muted-foreground">
+                    {change.piece && (
+                        <>
+                            <bdi className="text-foreground">
+                                {change.piece}
+                            </bdi>
+                            {' · '}
+                        </>
+                    )}
+                    {fieldLabel(t, change.field)}:
+                </span>
                 <ChangeValue field={change.field} value={before} />
                 <ArrowRight className="size-3 shrink-0 self-center text-muted-foreground rtl:-scale-x-100" />
                 <ChangeValue field={change.field} value={after} />
@@ -262,6 +375,14 @@ function useSubjectHref(): (
                 return can('users.view') ? rolesIndex.url() : null;
             case 'area':
                 return can('settings.manage') ? settingsIndex.url() : null;
+            case 'model':
+                return can('models.view')
+                    ? modelShow.url(Number(subject.id))
+                    : null;
+            case 'display_item':
+                return can('showroom_display.view')
+                    ? displayShow.url(Number(subject.id))
+                    : null;
             default:
                 return null;
         }
@@ -346,8 +467,11 @@ function Entry({
                 )}
                 {entry.changes.length > 0 && (
                     <ul className="mt-2 space-y-1 rounded-lg bg-muted/60 px-3 py-2 text-[0.8125rem]">
-                        {entry.changes.map((change) => (
-                            <Change key={change.field} change={change} />
+                        {entry.changes.map((change, position) => (
+                            <Change
+                                key={`${change.piece ?? ''}:${change.field}:${position}`}
+                                change={change}
+                            />
                         ))}
                     </ul>
                 )}

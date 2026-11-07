@@ -7,7 +7,9 @@ use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\FurnitureModelController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\ShowroomDisplayController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Middleware\EnsureLocalEnvironment;
 use Illuminate\Http\RedirectResponse;
@@ -54,13 +56,34 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->permission(PermissionName::CustomerAccountsView)
         ->name('customer-accounts.index');
 
-    // Catalog
-    Route::inertia('models', 'models/index')
-        ->permission(PermissionName::ModelsView)
-        ->name('models.index');
+    // Models & prices. Cost prices are filtered by models.view_cost in the resources.
+    Route::controller(FurnitureModelController::class)->prefix('models')->name('models.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::ModelsView)->name('index');
+        // The model picker is also used by people who put models on display.
+        Route::get('search', 'search')->permission([PermissionName::ModelsView, PermissionName::ShowroomDisplayCreate, PermissionName::ShowroomDisplayUpdate])->name('search');
+        Route::post('/', 'store')->permission(PermissionName::ModelsCreate)->name('store');
+        Route::get('{model}', 'show')->withTrashed()->permission(PermissionName::ModelsView)->name('show');
+        Route::put('{model}', 'update')->permission(PermissionName::ModelsUpdate)->name('update');
+        Route::delete('{model}', 'destroy')->permission(PermissionName::ModelsDelete)->name('destroy');
+        Route::put('{model}/restore', 'restore')->withTrashed()->permission(PermissionName::ModelsDelete)->name('restore');
+        Route::delete('{model}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
 
-    // Customers. "Delete" archives; archived records are restored by whoever may
-    // delete them and purged by an admin only.
+    // Showroom display: what is on the showroom floor right now.
+    Route::controller(ShowroomDisplayController::class)->prefix('showroom-display')->name('showroom-display.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::ShowroomDisplayView)->name('index');
+        Route::post('/', 'store')->permission(PermissionName::ShowroomDisplayCreate)->name('store');
+        Route::get('{item}', 'show')->withTrashed()->permission(PermissionName::ShowroomDisplayView)->name('show');
+        Route::put('{item}', 'update')->permission(PermissionName::ShowroomDisplayUpdate)->name('update');
+        Route::put('{item}/status', 'status')->permission(PermissionName::ShowroomDisplayUpdate)->name('status');
+        Route::delete('{item}', 'destroy')->permission(PermissionName::ShowroomDisplayDelete)->name('destroy');
+        Route::put('{item}/restore', 'restore')->withTrashed()->permission(PermissionName::ShowroomDisplayDelete)->name('restore');
+        Route::delete('{item}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
+
+    // Customers. "Delete" archives; archived customers can be restored by anyone
+    // who may create customers (so a duplicate isn't created instead), and are
+    // purged by an admin only.
     Route::controller(CustomerController::class)->prefix('customers')->name('customers.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::CustomersView)->name('index');
         Route::get('search', 'search')->permission(PermissionName::CustomersView)->name('search');
@@ -69,7 +92,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('{customer}', 'show')->withTrashed()->permission(PermissionName::CustomersView)->name('show');
         Route::put('{customer}', 'update')->permission(PermissionName::CustomersUpdate)->name('update');
         Route::delete('{customer}', 'destroy')->permission(PermissionName::CustomersDelete)->name('destroy');
-        Route::put('{customer}/restore', 'restore')->withTrashed()->permission(PermissionName::CustomersDelete)->name('restore');
+        Route::put('{customer}/restore', 'restore')->withTrashed()->permission([PermissionName::CustomersCreate, PermissionName::CustomersDelete])->name('restore');
         Route::delete('{customer}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
     });
 

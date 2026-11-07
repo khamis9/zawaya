@@ -88,7 +88,7 @@ class SaveCustomerRequest extends FormRequest
             $owner = self::customersWithPhone(Phone::normalize($value), $this->customerId())->first();
 
             if ($owner !== null) {
-                $fail(__('customers.duplicate_phone', ['name' => $owner->name]));
+                $fail(__($owner->trashed() ? 'customers.duplicate_phone_archived' : 'customers.duplicate_phone', ['name' => $owner->name]));
             }
         };
     }
@@ -110,16 +110,18 @@ class SaveCustomerRequest extends FormRequest
     }
 
     /**
-     * Active customers using the phone as their primary or secondary number.
+     * Customers (archived ones included, current ones first) using the phone as
+     * their primary or secondary number.
      *
      * @return Builder<Customer>
      */
     public static function customersWithPhone(?string $phone, ?int $ignoreId = null): Builder
     {
-        return Customer::query()
+        return Customer::withTrashed()
             ->when($phone === null, fn (Builder $query) => $query->whereRaw('1 = 0'))
             ->where(fn (Builder $query) => $query->where('phone', $phone)->orWhere('phone_secondary', $phone))
             ->when($ignoreId !== null, fn (Builder $query) => $query->whereKeyNot($ignoreId))
+            ->orderByRaw('deleted_at IS NOT NULL')
             ->orderBy('name');
     }
 }
