@@ -13,6 +13,8 @@ class CancelProductionOrder
     {
         $order->cancelled_at = now();
         $order->cancel_reason = $reason;
+        $order->review_baseline = null;
+        $order->review_flagged_at = null;
         $order->saveQuietly();
 
         activity('production_orders')

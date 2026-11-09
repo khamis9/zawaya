@@ -2,12 +2,14 @@
 
 namespace App\Actions\Preforms;
 
+use App\Actions\ProductionOrders\FlagOrdersForReview;
 use App\Actions\ProductionOrders\RetireProductionOrders;
 use App\Enums\PaymentKind;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
 use App\Models\User;
+use App\Support\LineScope;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -52,46 +54,36 @@ class SavePreform
     {
         $existing = $preform->lines()->get()->keyBy('id');
         $kept = [];
+        /** @var list<array{0: PreformLine, 1: array{quantity: int, sale_unit: string|null, pieces: array<string, int>}}> $changed */
         $changed = [];
 
         foreach ($draft->lines as $data) {
             /** @var PreformLine $line */
             $line = $existing->get($data['id']) ?? $preform->lines()->make();
-            $before = $line->exists ? self::scope($line) : null;
+            $before = $line->exists ? LineScope::of($line) : null;
             $line->fill($data['attributes'])->save();
             $kept[] = $line->id;
 
             $line->pieces()->delete();
             $line->pieces()->createMany($data['pieces']);
 
-            if ($before !== null && $before !== self::scope($line)) {
-                $changed[] = $line->id;
+            if ($before !== null && ! LineScope::same($before, LineScope::of($line))) {
+                $changed[] = [$line, $before];
             }
         }
 
         $removed = array_values($existing->keys()->map(fn (mixed $id): int => (int) $id)->diff($kept)->all());
 
-        // Orders go first: deleting a line would detach them from it.
+        // A removed line's orders no longer apply. Orders go first: deleting a
+        // line would detach them from it.
         RetireProductionOrders::handle($removed, __('production_orders.reasons.line_removed'));
-        RetireProductionOrders::handle($changed, __('production_orders.reasons.line_changed'));
+
+        // A changed line's orders stay with the factory, flagged for review.
+        foreach ($changed as [$line, $before]) {
+            FlagOrdersForReview::handle($line, $before);
+        }
 
         $preform->lines()->whereIn('id', $removed)->delete();
-    }
-
-    /**
-     * What a production order was made from: quantity, how it is sold and the pieces.
-     */
-    private static function scope(PreformLine $line): string
-    {
-        return json_encode([
-            $line->quantity,
-            $line->sale_unit?->value,
-            $line->pieces()->get()
-                ->map(fn (PreformLinePiece $piece): string => $piece->piece_name.':'.$piece->quantity)
-                ->sort()
-                ->values()
-                ->all(),
-        ], JSON_THROW_ON_ERROR);
     }
 
     /**

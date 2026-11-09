@@ -6,6 +6,7 @@ import {
     ArrowRight,
     ArrowRightLeft,
     Ban,
+    ClipboardCheck,
     History,
     KeyRound,
     Merge,
@@ -66,6 +67,7 @@ const eventKeys: Record<string, TranslationKey> = {
     reinstated: 'activity.events.reinstated',
     removed: 'activity.events.removed',
     sent: 'activity.events.sent',
+    flagged_for_review: 'activity.events.flagged_for_review',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -80,6 +82,7 @@ const eventIcons: Record<string, LucideIcon> = {
     reinstated: Undo2,
     removed: Trash2,
     sent: Send,
+    flagged_for_review: ClipboardCheck,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {

@@ -39,6 +39,9 @@ use Spatie\MediaLibrary\HasMedia;
  * @property CarbonInterface|null $updated_after_sending_at
  * @property CarbonInterface|null $cancelled_at
  * @property string|null $cancel_reason
+ * @property array<string, mixed>|null $review_baseline
+ * @property CarbonInterface|null $review_flagged_at
+ * @property-read PreformLine|null $line
  * @property int|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -66,6 +69,8 @@ class ProductionOrder extends Model implements HasMedia
             'sent_at' => 'datetime',
             'updated_after_sending_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'review_baseline' => 'array',
+            'review_flagged_at' => 'datetime',
         ];
     }
 
@@ -84,6 +89,23 @@ class ProductionOrder extends Model implements HasMedia
     public function preform(): BelongsTo
     {
         return $this->belongsTo(Preform::class);
+    }
+
+    /**
+     * @return BelongsTo<PreformLine, $this>
+     */
+    public function line(): BelongsTo
+    {
+        return $this->belongsTo(PreformLine::class, 'preform_line_id');
+    }
+
+    /**
+     * Whether the preform line changed after this order was made and the
+     * showroom hasn't answered yet.
+     */
+    public function needsReview(): bool
+    {
+        return $this->review_flagged_at !== null && $this->cancelled_at === null;
     }
 
     /**

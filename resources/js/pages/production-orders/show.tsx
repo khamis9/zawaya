@@ -23,6 +23,7 @@ import { PageHeader } from '@/components/page-header';
 import { PhoneLink } from '@/components/phone-link';
 import { ProductionOrderCancelDialog } from '@/components/production-orders/production-order-cancel-dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { ProductionOrderReviewBanner } from '@/components/production-orders/production-order-review-banner';
 import { ProductionOrderSheet } from '@/components/production-orders/production-order-sheet';
 import { ProductionOrderStatusBadge } from '@/components/production-orders/production-order-status-badge';
 import { RecordActions } from '@/components/record-actions';
@@ -302,6 +303,13 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                             )}
                         </p>
                     </div>
+                )}
+
+                {showroomOrder?.review && !deleted && (
+                    <ProductionOrderReviewBanner
+                        changes={showroomOrder.review.changes}
+                        onUpdate={canEdit ? () => setEditing(true) : undefined}
+                    />
                 )}
 
                 {order.updated_after_sending_at && (

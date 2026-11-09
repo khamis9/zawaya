@@ -46,6 +46,13 @@ class SaveProductionOrder
             $order->fill($attributes)->save();
             $order->enableLogging();
 
+            // Saving is how the showroom answers a review flag.
+            if (! $isNew && $order->review_flagged_at !== null) {
+                $order->review_baseline = null;
+                $order->review_flagged_at = null;
+                $order->saveQuietly();
+            }
+
             $imageChanges = self::syncItems($order, $items);
             $orderImages = SyncImages::handle($order, $images, $removeImages);
 

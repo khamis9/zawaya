@@ -123,7 +123,7 @@ class PreformController extends Controller
             'preform' => new PreformResource($preform),
             'payments' => PaymentResource::collection($preform->payments()->with('receiver')->get()),
             'production_orders' => Inertia::defer(fn () => $user?->can(PermissionName::ProductionOrdersView->value)
-                ? ProductionOrderResource::collection($preform->productionOrders()->with(['items', 'preform.customer.area'])->latest('id')->get())
+                ? ProductionOrderResource::collection($preform->productionOrders()->with(['items', 'line.pieces', 'preform.customer.area'])->latest('id')->get())
                 : []),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forPreform($preform, $user))),
         ]);

@@ -227,9 +227,24 @@ export type FactoryProductionOrder = {
     cancel_reason: string | null;
 };
 
+/** How the preform line differs from when the order was last checked. */
+export type ReviewChange = {
+    kind:
+        | 'quantity'
+        | 'sale_unit'
+        | 'piece_added'
+        | 'piece_removed'
+        | 'piece_quantity';
+    name?: string;
+    old?: number | string | null;
+    new?: number | string | null;
+};
+
 /** A production order as the showroom sees it. */
 export type ProductionOrder = FactoryProductionOrder & {
     editable: boolean;
+    /** Set while the preform line changed after the order was made. */
+    review: { flagged_at: string; changes: ReviewChange[] } | null;
     preform_id: number;
     preform_line_id: number | null;
     customer_id: number;

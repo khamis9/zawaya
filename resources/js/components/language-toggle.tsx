@@ -33,6 +33,8 @@ export function LanguageToggle({ className }: { className?: string }) {
             {
                 preserveScroll: true,
                 onStart: () => setIsSwitching(true),
+                // Pages cached in the old language must not be shown again.
+                onSuccess: () => router.flushAll(),
                 onFinish: () => setIsSwitching(false),
             },
         );

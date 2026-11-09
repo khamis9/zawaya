@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\User;
+use App\Support\LineScope;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
@@ -82,25 +83,139 @@ describe('lines removed or changed on a preform', function () {
             ->and(orderOfLine($preform, 0)->trashed())->toBeFalse();
     });
 
-    test('a changed quantity retires the order, and the line can get a new one', function () {
+    test('a changed quantity keeps a sent order and flags it for review', function () {
         [$preform, $seller, $payload] = preformWithOrders();
         $sent = orderOfLine($preform, 1);
         $sent->forceFill(['sent_at' => now()])->save();
+        $payload['lines'][1]['quantity'] = 3;
+
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload)->assertSessionHasNoErrors();
+
+        $sent->refresh();
+        $entry = Activity::query()->where('event', 'flagged_for_review')->where('subject_type', $sent->getMorphClass())->sole();
+
+        expect($sent->status())->toBe(ProductionOrderStatus::Sent)
+            ->and($sent->cancelled_at)->toBeNull()
+            ->and($sent->needsReview())->toBeTrue()
+            ->and($entry->causer_id)->toBe($seller->id)
+            ->and($sent->updated_after_sending_at)->toBeNull()
+            ->and(ProductionOrder::query()->count())->toBe(2);
+    });
+
+    test('a draft order is flagged too, not deleted', function () {
+        [$preform, $seller, $payload] = preformWithOrders();
         $draft = orderOfLine($preform, 0);
-        $payload['lines'][1]['quantity'] = 5;
-        $payload['lines'][0]['quantity'] = 3;
+        $payload['lines'][0]['quantity'] = 4;
 
         $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
 
-        expect($sent->fresh()->status())->toBe(ProductionOrderStatus::Cancelled)
-            ->and($sent->fresh()->cancel_reason)->toBe(__('production_orders.reasons.line_changed'))
-            ->and($draft->fresh()->trashed())->toBeTrue();
+        expect($draft->fresh()->trashed())->toBeFalse()
+            ->and($draft->fresh()->needsReview())->toBeTrue();
+    });
 
-        $this->actingAs($seller)->post(route('production-orders.generate', $preform));
+    test('the showroom sees what changed, and the factory sees nothing of it', function () {
+        [$preform, $seller, $payload] = preformWithOrders();
+        $order = orderOfLine($preform, 1);
+        $order->forceFill(['sent_at' => now()])->save();
+        $payload['lines'][1]['quantity'] = 5;
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
 
-        // The cancelled order stays on record; each line has one live order again.
-        expect(ProductionOrder::query()->count())->toBe(3)
-            ->and(ProductionOrder::query()->whereNull('cancelled_at')->count())->toBe(2);
+        $this->actingAs($seller)->get(route('production-orders.show', $order))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('order.review.changes', [['kind' => 'quantity', 'old' => 2, 'new' => 5]]));
+
+        $factory = $this->actingAs(User::factory()->withRole(RoleName::Factory)->create());
+        $show = $factory->get(route('production-orders.show', $order));
+        $list = $factory->get(route('production-orders.index'));
+
+        $show->assertInertia(fn (Assert $page) => $page->where('order.status', 'sent')->missing('order.review'));
+        expect(json_encode($show->viewData('page')['props']['order']))->not->toContain('review')
+            ->and(json_encode($list->viewData('page')['props']['orders']))->not->toContain('review');
+    });
+
+    test('changes are measured against the order as it was, and changing back clears the flag', function () {
+        [$preform, $seller, $payload] = preformWithOrders();
+        $order = orderOfLine($preform, 1);
+        $order->forceFill(['sent_at' => now()])->save();
+
+        $payload['lines'][1]['quantity'] = 3;
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
+        $payload['lines'][1]['quantity'] = 4;
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
+
+        $this->actingAs($seller)->get(route('production-orders.show', $order))
+            ->assertInertia(fn (Assert $page) => $page->where('order.review.changes', [['kind' => 'quantity', 'old' => 2, 'new' => 4]]));
+        expect(Activity::query()->where('event', 'flagged_for_review')->count())->toBe(1);
+
+        $payload['lines'][1]['quantity'] = 2;
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
+
+        expect($order->fresh()->needsReview())->toBeFalse();
+    });
+
+    test('added, removed and changed pieces are described', function () {
+        $changes = LineScope::diff(
+            ['quantity' => 1, 'sale_unit' => 'pieces', 'pieces' => ['Bed' => 1, 'Wardrobe' => 2, 'Mirror' => 1]],
+            ['quantity' => 1, 'sale_unit' => 'pieces', 'pieces' => ['Bed' => 1, 'Wardrobe' => 3, 'Nightstand' => 2]],
+        );
+
+        expect($changes)->toBe([
+            ['kind' => 'piece_quantity', 'name' => 'Wardrobe', 'old' => 2, 'new' => 3],
+            ['kind' => 'piece_added', 'name' => 'Nightstand', 'new' => 2],
+            ['kind' => 'piece_removed', 'name' => 'Mirror', 'old' => 1],
+        ]);
+    });
+
+    test('saving the order clears the flag, and a real change tells the factory', function () {
+        [$preform, $seller, $payload] = preformWithOrders();
+        $order = orderOfLine($preform, 1);
+        $order->forceFill(['sent_at' => now()])->save();
+        $payload['lines'][1]['quantity'] = 3;
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
+
+        $this->actingAs($seller)
+            ->put(route('production-orders.update', $order), [
+                'model_name' => $order->model_name,
+                'items' => [['id' => $order->items->sole()->id, 'name' => 'Desk', 'quantity' => 3]],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $order->refresh();
+
+        expect($order->needsReview())->toBeFalse()
+            ->and($order->review_baseline)->toBeNull()
+            ->and($order->updated_after_sending_at)->not->toBeNull();
+    });
+
+    test('saving an order that already matches clears the flag without alerting the factory', function () {
+        [$preform, $seller, $payload] = preformWithOrders();
+        $order = orderOfLine($preform, 1);
+        $order->forceFill(['sent_at' => now()])->save();
+        $payload['lines'][1]['quantity'] = 3;
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
+
+        // The order already says what the preform now says: saving it as it is.
+        $this->actingAs($seller)
+            ->put(route('production-orders.update', $order), [
+                'model_name' => $order->model_name,
+                'items' => [['id' => $order->items->sole()->id, 'name' => 'Desk', 'quantity' => 2]],
+            ]);
+
+        expect($order->fresh()->needsReview())->toBeFalse()
+            ->and($order->fresh()->updated_after_sending_at)->toBeNull();
+    });
+
+    test('removing the flagged line still cancels the sent order and drops the flag', function () {
+        [$preform, $seller, $payload] = preformWithOrders();
+        $order = orderOfLine($preform, 1);
+        $order->forceFill(['sent_at' => now()])->save();
+        $payload['lines'][1]['quantity'] = 3;
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
+        unset($payload['lines'][1]);
+        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
+
+        expect($order->fresh()->status())->toBe(ProductionOrderStatus::Cancelled)
+            ->and($order->fresh()->needsReview())->toBeFalse();
     });
 
     test('a price change leaves the orders alone', function () {

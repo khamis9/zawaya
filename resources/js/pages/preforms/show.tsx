@@ -230,6 +230,11 @@ function ProductionOrdersTab({
                                         )}
                                     </p>
                                 </div>
+                                {order.review && (
+                                    <StatusBadge variant="warning">
+                                        {t('production_orders.review.badge')}
+                                    </StatusBadge>
+                                )}
                                 {order.updated_after_sending_at && (
                                     <StatusBadge variant="warning">
                                         {t(

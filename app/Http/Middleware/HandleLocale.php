@@ -24,9 +24,27 @@ class HandleLocale
      */
     public function handle(Request $request, Closure $next): Response
     {
-        static::apply($request);
+        $locale = static::apply($request);
 
-        return $next($request);
+        $this->keepSessionInStep($request, $locale);
+
+        $response = $next($request);
+        $response->headers->set('Content-Language', $locale->value);
+
+        return $response;
+    }
+
+    /**
+     * A signed-in user's saved language wins, so the session follows it. That
+     * way the login page, error pages and the saved preference never disagree.
+     */
+    private function keepSessionInStep(Request $request, Locale $locale): void
+    {
+        if ($request->user() instanceof User
+            && $request->hasSession()
+            && $request->session()->get(self::SESSION_KEY) !== $locale->value) {
+            $request->session()->put(self::SESSION_KEY, $locale->value);
+        }
     }
 
     /**

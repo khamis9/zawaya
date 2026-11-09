@@ -5,9 +5,9 @@ namespace App\Actions\ProductionOrders;
 use App\Models\ProductionOrder;
 
 /**
- * The production orders of preform lines that were removed or changed no
- * longer apply. A draft is deleted; a sent order is cancelled with the reason,
- * so the factory sees it cancelled.
+ * The production orders of preform lines that were removed no longer apply.
+ * A draft is deleted; a sent order is cancelled with the reason, so the factory
+ * sees it cancelled. (A line that only changed is flagged instead.)
  */
 class RetireProductionOrders
 {

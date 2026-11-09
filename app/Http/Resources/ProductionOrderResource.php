@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\ProductionOrder;
+use App\Support\LineScope;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 
@@ -21,6 +22,11 @@ class ProductionOrderResource extends FactoryProductionOrderResource
         return [
             ...parent::toArray($request),
             'editable' => $this->isEditable(),
+            // For the showroom only: the factory resource never carries it.
+            'review' => $this->needsReview() ? [
+                'flagged_at' => $this->review_flagged_at?->toIso8601String(),
+                'changes' => $this->line === null ? [] : LineScope::diff($this->review_baseline, LineScope::of($this->line)),
+            ] : null,
             'preform_id' => $this->preform_id,
             'preform_line_id' => $this->preform_line_id,
             'customer_id' => $this->preform?->customer_id,

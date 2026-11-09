@@ -40,7 +40,7 @@ class ProductionOrderController extends Controller
         $factoryView = $user->seesFactoryViewOnly();
 
         $query = ProductionOrder::query()
-            ->with('preform.customer.area')
+            ->with(['preform.customer.area', 'line.pieces'])
             ->whereHas('preform')
             ->when($factoryView, fn (Builder $orders) => $orders->sent());
 
@@ -97,7 +97,7 @@ class ProductionOrderController extends Controller
         $user = $request->user();
         $this->ensureVisible($order, $user);
 
-        $order->load(['preform.customer.area', 'items.media', 'media', 'sender', 'creator']);
+        $order->load(['preform.customer.area', 'line.pieces', 'items.media', 'media', 'sender', 'creator']);
 
         if ($user->seesFactoryViewOnly()) {
             return Inertia::render('production-orders/show', [

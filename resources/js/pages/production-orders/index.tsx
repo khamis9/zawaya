@@ -12,7 +12,12 @@ import { StatusBadge } from '@/components/status-badge';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { index, show } from '@/routes/production-orders';
-import type { FactoryProductionOrder, Paginated, TableState } from '@/types';
+import type {
+    FactoryProductionOrder,
+    Paginated,
+    ProductionOrder,
+    TableState,
+} from '@/types';
 
 type ProductionOrdersIndexProps = {
     orders: Paginated<FactoryProductionOrder>;
@@ -67,6 +72,12 @@ export default function ProductionOrdersIndex({
                                         status={row.original.status}
                                     />
                                 </span>
+                                {(row.original as Partial<ProductionOrder>)
+                                    .review && (
+                                    <StatusBadge variant="warning">
+                                        {t('production_orders.review.badge')}
+                                    </StatusBadge>
+                                )}
                                 {row.original.updated_after_sending_at && (
                                     <StatusBadge variant="warning">
                                         {t(
