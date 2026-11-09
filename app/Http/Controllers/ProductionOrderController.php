@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\ProductionOrders\CancelProductionOrder;
 use App\Actions\ProductionOrders\GenerateProductionOrders;
 use App\Actions\ProductionOrders\SaveProductionOrder;
 use App\Enums\PermissionName;
 use App\Enums\ProductionOrderStatus;
 use App\Enums\ProductionOrderType;
+use App\Http\Requests\CancelProductionOrderRequest;
 use App\Http\Requests\SaveProductionOrderRequest;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\FactoryProductionOrderResource;
@@ -229,11 +231,35 @@ class ProductionOrderController extends Controller
         return back();
     }
 
+    /**
+     * Cancel an order the factory already has. A reason is required.
+     */
+    public function cancel(CancelProductionOrderRequest $request, ProductionOrder $order): RedirectResponse
+    {
+        if (! $order->canBeCancelled()) {
+            Toast::error('production_orders.errors.cannot_cancel');
+
+            return back();
+        }
+
+        CancelProductionOrder::handle($order, (string) $request->validated('reason'));
+
+        Toast::success('production_orders.toasts.cancelled', ['name' => $order->model_name]);
+
+        return back();
+    }
+
     public function destroy(Request $request, ProductionOrder $order): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
         $this->ensureVisible($order, $user);
+
+        if ($order->sent_at !== null) {
+            Toast::error('production_orders.errors.sent_cannot_delete');
+
+            return back();
+        }
 
         $order->delete();
 

@@ -38,6 +38,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property int|null $sent_by
  * @property CarbonInterface|null $updated_after_sending_at
  * @property CarbonInterface|null $cancelled_at
+ * @property string|null $cancel_reason
  * @property int|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -142,6 +143,14 @@ class ProductionOrder extends Model implements HasMedia
      */
     public function hasLinkedData(): bool
     {
-        return false;
+        return $this->sent_at !== null;
+    }
+
+    /**
+     * Whether the factory has this order and it can still be cancelled.
+     */
+    public function canBeCancelled(): bool
+    {
+        return $this->sent_at !== null && $this->cancelled_at === null && ! $this->trashed();
     }
 }

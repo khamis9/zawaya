@@ -51,6 +51,7 @@ class FactoryProductionOrderResource extends JsonResource
             'sent_at' => $this->sent_at?->toIso8601String(),
             'updated_after_sending_at' => $this->updated_after_sending_at?->toIso8601String(),
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
+            'cancel_reason' => $this->cancel_reason,
         ];
     }
 

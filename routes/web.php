@@ -64,6 +64,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('{order}', 'show')->withTrashed()->permission(PermissionName::ProductionOrdersView)->name('show');
             Route::put('{order}', 'update')->permission(PermissionName::ProductionOrdersUpdate)->name('update');
             Route::post('{order}/send', 'send')->permission(PermissionName::ProductionOrdersSend)->name('send');
+            Route::post('{order}/cancel', 'cancel')->permission(PermissionName::ProductionOrdersUpdate)->name('cancel');
             Route::delete('{order}', 'destroy')->permission(PermissionName::ProductionOrdersDelete)->name('destroy');
             Route::put('{order}/restore', 'restore')->withTrashed()->permission(PermissionName::ProductionOrdersDelete)->name('restore');
             Route::delete('{order}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');

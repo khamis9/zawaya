@@ -37,4 +37,12 @@ class ProductionOrderFactory extends Factory
     {
         return $this->state(fn (array $attributes) => ['cancelled_at' => now()]);
     }
+
+    /**
+     * Cancelled together with its preform.
+     */
+    public function cancelledWithPreform(): static
+    {
+        return $this->state(fn (array $attributes) => ['cancelled_at' => now(), 'cancelled_with_preform' => true]);
+    }
 }

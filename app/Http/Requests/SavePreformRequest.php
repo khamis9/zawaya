@@ -9,6 +9,8 @@ use App\Enums\PaymentMethod;
 use App\Enums\SaleUnit;
 use App\Models\Customer;
 use App\Models\Preform;
+use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -42,9 +44,15 @@ class SavePreformRequest extends FormRequest
             'customer_id' => ['required', 'integer', Rule::exists('customers', 'id')->where(
                 fn ($query) => $query->whereNull('deleted_at')->orWhere('id', $preform->customer_id ?? 0),
             )],
-            'seller_id' => ['required', 'integer', Rule::exists('users', 'id')->where(
-                fn ($query) => $query->where(fn ($active) => $active->where('is_active', true)->whereNull('deleted_at'))->orWhere('id', $preform->seller_id ?? 0),
-            )],
+            // Only people who may write preforms; an existing preform keeps its seller.
+            'seller_id' => ['required', 'integer', function (string $attribute, mixed $value, Closure $fail) use ($preform): void {
+                $allowed = (int) $value === ($preform->seller_id ?? 0)
+                    || User::query()->sellers()->whereKey((int) $value)->exists();
+
+                if (! $allowed) {
+                    $fail('validation.exists')->translate();
+                }
+            }],
             'order_date' => ['required', 'date_format:Y-m-d'],
             'delivery_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:order_date'],
             'notes' => ['nullable', 'string', 'max:2000'],

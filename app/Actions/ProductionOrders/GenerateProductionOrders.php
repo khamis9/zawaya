@@ -29,7 +29,7 @@ class GenerateProductionOrders
             Preform::query()->whereKey($preform->id)->lockForUpdate()->first();
 
             $lines = $preform->lines()
-                ->whereDoesntHave('productionOrders')
+                ->whereDoesntHave('productionOrders', fn ($orders) => $orders->whereNull('cancelled_at'))
                 ->with(['pieces', 'furnitureModel.pieces'])
                 ->get();
 

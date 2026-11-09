@@ -37,6 +37,8 @@ class CancelPreform
 
             $preform->productionOrders()->whereNull('cancelled_at')->get()->each(function (ProductionOrder $order) use ($reason): void {
                 $order->cancelled_at = now();
+                $order->cancel_reason = $reason;
+                $order->cancelled_with_preform = true;
                 $order->saveQuietly();
 
                 activity('production_orders')

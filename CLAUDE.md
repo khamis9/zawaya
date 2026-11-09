@@ -1,5 +1,7 @@
 # Zawaya: project guide
 
+**Solo project: commit directly to main, no feature branches.**
+
 Zawaya (زوايا) is the management system of **Zawaya Home Furniture**, a Lebanese furniture business with a showroom (الصالة) and a factory (المعمل) in the same hangar. It replaces paper and spreadsheets for sales contracts, factory orders, deliveries, stock, suppliers, maintenance and customer accounts.
 
 - Users: **admin, sales, accounting, factory**. One showroom. Used on PC, tablet and phone.

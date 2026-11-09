@@ -31,8 +31,11 @@ class RestoreCancelledPreform
                 ])
                 ->log('reinstated');
 
-            $preform->productionOrders()->whereNotNull('cancelled_at')->get()->each(function (ProductionOrder $order): void {
+            // Orders cancelled before the preform was (a removed line) stay cancelled.
+            $preform->productionOrders()->where('cancelled_with_preform', true)->get()->each(function (ProductionOrder $order): void {
                 $order->cancelled_at = null;
+                $order->cancel_reason = null;
+                $order->cancelled_with_preform = false;
                 $order->saveQuietly();
 
                 activity('production_orders')

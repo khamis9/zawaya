@@ -703,3 +703,41 @@ test('the customer page lists their preforms', function () {
             ->missing('preforms')
             ->loadDeferredProps('default', fn (Assert $reload) => $reload->where('preforms.0.number', $preform->number)));
 });
+
+describe('seller list', function () {
+    test('the form offers only active users who may write preforms', function () {
+        $sales = salesUser();
+        $admin = User::factory()->withRole(RoleName::Admin)->create();
+        User::factory()->withRole(RoleName::Accounting)->create(['name' => 'Accountant']);
+        User::factory()->withRole(RoleName::Factory)->create(['name' => 'Factory worker']);
+        User::factory()->withRole(RoleName::Sales)->inactive()->create(['name' => 'Gone']);
+
+        $this->actingAs($sales)->get(route('preforms.create'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('sellers', fn ($sellers) => collect($sellers)->pluck('id')->sort()->values()->all() === collect([$sales->id, $admin->id])->sort()->values()->all()));
+    });
+
+    test('someone without the permission cannot be chosen as seller', function (RoleName $role) {
+        $sales = salesUser();
+        $other = User::factory()->withRole($role)->create();
+
+        $this->actingAs($sales)
+            ->post(route('preforms.store'), preformPayload(Customer::factory()->create(), $other, [customLine()]))
+            ->assertSessionHasErrors('seller_id');
+
+        expect(Preform::query()->count())->toBe(0);
+    })->with([RoleName::Accounting, RoleName::Factory]);
+
+    test('an existing seller who lost the permission stays on the preform', function () {
+        $sales = salesUser();
+        $former = User::factory()->withRole(RoleName::Accounting)->create();
+        $preform = Preform::factory()->create(['seller_id' => $former->id]);
+
+        $this->actingAs($sales)->get(route('preforms.edit', $preform))
+            ->assertInertia(fn (Assert $page) => $page->where('sellers', fn ($sellers) => collect($sellers)->pluck('id')->contains($former->id)));
+
+        $this->actingAs($sales)
+            ->put(route('preforms.update', $preform), preformPayload($preform->customer, $former, [customLine()]))
+            ->assertSessionHasNoErrors();
+    });
+});

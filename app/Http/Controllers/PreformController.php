@@ -116,7 +116,7 @@ class PreformController extends Controller
             'seller',
             'creator',
             'canceller',
-            'lines' => fn ($lines) => $lines->withCount('productionOrders')->with(['pieces', 'furnitureModel.media']),
+            'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media']),
         ]);
 
         return Inertia::render('preforms/show', [
@@ -137,7 +137,7 @@ class PreformController extends Controller
             return to_route('preforms.show', $preform);
         }
 
-        $preform->load(['customer.area', 'lines' => fn ($lines) => $lines->withCount('productionOrders')->with('pieces')]);
+        $preform->load(['customer.area', 'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with('pieces')]);
 
         // Each catalog line's model with its pieces, so the form can offer them.
         $models = FurnitureModel::withTrashed()
@@ -231,7 +231,7 @@ class PreformController extends Controller
     {
         return array_values(User::withTrashed()
             ->where(fn (Builder $query) => $query
-                ->where(fn (Builder $active) => $active->where('is_active', true)->whereNull('deleted_at'))
+                ->whereIn('id', User::query()->sellers()->select('users.id'))
                 ->orWhere('id', $currentSellerId ?? 0))
             ->orderBy('name')
             ->get(['id', 'name'])

@@ -21,6 +21,8 @@ import { InfoCard, InfoItem } from '@/components/info-card';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PhoneLink } from '@/components/phone-link';
+import { ProductionOrderCancelDialog } from '@/components/production-orders/production-order-cancel-dialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ProductionOrderSheet } from '@/components/production-orders/production-order-sheet';
 import { ProductionOrderStatusBadge } from '@/components/production-orders/production-order-status-badge';
 import { RecordActions } from '@/components/record-actions';
@@ -162,6 +164,7 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
     const { can, hasRole } = useAuth();
     const [editing, setEditing] = useState(false);
     const [sending, setSending] = useState(false);
+    const [cancelling, setCancelling] = useState(false);
 
     const showroomOrder = factoryView ? null : (order as ProductionOrder);
     const deleted = showroomOrder?.deleted_at != null;
@@ -171,6 +174,13 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
     const canEdit =
         showroomOrder?.editable === true &&
         !deleted &&
+        can('production_orders.update');
+    // An order the factory has is cancelled, never deleted.
+    const canCancel =
+        showroomOrder !== null &&
+        !deleted &&
+        order.sent_at !== null &&
+        order.status !== 'cancelled' &&
         can('production_orders.update');
     const canSend =
         showroomOrder?.editable === true &&
@@ -235,19 +245,14 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                                     name={order.model_name}
                                     archived={deleted}
                                     archive={
-                                        can('production_orders.delete')
+                                        can('production_orders.delete') &&
+                                        order.sent_at === null
                                             ? destroy(order.id)
                                             : undefined
                                     }
-                                    archiveDescription={
-                                        order.sent_at
-                                            ? t(
-                                                  'production_orders.archive_sent_description',
-                                              )
-                                            : t(
-                                                  'production_orders.archive_description',
-                                              )
-                                    }
+                                    archiveDescription={t(
+                                        'production_orders.archive_description',
+                                    )}
                                     restore={
                                         can('production_orders.delete')
                                             ? restore(order.id)
@@ -261,7 +266,17 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                                     purgeDescription={t(
                                         'production_orders.delete_description',
                                     )}
-                                />
+                                >
+                                    {canCancel && (
+                                        <DropdownMenuItem
+                                            variant="destructive"
+                                            onSelect={() => setCancelling(true)}
+                                        >
+                                            <Ban aria-hidden="true" />
+                                            {t('production_orders.cancel')}
+                                        </DropdownMenuItem>
+                                    )}
+                                </RecordActions>
                             </>
                         )
                     }
@@ -278,7 +293,14 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                             aria-hidden="true"
                             className="mt-0.5 size-4 shrink-0"
                         />
-                        <p>{t('production_orders.cancelled_notice')}</p>
+                        <p>
+                            {t('production_orders.cancelled_notice')}
+                            {order.cancel_reason && (
+                                <span className="mt-1 block font-normal whitespace-pre-line">
+                                    <bdi>{order.cancel_reason}</bdi>
+                                </span>
+                            )}
+                        </p>
                     </div>
                 )}
 
@@ -437,6 +459,13 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                 )}
             </PageContainer>
 
+            {showroomOrder && canCancel && (
+                <ProductionOrderCancelDialog
+                    order={showroomOrder}
+                    open={cancelling}
+                    onClose={() => setCancelling(false)}
+                />
+            )}
             {showroomOrder && canEdit && (
                 <ProductionOrderSheet
                     open={editing}

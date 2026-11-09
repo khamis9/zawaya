@@ -244,6 +244,15 @@ html:lang(ar) {
     --tracking-widest: 0em;
 }
 
+/* A scroll area without its own scrollbar (the sidebar nav); it still scrolls. */
+@utility scrollbar-hidden {
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+        display: none;
+    }
+}
+
 @layer base {
     * {
         @apply border-border;

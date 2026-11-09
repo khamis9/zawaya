@@ -173,6 +173,16 @@ class User extends Authenticatable implements HasLocalePreference
     }
 
     /**
+     * Active users who may write preforms, so who can be chosen as the seller.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeSellers(Builder $query): void
+    {
+        $query->where('users.is_active', true)->permission(PermissionName::PreformsCreate->value);
+    }
+
+    /**
      * Active (not deactivated, not archived) administrators.
      *
      * @param  Builder<User>  $query

@@ -224,6 +224,7 @@ export type FactoryProductionOrder = {
     sent_at: string | null;
     updated_after_sending_at: string | null;
     cancelled_at: string | null;
+    cancel_reason: string | null;
 };
 
 /** A production order as the showroom sees it. */

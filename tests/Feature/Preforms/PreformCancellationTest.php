@@ -92,8 +92,8 @@ test('only an administrator can restore a cancelled preform', function () {
 
 test('restoring returns the preform to active and its orders to what they were', function () {
     $preform = Preform::factory()->cancelled()->create();
-    $sent = ProductionOrder::factory()->sent()->cancelled()->for($preform)->create();
-    $draft = ProductionOrder::factory()->cancelled()->for($preform)->create();
+    $sent = ProductionOrder::factory()->sent()->cancelledWithPreform()->for($preform)->create();
+    $draft = ProductionOrder::factory()->cancelledWithPreform()->for($preform)->create();
 
     $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
         ->delete(route('preforms.cancellation.destroy', $preform))
