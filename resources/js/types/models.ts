@@ -116,6 +116,129 @@ export type ShowroomDisplayItem = {
     deleted_at: string | null;
 };
 
+export type PreformStatus = 'active' | 'pending' | 'archived' | 'cancelled';
+
+export type DiscountType = 'amount' | 'percent';
+
+export type PaymentMethod = 'cash' | 'whish';
+
+export type PreformLinePiece = {
+    id: number;
+    piece_id: number | null;
+    name: string;
+    size_type: LivingRoomSize | null;
+    quantity: number;
+    unit_price: string;
+    line_total: string;
+};
+
+export type PreformLine = {
+    id: number;
+    type: 'catalog' | 'custom';
+    furniture_model_id: number | null;
+    item_name: string;
+    category: ProductCategory | null;
+    sale_unit: SaleUnit | null;
+    color: string | null;
+    notes: string | null;
+    quantity: number;
+    unit_price: string | null;
+    line_total: string;
+    pieces?: PreformLinePiece[];
+    photo: ImageValue | null;
+    has_production_order?: boolean;
+};
+
+export type Preform = {
+    id: number;
+    number: number;
+    status: PreformStatus;
+    editable: boolean;
+    customer?: Customer;
+    customer_id: number;
+    seller?: Reference;
+    seller_id: number;
+    /** yyyy-MM-dd */
+    order_date: string;
+    /** yyyy-MM-dd */
+    delivery_date: string;
+    notes: string | null;
+    subtotal: string;
+    discount_type: DiscountType | null;
+    discount_value: string | null;
+    discount_amount: string;
+    total: string;
+    paid: string;
+    remaining: string;
+    lines?: PreformLine[];
+    cancel_reason: string | null;
+    cancelled_at: string | null;
+    cancelled_by?: Reference | null;
+    created_by?: Reference | null;
+    created_at: string;
+    updated_at: string;
+    deleted_at: string | null;
+};
+
+export type Payment = {
+    id: number;
+    kind: 'first_payment' | 'installment';
+    amount: string;
+    method: PaymentMethod;
+    /** yyyy-MM-dd */
+    paid_on: string;
+    received_by?: Reference | null;
+    note: string | null;
+};
+
+export type ProductionOrderType = 'living_room' | 'bedroom' | 'generic';
+
+export type ProductionOrderStatus = 'draft' | 'sent' | 'cancelled';
+
+export type ProductionOrderItem = {
+    id: number;
+    name: string | null;
+    size_type: LivingRoomSize | null;
+    quantity: number;
+    notes: string | null;
+    images: ImageValue[];
+};
+
+/** What the factory sees of an order: no prices, no preform, no payments. */
+export type FactoryProductionOrder = {
+    id: number;
+    status: ProductionOrderStatus;
+    type: ProductionOrderType;
+    model_name: string;
+    color: string | null;
+    details: string | null;
+    items?: ProductionOrderItem[];
+    images?: ImageValue[];
+    preform_number: number | null;
+    customer_name: string | null;
+    customer_area: string | null;
+    customer_address: string | null;
+    customer_floor: string | null;
+    order_date: string | null;
+    delivery_date: string | null;
+    sent_at: string | null;
+    updated_after_sending_at: string | null;
+    cancelled_at: string | null;
+};
+
+/** A production order as the showroom sees it. */
+export type ProductionOrder = FactoryProductionOrder & {
+    editable: boolean;
+    preform_id: number;
+    preform_line_id: number | null;
+    customer_id: number;
+    customer_phone: PhoneValue | null;
+    sent_by?: Reference | null;
+    created_by?: Reference | null;
+    created_at: string;
+    deleted_at: string | null;
+};
+
 export type Area = Reference & {
     customers_count?: number;
     suppliers_count?: number;
@@ -199,6 +322,9 @@ export type ActivitySubjectType =
     | 'area'
     | 'model'
     | 'display_item'
+    | 'preform'
+    | 'production_order'
+    | 'payment'
     | 'record';
 
 export type ActivityEntry = {
@@ -217,6 +343,7 @@ export type ActivityEntry = {
         from?: string;
         customers?: number;
         suppliers?: number;
+        note?: string | null;
     };
 };
 

@@ -3,6 +3,8 @@
 namespace App\Support;
 
 use App\Http\Resources\ActivityResource;
+use App\Models\Payment;
+use App\Models\Preform;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -32,6 +34,25 @@ class ActivityHistory
         return self::visibleTo(self::query()
             ->where('subject_type', $subject->getMorphClass())
             ->where('subject_id', $subject->getKey())
+            ->get(), $viewer);
+    }
+
+    /**
+     * A preform's own history together with its payments'.
+     *
+     * @return Collection<int, Activity>
+     */
+    public static function forPreform(Preform $preform, ?User $viewer = null): Collection
+    {
+        return self::visibleTo(self::query()
+            ->where(function (Builder $query) use ($preform): void {
+                $query->where(fn (Builder $query) => $query
+                    ->where('subject_type', $preform->getMorphClass())
+                    ->where('subject_id', $preform->getKey()))
+                    ->orWhere(fn (Builder $query) => $query
+                        ->where('subject_type', (new Payment)->getMorphClass())
+                        ->whereIn('subject_id', $preform->payments()->select('id')->reorder()));
+            })
             ->get(), $viewer);
     }
 

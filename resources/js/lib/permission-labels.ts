@@ -32,6 +32,8 @@ const actionLabels: Record<string, TranslationKey> = {
     delete: 'permissions.delete',
     view_cost: 'permissions.view_cost',
     manage: 'permissions.manage',
+    cancel: 'permissions.cancel',
+    send: 'permissions.send',
 };
 
 export function permissionModule(permission: Permission): PermissionModule {

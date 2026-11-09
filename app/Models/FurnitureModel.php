@@ -110,6 +110,14 @@ class FurnitureModel extends Model implements HasMedia
     }
 
     /**
+     * @return HasMany<PreformLine, $this>
+     */
+    public function preformLines(): HasMany
+    {
+        return $this->hasMany(PreformLine::class);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function creator(): BelongsTo
@@ -159,10 +167,10 @@ class FurnitureModel extends Model implements HasMedia
 
     /**
      * Records that depend on this model and block a permanent delete.
-     * Preform lines will be added here when preforms are built.
      */
     public function hasLinkedData(): bool
     {
-        return $this->displayItems()->withTrashed()->exists();
+        return $this->displayItems()->withTrashed()->exists()
+            || $this->preformLines()->exists();
     }
 }

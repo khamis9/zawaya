@@ -26,6 +26,8 @@ declare module '@inertiajs/core' {
             uploads: {
                 /** The largest photo the server accepts (our rule or PHP's limit). */
                 max_image_bytes: number;
+                /** PHP's limit for one whole request (several photos together). */
+                max_post_bytes: number;
             };
             [key: string]: unknown;
         };

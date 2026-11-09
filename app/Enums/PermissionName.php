@@ -13,11 +13,13 @@ enum PermissionName: string
     case PreformsCreate = 'preforms.create';
     case PreformsUpdate = 'preforms.update';
     case PreformsDelete = 'preforms.delete';
+    case PreformsCancel = 'preforms.cancel';
 
     case ProductionOrdersView = 'production_orders.view';
     case ProductionOrdersCreate = 'production_orders.create';
     case ProductionOrdersUpdate = 'production_orders.update';
     case ProductionOrdersDelete = 'production_orders.delete';
+    case ProductionOrdersSend = 'production_orders.send';
 
     case ShowroomOrdersView = 'showroom_orders.view';
     case ShowroomOrdersCreate = 'showroom_orders.create';

@@ -112,6 +112,29 @@ class TableQuery
     }
 
     /**
+     * A from/to filter pair on a date column, optionally on a related model.
+     * Values that aren't yyyy-MM-dd dates are ignored.
+     *
+     * @return $this
+     */
+    public function dateRange(string $fromKey, string $toKey, string $column, ?string $relation = null): static
+    {
+        $filterFor = function (string $operator) use ($column, $relation): Closure {
+            return function (Builder $query, string $value) use ($operator, $column, $relation): void {
+                if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts) !== 1 || ! checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1])) {
+                    return;
+                }
+
+                $relation === null
+                    ? $query->whereDate($column, $operator, $value)
+                    : $query->whereHas($relation, fn (Builder $related) => $related->whereDate($column, $operator, $value));
+            };
+        };
+
+        return $this->filter($fromKey, $filterFor('>='))->filter($toKey, $filterFor('<='));
+    }
+
+    /**
      * Page sizes offered (card grids use multiples of 12 so rows fill up).
      *
      * @param  list<int>  $options

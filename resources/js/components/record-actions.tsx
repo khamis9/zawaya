@@ -20,10 +20,13 @@ type RecordActionsProps = {
     /** Archive (soft delete); omit when the user may not. */
     archive?: RouteDefinition<'delete'>;
     archiveDescription: string;
+    /** The archive action's wording, where "archive" already means something else. */
+    archiveLabel?: string;
+    archiveTitle?: string;
     restore?: RouteDefinition<'put'>;
     /** Permanent delete of an archived record (admins only). */
     purge?: RouteDefinition<'delete'>;
-    purgeDescription: string;
+    purgeDescription?: string;
     /** Extra items at the top of the menu (e.g. "Reset password"). */
     children?: ReactNode;
 };
@@ -37,6 +40,8 @@ export function RecordActions({
     archived,
     archive,
     archiveDescription,
+    archiveLabel,
+    archiveTitle,
     restore,
     purge,
     purgeDescription,
@@ -62,7 +67,7 @@ export function RecordActions({
                 onSelect={() => setConfirm('archive')}
             >
                 <Archive aria-hidden="true" />
-                {t('common.archive')}
+                {archiveLabel ?? t('common.archive')}
             </DropdownMenuItem>
         ),
         archived && restore && (
@@ -109,9 +114,9 @@ export function RecordActions({
                 <ConfirmDialog
                     open={confirm === 'archive'}
                     onOpenChange={(open) => !open && setConfirm(null)}
-                    title={t('common.archive_title', { name })}
+                    title={archiveTitle ?? t('common.archive_title', { name })}
                     description={archiveDescription}
-                    confirmLabel={t('common.archive')}
+                    confirmLabel={archiveLabel ?? t('common.archive')}
                     variant="destructive"
                     onConfirm={() => send(archive)}
                 />

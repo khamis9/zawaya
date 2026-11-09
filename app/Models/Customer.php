@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -93,11 +94,28 @@ class Customer extends Model
     }
 
     /**
-     * Whether business records (preforms, payments, maintenance…) point at this
-     * customer, which rules out permanent deletion. None exist until those modules ship.
+     * @return HasMany<Preform, $this>
+     */
+    public function preforms(): HasMany
+    {
+        return $this->hasMany(Preform::class);
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    /**
+     * Whether business records (preforms, payments…) point at this customer,
+     * which rules out permanent deletion.
      */
     public function hasLinkedData(): bool
     {
-        return false;
+        return $this->preforms()->withTrashed()->exists()
+            || $this->payments()->exists();
     }
 }

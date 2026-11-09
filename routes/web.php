@@ -7,8 +7,12 @@ use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FurnitureModelController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\PreformCancellationController;
+use App\Http\Controllers\PreformController;
+use App\Http\Controllers\ProductionOrderController;
 use App\Http\Controllers\ShowroomDisplayController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Middleware\EnsureLocalEnvironment;
@@ -24,15 +28,47 @@ Route::put('locale', [LocaleController::class, 'update'])
     ->name('locale.update');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
 
-    // Sales
-    Route::inertia('preforms', 'preforms/index')
-        ->permission(PermissionName::PreformsView)
-        ->name('preforms.index');
-    Route::inertia('production-orders', 'production-orders/index')
-        ->permission(PermissionName::ProductionOrdersView)
-        ->name('production-orders.index');
+    // Preforms. "Delete" hides a preform entered by mistake; there is no
+    // permanent delete, because a preform number must never leave a gap.
+    Route::controller(PreformController::class)->prefix('preforms')->name('preforms.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::PreformsView)->name('index');
+        Route::get('create', 'create')->permission(PermissionName::PreformsCreate)->name('create');
+        Route::post('/', 'store')->permission(PermissionName::PreformsCreate)->name('store');
+        Route::get('{preform}', 'show')->withTrashed()->permission(PermissionName::PreformsView)->name('show');
+        Route::get('{preform}/edit', 'edit')->permission(PermissionName::PreformsUpdate)->name('edit');
+        Route::put('{preform}', 'update')->permission(PermissionName::PreformsUpdate)->name('update');
+        Route::put('{preform}/status', 'status')->permission(PermissionName::PreformsUpdate)->name('status');
+        Route::delete('{preform}', 'destroy')->permission(PermissionName::PreformsDelete)->name('destroy');
+        Route::put('{preform}/restore', 'restore')->withTrashed()->permission(PermissionName::PreformsDelete)->name('restore');
+    });
+
+    // Cancelling a preform, and (admin only) bringing it back.
+    Route::post('preforms/{preform}/cancellation', [PreformCancellationController::class, 'store'])
+        ->permission(PermissionName::PreformsCancel)
+        ->name('preforms.cancellation.store');
+    Route::delete('preforms/{preform}/cancellation', [PreformCancellationController::class, 'destroy'])
+        ->role(RoleName::Admin)
+        ->name('preforms.cancellation.destroy');
+
+    // Production orders. The factory only reaches the ones that were sent
+    // (ProductionOrderController checks this for every order).
+    Route::controller(ProductionOrderController::class)->group(function () {
+        Route::post('preforms/{preform}/production-orders', 'store')->permission(PermissionName::ProductionOrdersCreate)->name('production-orders.store');
+        Route::post('preforms/{preform}/production-orders/generate', 'generate')->permission(PermissionName::ProductionOrdersCreate)->name('production-orders.generate');
+        Route::post('preforms/{preform}/production-orders/send', 'sendAll')->permission(PermissionName::ProductionOrdersSend)->name('production-orders.send-all');
+
+        Route::prefix('production-orders')->name('production-orders.')->group(function () {
+            Route::get('/', 'index')->permission(PermissionName::ProductionOrdersView)->name('index');
+            Route::get('{order}', 'show')->withTrashed()->permission(PermissionName::ProductionOrdersView)->name('show');
+            Route::put('{order}', 'update')->permission(PermissionName::ProductionOrdersUpdate)->name('update');
+            Route::post('{order}/send', 'send')->permission(PermissionName::ProductionOrdersSend)->name('send');
+            Route::delete('{order}', 'destroy')->permission(PermissionName::ProductionOrdersDelete)->name('destroy');
+            Route::put('{order}/restore', 'restore')->withTrashed()->permission(PermissionName::ProductionOrdersDelete)->name('restore');
+            Route::delete('{order}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+        });
+    });
 
     // Operations
     Route::inertia('showroom-orders', 'showroom-orders/index')
@@ -59,8 +95,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Models & prices. Cost prices are filtered by models.view_cost in the resources.
     Route::controller(FurnitureModelController::class)->prefix('models')->name('models.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::ModelsView)->name('index');
-        // The model picker is also used by people who put models on display.
-        Route::get('search', 'search')->permission([PermissionName::ModelsView, PermissionName::ShowroomDisplayCreate, PermissionName::ShowroomDisplayUpdate])->name('search');
+        // The model picker is also used by people who put models on display or write preforms.
+        Route::get('search', 'search')->permission([PermissionName::ModelsView, PermissionName::ShowroomDisplayCreate, PermissionName::ShowroomDisplayUpdate, PermissionName::PreformsCreate, PermissionName::PreformsUpdate])->name('search');
         Route::post('/', 'store')->permission(PermissionName::ModelsCreate)->name('store');
         Route::get('{model}', 'show')->withTrashed()->permission(PermissionName::ModelsView)->name('show');
         Route::put('{model}', 'update')->permission(PermissionName::ModelsUpdate)->name('update');
@@ -86,7 +122,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // purged by an admin only.
     Route::controller(CustomerController::class)->prefix('customers')->name('customers.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::CustomersView)->name('index');
-        Route::get('search', 'search')->permission(PermissionName::CustomersView)->name('search');
+        Route::get('search', 'search')->permission([PermissionName::CustomersView, PermissionName::PreformsCreate, PermissionName::PreformsUpdate])->name('search');
         Route::get('phone-check', 'phoneCheck')->permission(PermissionName::CustomersView)->name('phone-check');
         Route::post('/', 'store')->permission(PermissionName::CustomersCreate)->name('store');
         Route::get('{customer}', 'show')->withTrashed()->permission(PermissionName::CustomersView)->name('show');

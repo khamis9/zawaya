@@ -14,6 +14,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
@@ -23,6 +24,7 @@ import {
     DataTablePagination,
     DataTableSearch,
 } from './data-table-parts';
+import { DateRangeFilter } from './date-range-filter';
 import { dataTableFeatures } from './features';
 import type { DataTableColumn } from './features';
 
@@ -38,6 +40,19 @@ export type ServerTableFilter = {
      * with a server default (every choice is then an explicit option).
      */
     allLabel?: string;
+    options: ReadonlyArray<{ value: string; label: string }>;
+};
+
+/** A from/to date filter (`filter[from]`, `filter[to]`; see TableQuery::dateRange). */
+export type ServerDateRangeFilter = {
+    from: string;
+    to: string;
+    label: string;
+};
+
+/** A filter shown as tabs above the table (e.g. a document's status). */
+export type ServerTableTabs = {
+    key: string;
     options: ReadonlyArray<{ value: string; label: string }>;
 };
 
@@ -70,6 +85,8 @@ type ServerDataTableProps<TData extends RowData> = {
     label: string;
     searchPlaceholder?: string;
     filters?: ReadonlyArray<ServerTableFilter>;
+    dateRanges?: ReadonlyArray<ServerDateRangeFilter>;
+    tabs?: ServerTableTabs;
     /** Extra controls at the end of the toolbar, such as a "New" button. */
     toolbar?: ReactNode;
     rowHref?: (row: TData) => string;
@@ -107,6 +124,8 @@ export function ServerDataTable<TData extends RowData>({
     label,
     searchPlaceholder,
     filters = [],
+    dateRanges = [],
+    tabs,
     toolbar,
     rowHref,
     getRowId,
@@ -238,9 +257,10 @@ export function ServerDataTable<TData extends RowData>({
 
     const { meta } = rows;
     const hasSearch = state.search !== '';
-    // A filter only counts as chosen when it differs from its default.
+    // A filter only counts as chosen when it differs from its default. Tabs
+    // are places rather than filters, so "Clear filters" leaves them alone.
     const chosen = Object.keys(current).filter(
-        (key) => current[key] !== defaults[key],
+        (key) => current[key] !== defaults[key] && key !== tabs?.key,
     );
     const hasFilters = chosen.length > 0;
 
@@ -299,6 +319,36 @@ export function ServerDataTable<TData extends RowData>({
 
     return (
         <div className="space-y-4">
+            {tabs && (
+                <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                    <Tabs
+                        value={current[tabs.key] ?? defaults[tabs.key] ?? ''}
+                        onValueChange={(next) =>
+                            visit({
+                                filters: {
+                                    [tabs.key]:
+                                        next === defaults[tabs.key]
+                                            ? null
+                                            : next,
+                                },
+                            })
+                        }
+                    >
+                        <TabsList aria-label={label}>
+                            {tabs.options.map((option) => (
+                                <TabsTrigger
+                                    key={option.value}
+                                    value={option.value}
+                                    className="flex-none px-3.5"
+                                >
+                                    {option.label}
+                                </TabsTrigger>
+                            ))}
+                        </TabsList>
+                    </Tabs>
+                </div>
+            )}
+
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
                 <DataTableSearch
                     value={search}
@@ -363,6 +413,22 @@ export function ServerDataTable<TData extends RowData>({
                             </Select>
                         );
                     })}
+                    {dateRanges.map((range) => (
+                        <DateRangeFilter
+                            key={range.from}
+                            label={range.label}
+                            from={current[range.from] ?? null}
+                            to={current[range.to] ?? null}
+                            onChange={(from, to) =>
+                                visit({
+                                    filters: {
+                                        [range.from]: from,
+                                        [range.to]: to,
+                                    },
+                                })
+                            }
+                        />
+                    ))}
                     {view === 'grid' && sortOptions.length > 0 && (
                         <Select
                             value={

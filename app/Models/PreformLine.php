@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\ProductCategory;
+use App\Enums\SaleUnit;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * One line of a preform: a catalog model (full set or pieces) or a custom item
+ * (no model). Name, category and prices are snapshots of the moment of sale.
+ *
+ * @property int $id
+ * @property int $preform_id
+ * @property int|null $furniture_model_id
+ * @property string $item_name
+ * @property ProductCategory|null $category
+ * @property SaleUnit|null $sale_unit
+ * @property string|null $color
+ * @property string|null $notes
+ * @property int $quantity
+ * @property string|null $unit_price
+ * @property string $line_total
+ * @property int $position
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read Preform $preform
+ * @property-read FurnitureModel|null $furnitureModel
+ * @property-read Collection<int, PreformLinePiece> $pieces
+ * @property-read Collection<int, ProductionOrder> $productionOrders
+ */
+#[Fillable(['furniture_model_id', 'item_name', 'category', 'sale_unit', 'color', 'notes', 'quantity', 'unit_price', 'line_total', 'position'])]
+class PreformLine extends Model
+{
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'category' => ProductCategory::class,
+            'sale_unit' => SaleUnit::class,
+            'quantity' => 'integer',
+            'unit_price' => 'decimal:2',
+            'line_total' => 'decimal:2',
+            'position' => 'integer',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Preform, $this>
+     */
+    public function preform(): BelongsTo
+    {
+        return $this->belongsTo(Preform::class)->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<FurnitureModel, $this>
+     */
+    public function furnitureModel(): BelongsTo
+    {
+        return $this->belongsTo(FurnitureModel::class)->withTrashed();
+    }
+
+    /**
+     * @return HasMany<PreformLinePiece, $this>
+     */
+    public function pieces(): HasMany
+    {
+        return $this->hasMany(PreformLinePiece::class)->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<ProductionOrder, $this>
+     */
+    public function productionOrders(): HasMany
+    {
+        return $this->hasMany(ProductionOrder::class);
+    }
+
+    public function isCustom(): bool
+    {
+        return $this->furniture_model_id === null;
+    }
+}

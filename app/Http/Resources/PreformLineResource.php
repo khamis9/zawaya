@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Models\PreformLine;
+use App\Models\PreformLinePiece;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * @mixin PreformLine
+ */
+class PreformLineResource extends JsonResource
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(Request $request): array
+    {
+        $photo = $this->relationLoaded('furnitureModel') ? $this->furnitureModel?->photo() : null;
+
+        return [
+            'id' => $this->id,
+            'type' => $this->isCustom() ? 'custom' : 'catalog',
+            'furniture_model_id' => $this->furniture_model_id,
+            'item_name' => $this->item_name,
+            'category' => $this->category?->value,
+            'sale_unit' => $this->sale_unit?->value,
+            'color' => $this->color,
+            'notes' => $this->notes,
+            'quantity' => $this->quantity,
+            'unit_price' => $this->unit_price,
+            'line_total' => $this->line_total,
+            'pieces' => $this->whenLoaded('pieces', fn () => $this->pieces->map(fn (PreformLinePiece $piece): array => [
+                'id' => $piece->id,
+                'piece_id' => $piece->furniture_model_piece_id,
+                'name' => $piece->piece_name,
+                'size_type' => $piece->size_type?->value,
+                'quantity' => $piece->quantity,
+                'unit_price' => $piece->unit_price,
+                'line_total' => $piece->line_total,
+            ])->all()),
+            'photo' => $photo === null ? null : new ImageResource($photo),
+            'has_production_order' => $this->whenCounted('productionOrders', fn (int $count): bool => $count > 0),
+        ];
+    }
+}

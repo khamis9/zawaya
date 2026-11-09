@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Models;
+
+use App\Concerns\HasImages;
+use App\Enums\ProductionOrderStatus;
+use App\Enums\ProductionOrderType;
+use Carbon\CarbonInterface;
+use Database\Factories\ProductionOrderFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Carbon;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
+use Spatie\MediaLibrary\HasMedia;
+
+/**
+ * A work order for the factory (طلب انتاج), one or more per preform. Customer
+ * and dates are read from the preform, so they are always in sync with it.
+ *
+ * It starts as a draft only the showroom sees; sending it makes it visible to
+ * the factory.
+ *
+ * @property int $id
+ * @property int $preform_id
+ * @property int|null $preform_line_id
+ * @property ProductionOrderType $type
+ * @property string $model_name
+ * @property string|null $color
+ * @property string|null $details
+ * @property CarbonInterface|null $sent_at
+ * @property int|null $sent_by
+ * @property CarbonInterface|null $updated_after_sending_at
+ * @property CarbonInterface|null $cancelled_at
+ * @property int|null $created_by
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property Carbon|null $deleted_at
+ * @property-read Preform|null $preform
+ * @property-read User|null $sender
+ * @property-read User|null $creator
+ * @property-read Collection<int, ProductionOrderItem> $items
+ */
+#[Fillable(['preform_line_id', 'type', 'model_name', 'color', 'details'])]
+class ProductionOrder extends Model implements HasMedia
+{
+    /** @use HasFactory<ProductionOrderFactory> */
+    use HasFactory, HasImages, LogsActivity, SoftDeletes;
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'type' => ProductionOrderType::class,
+            'sent_at' => 'datetime',
+            'updated_after_sending_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+        ];
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('production_orders')
+            ->logOnly(['model_name', 'color', 'details'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
+    }
+
+    /**
+     * @return BelongsTo<Preform, $this>
+     */
+    public function preform(): BelongsTo
+    {
+        return $this->belongsTo(Preform::class);
+    }
+
+    /**
+     * @return HasMany<ProductionOrderItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(ProductionOrderItem::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function creator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by')->withTrashed();
+    }
+
+    /**
+     * Orders the factory may see: those it received, cancelled ones included.
+     * A draft that was never sent stays hidden even when cancelled.
+     *
+     * @param  Builder<ProductionOrder>  $query
+     */
+    public function scopeSent(Builder $query): void
+    {
+        $query->whereNotNull('sent_at');
+    }
+
+    public function status(): ProductionOrderStatus
+    {
+        return match (true) {
+            $this->cancelled_at !== null => ProductionOrderStatus::Cancelled,
+            $this->sent_at !== null => ProductionOrderStatus::Sent,
+            default => ProductionOrderStatus::Draft,
+        };
+    }
+
+    /**
+     * Whether it can still be changed: not cancelled, and its preform is editable.
+     */
+    public function isEditable(): bool
+    {
+        return $this->cancelled_at === null && $this->preform?->isEditable() === true;
+    }
+
+    /**
+     * Records that depend on this order and block a permanent delete. None yet.
+     */
+    public function hasLinkedData(): bool
+    {
+        return false;
+    }
+}

@@ -334,7 +334,7 @@ export function ImageField<TValues extends FieldValues>({
 }
 
 /** Shows a just-picked file without uploading it. */
-function LocalPreview({ file, alt }: { file: File; alt: string }) {
+export function LocalPreview({ file, alt }: { file: File; alt: string }) {
     const [url, setUrl] = useState<string | null>(null);
 
     useEffect(() => {

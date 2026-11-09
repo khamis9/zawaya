@@ -39,16 +39,24 @@ Product categories: living rooms (صالونات), bedrooms (غرف نوم), din
 ```
 app/Actions/Users/         GuardAdministrators (self-protection + "at least one active admin" rules)
 app/Actions/Catalog/       SaveFurnitureModel, SaveShowroomDisplayItem (pieces sync + one activity entry per save)
-app/Actions/Media/         SyncPhoto (replace/remove a record's photo, conversions generated right away)
-app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo)
+app/Actions/Media/         SyncPhoto (single photo), SyncImages (several photos), conversions generated right away
+app/Actions/Preforms/      PreparePreform (prices + totals), SavePreform, TakePreformNumber, ChangePreformStatus,
+                           CancelPreform, RestoreCancelledPreform
+app/Actions/ProductionOrders/ SaveProductionOrder, GenerateProductionOrders
+app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo),
+                           HasImages (several photos)
 app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory,
-                           LivingRoomSize, SaleUnit (set | pieces), DisplayStatus
+                           LivingRoomSize, SaleUnit (set | pieces), DisplayStatus, PreformStatus, DiscountType,
+                           PaymentMethod, PaymentKind, ProductionOrderType, ProductionOrderStatus
 app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInertiaRequests (shared props),
                            EnsureUserIsActive (signs out deactivated users), EnsureLocalEnvironment
 app/Http/Controllers/      CustomerController, SupplierController, AreaController, FurnitureModelController,
-                           ShowroomDisplayController, LocaleController, Admin/{User,Role,Settings}Controller, Settings/*
+                           ShowroomDisplayController, PreformController, PreformCancellationController,
+                           ProductionOrderController, DashboardController, LocaleController,
+                           Admin/{User,Role,Settings}Controller, Settings/*
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
-app/Support/               TableQuery (server tables), Phone, SearchText, ActivityHistory, Toast, UserSessions, PhpIni
+app/Support/               TableQuery (server tables), Money (integer-cents arithmetic), Phone, SearchText,
+                           ActivityHistory, Toast, UserSessions, PhpIni
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
 database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder (idempotent); DemoSeeder (local only) with
@@ -60,10 +68,13 @@ resources/js/
                            date-display, confirm-dialog, phone-link, trans, combobox, area-combobox,
                            resource-sheet, record-actions, record-tabs, info-card, activity-timeline,
                            archived-notice, module-placeholder, brand-logo, app-sidebar, app-topbar…
-  components/images/       ImageField (upload), CatalogImage (photo or brand-mark placeholder), ImageLightbox
+  components/images/       ImageField (one photo), MultiImageField (several), CatalogImage (photo or brand-mark
+                           placeholder), ImageLightbox
   components/<module>/     Module pieces reused elsewhere: customers/ (CustomerSheet, CustomerPicker),
                            models/ (ModelSheet, ModelPicker, ModelCard, CardGrid, ModelPrice),
-                           showroom-display/ (DisplayItemSheet, DisplayItemCard, status dialog), suppliers/, users/, areas/
+                           showroom-display/ (DisplayItemSheet, DisplayItemCard, status dialog),
+                           preforms/ (PreformLineCard, status + cancel dialogs, RemainingAmount),
+                           production-orders/ (ProductionOrderSheet, status badge), suppliers/, users/, areas/
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
   components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField, AreaField,
                            SwitchField, ChoiceField, MultiChoiceField; date-field.tsx (DateField, DateInput)
@@ -128,13 +139,30 @@ Users, customers and suppliers set the patterns every later module follows.
   - Wholesale is optional and falls back to retail: `FurnitureModel::setPriceFor(CustomerType)`, `FurnitureModelPiece::priceFor(CustomerType)`, `priceFor()` in `lib/catalog.ts`.
   - **Cost prices** are only sent with `models.view_cost`: resources use `$this->when(...)`, so the keys are absent rather than null. Cost input from users without it is ignored and existing costs are kept. `ActivityResource` strips cost changes, and `ActivityHistory::forSubject($model, $viewer)` drops entries that only changed costs.
   - A model update is one activity entry: changed fields, a `pieces` map (piece id → snapshot, null when added or removed) and `photo`. The timeline renders "Added piece…", "Removed piece…" and "3-seater sofa · Retail price: $1,200 → $1,350".
-  - **Preform lines** (later) reference a model like display items do: `furniture_model_id` + `sale_unit` (`set` | `pieces`) + a child table of pieces (`furniture_model_piece_id` nullable, `piece_name`/size snapshot, `quantity`, unit price prefilled by customer type and editable). Add them to `FurnitureModel::hasLinkedData()`.
+  - **Preform lines** reference a model like display items do: `furniture_model_id` + `sale_unit` (`set` | `pieces`) + a child table of pieces (`furniture_model_piece_id` nullable, name/size snapshot, `quantity`, unit price prefilled by customer type and editable).
 - **Showroom display** (`showroom_display_items` + `showroom_display_item_pieces`): what stands on the floor now.
   - Each item has a model (the picker shows active models only), shown as the full set or as pieces with quantities, and a colour (free text: colours are chosen at the shop).
   - The display price is prefilled from retail and follows the selection until the user types over it.
   - Each item also has a display date, an optional photo of its own (otherwise the model photo is shown), notes, and a status: `on_display`, `sold` or `removed`, with `status_changed_on`.
   - Quick actions (`PUT showroom-display/{item}/status` with a date) are logged; "Put back on display" sets a new display date.
   - A model with display items (archived ones too) can't be deleted permanently.
+- **Preforms** (`preforms`, `preform_lines`, `preform_line_pieces`):
+  - **Flow:** full-page form (`pages/preforms/form.tsx`) → detail page → production orders. `SavePreformRequest` checks the shape, then `PreparePreform` snapshots, prices and totals into a `PreformDraft`, and `SavePreform` writes it in one transaction.
+  - **Numbering:** `TakePreformNumber` runs one atomic `INSERT … ON CONFLICT … RETURNING` on `document_counters` inside the saving transaction, so concurrent saves queue and a rollback gives the number back (a Postgres sequence would leave gaps). Numbers are never reused, which is why preforms have **no permanent delete**: `preforms.delete` hides one entered by mistake (refused with payments or sent orders: cancel instead) and can restore it. Soft delete is labelled "Delete" because "Archived" means delivered.
+  - **Lines:** catalog lines keep the `item_name`, `category`, piece names and prices of the moment of sale; an edit keeps them while the model is unchanged, so catalog changes never alter a preform. Custom lines have no model. Line ids survive edits (production orders link to them); removing a line leaves its production order in place.
+  - **Prices:** the browser prefills by customer type (`setPrefill`, `piecePrefill` in `lib/preforms.ts`), and new lines follow a customer-type change until someone types a price. A blank price sent to the server is filled from the catalog the same way. Prices are never trusted as totals.
+  - **Money:** every figure is calculated in `PreparePreform` with `App\Support\Money` (integer cents). Subtotal = sum of line totals; one optional discount (`discount_type` amount | percent, `discount_value` as typed, `discount_amount` resolved in dollars, percent rounded half up, never above the subtotal); total = subtotal − discount. Remaining = total − all payments, always read from `payments`. The figures in the form's sticky footer are a preview.
+  - **Payments** (`payments`): preform, customer, `kind` (`first_payment` | `installment`), amount, method (cash | Whish), `paid_on`, `received_by`, note. At most one first payment per preform (partial unique index). Never hard-deleted (restrictive keys, no route, `Payment::deleting` throws): a first payment taken back stays at $0, with the change in the activity log. Instalments, refunds and the ledger come with Phase 2; `PreparePreform` already counts other payments against the total. The preform's Activity tab merges payment entries (`ActivityHistory::forPreform`).
+  - **Statuses:** active → pending/archived, pending → active/archived, archived → active (`PreformStatus::canMoveTo`). Active and pending are editable; archived and cancelled are read-only, and so are their production orders. Status changes are logged by hand with who, when and an optional note (`status` is not in the auto-logged fields).
+  - **Cancel** is self-contained so it can be removed: `PreformCancellationController`, `CancelPreform`, `RestoreCancelledPreform`, its own migration, `preforms.cancellation.*` translations and `PreformCancellationTest`. It needs a reason, keeps payments as they are, and sets `cancelled_at` on the production orders. Only an admin restores to active, and the orders then return to draft or sent.
+- **Production orders** (`production_orders`, `production_order_items`):
+  - Customer, address, preform number and dates are always read from the preform; the order stores none of them.
+  - **Types** come from the line's category (`GenerateProductionOrders::typeFor`) and stay fixed: `living_room` (rows per size, stored only when above 0), `bedroom` (one row per piece, with notes and photos of its own), `generic` (pieces with quantities: other categories and custom lines).
+  - **Status** is derived, never stored: `cancelled_at` → cancelled, `sent_at` → sent, else draft.
+  - "Create production orders" makes one prefilled draft per line without an order (a full set takes the model's pieces × line quantity). "+ Add production order" adds an unlinked one by hand.
+  - Sending records `sent_at`/`sent_by` and is logged. A real change to a sent order sets `updated_after_sending_at` ("Updated after sending"); saving unchanged does not.
+  - **Factory rules:** `User::seesFactoryViewOnly()` (the factory role, or anyone without `preforms.view`) gets only orders with `sent_at`, so a cancelled order it received stays visible while a cancelled draft never appears. Those users get `FactoryProductionOrderResource`, a whitelist with no prices, preform ids, payments, phones or activity, and they search by preform number or customer name only. Add to that resource with care: `ProductionOrderResource` extends it for the showroom.
+  - Delete is two-step like other modules (`production_orders.delete`, then admin purge).
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -163,12 +191,12 @@ Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners
 
 ## Roles & permissions
 
-Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `models.view_cost`, `areas.create` (add an area inline) and `settings.manage` (also covers renaming, merging and deleting areas). These are the defaults for new roles; admins change them in the roles matrix, and re-seeding keeps those changes. Restoring an archived record uses the module's `delete` permission; deleting permanently is admin-only.
+Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `preforms.cancel`, `production_orders.send`, `models.view_cost`, `areas.create` (add an area inline) and `settings.manage` (also covers renaming, merging and deleting areas). These are the defaults for new roles; admins change them in the roles matrix, and re-seeding keeps those changes. Restoring an archived record uses the module's `delete` permission; deleting permanently is admin-only.
 
 | Module | admin | sales | accounting | factory |
 |---|---|---|---|---|
-| preforms | all | view, create, update | view | – |
-| production_orders | all | view, create, update | – | view |
+| preforms | all | view, create, update, cancel | view | – |
+| production_orders | all | view, create, update, send | – | view (sent only) |
 | showroom_orders | all | view, create, update | – | – |
 | deliveries | all | view | – | – |
 | warehouse | all | view | – | – |
@@ -190,7 +218,8 @@ composer run dev            # server (http://localhost:8000) + queue + Vite (SSR
 php artisan migrate --seed  # roles, permissions and the first admin (ADMIN_EMAIL / ADMIN_PASSWORD in .env)
 php artisan storage:link    # once per machine: serves uploaded photos from public/storage
 php artisan db:seed --class=DemoSeeder  # local only; fills each empty section: one user per role, sample areas,
-                            # ~60 customers, 12 suppliers, 25 models with photos, 10 showroom display items
+                            # ~60 customers, 12 suppliers, 25 models with photos, 10 showroom display items,
+                            # 15 preforms in every status with payments and production orders
                             # (admin.demo@, sales@, accounting@, factory@zawaya.test; password from DEMO_PASSWORD, default "password")
 php artisan test --compact  # Pest (PostgreSQL database zawaya_testing)
 vendor/bin/pint --format agent
@@ -204,7 +233,7 @@ php artisan wayfinder:generate --with-form
 ## Roadmap
 
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
-- **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display (done); preforms, production orders (with images), printing, showroom orders log, delivery schedule.
+- **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images (done); printing, showroom orders log, delivery schedule.
 - **Phase 2:** customer accounts & payments, supplier orders, warehouse, maintenance, dashboard stats.
 
 ===

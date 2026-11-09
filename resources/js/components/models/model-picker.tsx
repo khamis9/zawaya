@@ -15,6 +15,7 @@ type ModelPickerProps = {
     describedBy?: string;
     onBlur?: () => void;
     disabled?: boolean;
+    defaultOpen?: boolean;
 };
 
 /**

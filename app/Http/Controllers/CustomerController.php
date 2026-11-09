@@ -8,6 +8,7 @@ use App\Http\Requests\SaveCustomerRequest;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\AreaResource;
 use App\Http\Resources\CustomerResource;
+use App\Http\Resources\PreformResource;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Support\ActivityHistory;
@@ -57,6 +58,9 @@ class CustomerController extends Controller
 
         return Inertia::render('customers/show', [
             'customer' => new CustomerResource($customer->load(['area', 'creator'])),
+            'preforms' => Inertia::defer(fn () => $request->user()?->can(PermissionName::PreformsView->value)
+                ? PreformResource::collection($customer->preforms()->with('seller')->withSum('payments', 'amount')->latest('number')->limit(100)->get())
+                : []),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($customer))),
         ]);
     }

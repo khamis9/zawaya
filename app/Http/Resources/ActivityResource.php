@@ -7,6 +7,9 @@ use App\Enums\PermissionName;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
+use App\Models\Payment;
+use App\Models\Preform;
+use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\User;
@@ -56,7 +59,7 @@ class ActivityResource extends JsonResource
             'causer' => $this->causer instanceof User ? ['id' => $this->causer->id, 'name' => $this->causer->name] : null,
             'subject' => $this->subjectSummary(),
             // Context for events without attribute changes (an area merge says what moved).
-            'properties' => (object) ($this->properties?->only(['from', 'customers', 'suppliers'])->all() ?? []),
+            'properties' => (object) ($this->properties?->only(['from', 'customers', 'suppliers', 'note'])->all() ?? []),
             'changes' => self::visibleChanges($this->resource, self::canSeeCost($request->user())),
         ];
     }
@@ -90,6 +93,12 @@ class ActivityResource extends JsonResource
         foreach ($new->keys()->merge($old->keys())->unique() as $field) {
             if ($field === 'pieces') {
                 array_push($list, ...self::pieceChanges(Arr::wrap($old->get('pieces')), Arr::wrap($new->get('pieces')), $canSeeCost));
+
+                continue;
+            }
+
+            if ($field === 'lines') {
+                array_push($list, ...self::lineChanges(Arr::wrap($old->get('lines')), Arr::wrap($new->get('lines'))));
 
                 continue;
             }
@@ -151,6 +160,44 @@ class ActivityResource extends JsonResource
         return $list;
     }
 
+    /**
+     * Line-level changes recorded by SavePreform: added, removed, or changed
+     * fields of each line (`piece` holds the line's name).
+     *
+     * @param  array<int|string, mixed>  $before
+     * @param  array<int|string, mixed>  $after
+     * @return list<array{field: string, piece: string|null, old: mixed, new: mixed}>
+     */
+    private static function lineChanges(array $before, array $after): array
+    {
+        $list = [];
+
+        foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $id) {
+            $old = is_array($before[$id] ?? null) ? $before[$id] : null;
+            $new = is_array($after[$id] ?? null) ? $after[$id] : null;
+
+            if ($old === null && $new !== null) {
+                $list[] = ['field' => 'line_added', 'piece' => (string) $new['name'], 'old' => null, 'new' => $new['line_total'] ?? null];
+
+                continue;
+            }
+
+            if ($new === null && $old !== null) {
+                $list[] = ['field' => 'line_removed', 'piece' => (string) $old['name'], 'old' => null, 'new' => null];
+
+                continue;
+            }
+
+            foreach (['name', 'sale_unit', 'pieces', 'quantity', 'unit_price', 'color', 'notes', 'line_total'] as $field) {
+                if (($old[$field] ?? null) !== ($new[$field] ?? null)) {
+                    $list[] = ['field' => 'line_'.$field, 'piece' => (string) $new['name'], 'old' => $old[$field] ?? null, 'new' => $new[$field] ?? null];
+                }
+            }
+        }
+
+        return $list;
+    }
+
     private static function canSeeCost(?User $viewer): bool
     {
         return (bool) $viewer?->can(PermissionName::ModelsViewCost->value);
@@ -175,12 +222,19 @@ class ActivityResource extends JsonResource
             $subject instanceof Area => 'area',
             $subject instanceof FurnitureModel => 'model',
             $subject instanceof ShowroomDisplayItem => 'display_item',
+            $subject instanceof Preform => 'preform',
+            $subject instanceof ProductionOrder => 'production_order',
+            $subject instanceof Payment => 'payment',
             default => 'record',
         };
 
-        $label = $subject instanceof ShowroomDisplayItem
-            ? $subject->furnitureModel->name
-            : (string) $subject->getAttribute('name');
+        $label = match (true) {
+            $subject instanceof ShowroomDisplayItem => $subject->furnitureModel->name,
+            $subject instanceof Preform => $subject->displayNumber(),
+            $subject instanceof ProductionOrder => $subject->model_name,
+            $subject instanceof Payment => $subject->amount,
+            default => (string) $subject->getAttribute('name'),
+        };
 
         return ['type' => $type, 'id' => $subject->getKey(), 'label' => $label];
     }
@@ -204,6 +258,14 @@ class ActivityResource extends JsonResource
 
         if ($field === 'furniture_model_id' && is_numeric($value)) {
             return FurnitureModel::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
+        }
+
+        if ($field === 'customer_id' && is_numeric($value)) {
+            return Customer::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
+        }
+
+        if ($field === 'seller_id' && is_numeric($value)) {
+            return User::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
         }
 
         return $value;

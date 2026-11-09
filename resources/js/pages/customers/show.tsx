@@ -1,4 +1,4 @@
-import { Head } from '@inertiajs/react';
+import { Deferred, Head, Link } from '@inertiajs/react';
 import {
     BookUser,
     History,
@@ -6,6 +6,7 @@ import {
     NotebookText,
     Pencil,
     Phone,
+    Plus,
     ReceiptText,
     Wrench,
 } from 'lucide-react';
@@ -15,26 +16,109 @@ import { ArchivedNotice } from '@/components/archived-notice';
 import { CustomerSheet } from '@/components/customers/customer-sheet';
 import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
 import { DateDisplay } from '@/components/date-display';
+import { EmptyState } from '@/components/empty-state';
 import { InfoCard, InfoItem } from '@/components/info-card';
+import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PhoneLink } from '@/components/phone-link';
+import { RemainingAmount } from '@/components/preforms/remaining-amount';
 import { RecordActions } from '@/components/record-actions';
 import { RecordTabs } from '@/components/record-tabs';
+import type { RecordTab } from '@/components/record-tabs';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { destroy, forceDelete, index, restore } from '@/routes/customers';
-import type { ActivityEntry, Customer } from '@/types';
+import {
+    create as createPreform,
+    show as preformShow,
+} from '@/routes/preforms';
+import type { ActivityEntry, Customer, Preform } from '@/types';
 
 type CustomerShowProps = {
     customer: Customer;
+    preforms?: Preform[];
     activity?: ActivityEntry[];
 };
 
+function CustomerPreforms({
+    customer,
+    preforms,
+}: {
+    customer: Customer;
+    preforms: Preform[] | undefined;
+}) {
+    const { t } = useTranslation();
+    const { can } = useAuth();
+    const newButton = can('preforms.create') &&
+        customer.deleted_at === null && (
+            <Button asChild variant="outline">
+                <Link
+                    href={createPreform({ query: { customer: customer.id } })}
+                >
+                    <Plus aria-hidden="true" />
+                    {t('preforms.new')}
+                </Link>
+            </Button>
+        );
+
+    return (
+        <section className="rounded-xl border bg-card p-5 shadow-soft sm:p-6">
+            <Deferred
+                data="preforms"
+                fallback={<Skeleton className="h-16 w-full" />}
+            >
+                {preforms && preforms.length > 0 ? (
+                    <div className="space-y-4">
+                        {newButton}
+                        <ul className="divide-y">
+                            {preforms.map((preform) => (
+                                <li
+                                    key={preform.id}
+                                    className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0"
+                                >
+                                    <Link
+                                        href={preformShow(preform.id)}
+                                        className="touch-hitbox font-semibold tabular underline-offset-4 hover:underline"
+                                    >
+                                        #{preform.number}
+                                    </Link>
+                                    <StatusBadge status={preform.status} />
+                                    <DateDisplay
+                                        value={preform.delivery_date}
+                                        className="text-sm text-muted-foreground"
+                                    />
+                                    <span className="ms-auto flex items-center gap-3">
+                                        <Money
+                                            amount={preform.total}
+                                            className="font-medium"
+                                        />
+                                        <RemainingAmount preform={preform} />
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : (
+                    <EmptyState
+                        variant="plain"
+                        icon={ReceiptText}
+                        title={t('preforms.customer_empty')}
+                        action={newButton}
+                        className="py-8"
+                    />
+                )}
+            </Deferred>
+        </section>
+    );
+}
+
 export default function CustomerShow({
     customer,
+    preforms,
     activity,
 }: CustomerShowProps) {
     const { t } = useTranslation();
@@ -161,12 +245,21 @@ export default function CustomerShow({
                 <RecordTabs
                     label={customer.name}
                     tabs={[
-                        {
-                            value: 'preforms',
-                            label: t('modules.preforms.title'),
-                            icon: ReceiptText,
-                            comingWith: 'modules.preforms.title',
-                        },
+                        ...(can('preforms.view')
+                            ? ([
+                                  {
+                                      value: 'preforms',
+                                      label: t('modules.preforms.title'),
+                                      icon: ReceiptText,
+                                      content: (
+                                          <CustomerPreforms
+                                              customer={customer}
+                                              preforms={preforms}
+                                          />
+                                      ),
+                                  },
+                              ] satisfies RecordTab[])
+                            : []),
                         {
                             value: 'account',
                             label: t('customers.tabs.account'),

@@ -4,8 +4,8 @@ import { useTranslation } from '@/hooks/use-translation';
 import type { TranslationKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
-/** The lifecycle of a preform: active, pending (customer postponed) or archived (delivered). */
-export type DocumentStatus = 'active' | 'pending' | 'archived';
+/** The lifecycle of a preform: active, pending (customer postponed), archived (delivered) or cancelled. */
+export type DocumentStatus = 'active' | 'pending' | 'archived' | 'cancelled';
 
 export type StatusVariant =
     | 'neutral'
@@ -22,6 +22,7 @@ const documentStatuses: Record<
     active: { variant: 'success', label: 'status.active' },
     pending: { variant: 'warning', label: 'status.pending' },
     archived: { variant: 'neutral', label: 'status.archived' },
+    cancelled: { variant: 'danger', label: 'status.cancelled' },
 };
 
 const dotColors: Record<StatusVariant, string> = {

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Locale;
+use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
@@ -126,13 +127,49 @@ class User extends Authenticatable implements HasLocalePreference
     }
 
     /**
+     * @return HasMany<Preform, $this>
+     */
+    public function createdPreforms(): HasMany
+    {
+        return $this->hasMany(Preform::class, 'created_by');
+    }
+
+    /**
+     * @return HasMany<Preform, $this>
+     */
+    public function soldPreforms(): HasMany
+    {
+        return $this->hasMany(Preform::class, 'seller_id');
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function receivedPayments(): HasMany
+    {
+        return $this->hasMany(Payment::class, 'received_by');
+    }
+
+    /**
      * Whether business records were created by this user, which rules out
      * permanent deletion (deactivate or archive the account instead).
      */
     public function hasLinkedData(): bool
     {
         return $this->createdCustomers()->withTrashed()->exists()
-            || $this->createdSuppliers()->withTrashed()->exists();
+            || $this->createdSuppliers()->withTrashed()->exists()
+            || $this->createdPreforms()->withTrashed()->exists()
+            || $this->soldPreforms()->withTrashed()->exists()
+            || $this->receivedPayments()->exists();
+    }
+
+    /**
+     * Whether this user only gets the factory's view of production orders:
+     * sent orders, with no prices, preform pages or payments.
+     */
+    public function seesFactoryViewOnly(): bool
+    {
+        return $this->hasRole(RoleName::Factory) || ! $this->can(PermissionName::PreformsView->value);
     }
 
     /**

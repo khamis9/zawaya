@@ -55,7 +55,11 @@ const stats: DashboardStat[] = [
     },
 ];
 
-export default function Dashboard() {
+export default function Dashboard({
+    stats: figures,
+}: {
+    stats: Partial<Record<string, number>>;
+}) {
     const { t } = useTranslation();
     const { can, roles } = useAuth();
     const user = useAuthenticatedUser();
@@ -129,7 +133,7 @@ export default function Dashboard() {
                                         </div>
                                         <dd className="space-y-1">
                                             <span className="block font-heading text-4xl leading-none font-semibold text-caramel-ink tabular">
-                                                —
+                                                {figures[key] ?? '—'}
                                             </span>
                                             <span className="block text-xs text-muted-foreground">
                                                 {t(hint)}

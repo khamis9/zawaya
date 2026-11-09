@@ -2,8 +2,16 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Preforms\CancelPreform;
+use App\Actions\Preforms\ChangePreformStatus;
+use App\Actions\Preforms\PreparePreform;
+use App\Actions\Preforms\SavePreform;
+use App\Actions\ProductionOrders\GenerateProductionOrders;
+use App\Enums\DiscountType;
 use App\Enums\DisplayStatus;
 use App\Enums\Locale;
+use App\Enums\PaymentMethod;
+use App\Enums\PreformStatus;
 use App\Enums\ProductCategory;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
@@ -11,11 +19,15 @@ use App\Models\Area;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
 use App\Models\FurnitureModelPiece;
+use App\Models\Preform;
+use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Support\Money;
 use Database\Seeders\Support\DemoCatalog;
 use Database\Seeders\Support\DemoPhotos;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use Spatie\Activitylog\Facades\Activity;
 
@@ -118,6 +130,10 @@ class DemoSeeder extends Seeder
 
         if (ShowroomDisplayItem::withTrashed()->doesntExist()) {
             Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedDisplayItems($users[RoleName::Sales->value]));
+        }
+
+        if (Preform::withTrashed()->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedPreforms($users[RoleName::Sales->value]));
         }
     }
 
@@ -287,6 +303,124 @@ class DemoSeeder extends Seeder
                     ->toMediaCollection('photo');
             }
         }
+    }
+
+    /**
+     * Fifteen preforms across every status, going through the real actions so
+     * numbers, totals, payments and activity are what the app would produce.
+     */
+    private function seedPreforms(User $sales): void
+    {
+        $customers = Customer::query()->orderBy('id')->limit(15)->get();
+        $models = FurnitureModel::query()->with('pieces')->where('is_active', true)->orderBy('id')->get();
+
+        if ($customers->isEmpty() || $models->isEmpty()) {
+            return;
+        }
+
+        foreach ($customers->values() as $index => $customer) {
+            $input = $this->demoPreformInput($index, $models, $sales);
+            $withoutPayment = PreparePreform::handle($input, $customer);
+            $total = Money::toCents($withoutPayment['draft']?->attributes['total']);
+
+            // Most customers leave about a third on signing; every fifth pays nothing yet.
+            if ($index % 5 !== 4) {
+                $input['first_payment'] = Money::fromCents(intdiv($total, 300) * 100);
+                $input['payment_method'] = $index % 2 === 0 ? PaymentMethod::Cash->value : PaymentMethod::Whish->value;
+            }
+
+            $draft = PreparePreform::handle($input, $customer)['draft'];
+
+            if ($draft === null) {
+                continue;
+            }
+
+            $preform = SavePreform::handle(null, $draft, $sales);
+
+            if ($index % 2 === 0 || $index >= 13) {
+                GenerateProductionOrders::handle($preform, $sales->id);
+            }
+
+            if ($index % 4 === 0) {
+                $preform->productionOrders()->get()->each(function (ProductionOrder $order) use ($sales, $index): void {
+                    $order->forceFill([
+                        'sent_at' => now()->subDays(3),
+                        'sent_by' => $sales->id,
+                        'updated_after_sending_at' => $index === 4 ? now()->subDay() : null,
+                    ])->saveQuietly();
+                });
+            }
+
+            match (true) {
+                $index >= 13 => CancelPreform::handle($preform, $index === 13 ? 'Customer moved abroad' : 'الزبون غيّر رأيه', $sales),
+                $index >= 10 => ChangePreformStatus::handle($preform, PreformStatus::Archived, null),
+                $index >= 8 => ChangePreformStatus::handle($preform, PreformStatus::Pending, 'Waiting for the new apartment'),
+                default => null,
+            };
+        }
+    }
+
+    /**
+     * Lines rotate through full sets, chosen pieces and custom work, and every
+     * third preform has a discount.
+     *
+     * @param  Collection<int, FurnitureModel>  $models
+     * @return array<string, mixed>
+     */
+    private function demoPreformInput(int $index, Collection $models, User $sales): array
+    {
+        /** @var FurnitureModel $setModel */
+        $setModel = $models->filter(fn (FurnitureModel $model): bool => $model->sellsSet())->values()->get($index % max(1, $models->filter->sellsSet()->count()));
+        /** @var FurnitureModel|null $pieceModel */
+        $pieceModel = $models->filter(fn (FurnitureModel $model): bool => $model->pieces->isNotEmpty())->values()->get(($index * 2) % max(1, $models->filter(fn (FurnitureModel $model): bool => $model->pieces->isNotEmpty())->count()));
+
+        $lines = [[
+            'type' => 'catalog',
+            'furniture_model_id' => $setModel->id,
+            'sale_unit' => SaleUnit::Set->value,
+            'color' => fake()->randomElement(['Beige', 'بيج فاتح', 'Walnut', 'رمادي', 'Off-white']),
+            'quantity' => $index % 7 === 6 ? 2 : 1,
+        ]];
+
+        if ($index % 3 === 1 && $pieceModel !== null) {
+            $lines[] = [
+                'type' => 'catalog',
+                'furniture_model_id' => $pieceModel->id,
+                'sale_unit' => SaleUnit::Pieces->value,
+                'color' => 'Olive green',
+                'pieces' => $pieceModel->pieces->take(2)->values()
+                    ->map(fn (FurnitureModelPiece $piece, int $position): array => ['piece_id' => $piece->id, 'quantity' => $position + 1])
+                    ->all(),
+            ];
+        }
+
+        if ($index % 4 === 2) {
+            $lines[] = [
+                'type' => 'custom',
+                'item_name' => $index % 8 === 2 ? 'Custom TV unit, 240 cm' : 'مكتبة حسب الطلب',
+                'color' => 'Walnut',
+                'notes' => 'Measure on site before cutting',
+                'quantity' => 1,
+                'unit_price' => '850',
+            ];
+        }
+
+        $discount = match ($index % 6) {
+            1 => ['discount_type' => DiscountType::Percent->value, 'discount_value' => '10'],
+            4 => ['discount_type' => DiscountType::Amount->value, 'discount_value' => '150'],
+            default => [],
+        };
+
+        $orderDate = now()->subDays(45 - $index * 3);
+
+        return [
+            'seller_id' => $sales->id,
+            'order_date' => $orderDate->toDateString(),
+            'delivery_date' => $orderDate->copy()->addDays(35)->toDateString(),
+            'notes' => $index % 5 === 0 ? 'Call one day before delivery' : null,
+            'lines' => $lines,
+            ...$discount,
+        ];
     }
 
     /**

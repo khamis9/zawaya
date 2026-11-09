@@ -60,7 +60,10 @@ class HandleInertiaRequests extends Middleware
                 'permissions' => $user instanceof User ? $this->permissionsFor($user) : [],
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
-            'uploads' => Inertia::once(fn (): array => ['max_image_bytes' => $this->maxImageBytes()]),
+            'uploads' => Inertia::once(fn (): array => [
+                'max_image_bytes' => $this->maxImageBytes(),
+                'max_post_bytes' => PhpIni::bytes('post_max_size'),
+            ]),
         ];
     }
 

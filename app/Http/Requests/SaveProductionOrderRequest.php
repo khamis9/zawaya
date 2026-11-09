@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Enums\LivingRoomSize;
+use App\Enums\ProductionOrderType;
+use App\Models\ProductionOrder;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\File;
+use Illuminate\Validation\Validator;
+
+/**
+ * A production order's fields, rows and photos. The type is chosen when the
+ * order is created and stays the same afterwards.
+ */
+class SaveProductionOrderRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        $isLivingRoom = $this->orderType() === ProductionOrderType::LivingRoom;
+        $image = File::image()->types(['jpg', 'jpeg', 'png', 'webp'])->max(SaveFurnitureModelRequest::MAX_PHOTO_KB);
+
+        return [
+            'type' => [$this->order() === null ? 'required' : 'nullable', Rule::enum(ProductionOrderType::class)],
+            'model_name' => ['required', 'string', 'max:200'],
+            'color' => ['nullable', 'string', 'max:120'],
+            'details' => ['nullable', 'string', 'max:5000'],
+            'images' => ['nullable', 'array', 'max:20'],
+            'images.*' => [$image],
+            'remove_images' => ['nullable', 'array'],
+            'remove_images.*' => ['integer'],
+            'items' => ['nullable', 'array', 'max:60'],
+            'items.*.id' => ['nullable', 'integer'],
+            'items.*.name' => [$isLivingRoom ? 'nullable' : 'required', 'string', 'max:120'],
+            'items.*.size_type' => [$isLivingRoom ? 'required' : 'nullable', Rule::enum(LivingRoomSize::class), ...($isLivingRoom ? ['distinct'] : [])],
+            'items.*.quantity' => ['required', 'integer', 'min:'.($isLivingRoom ? 0 : 1), 'max:999'],
+            'items.*.notes' => ['nullable', 'string', 'max:2000'],
+            'items.*.images' => ['nullable', 'array', 'max:8'],
+            'items.*.images.*' => [$image],
+            'items.*.remove_images' => ['nullable', 'array'],
+            'items.*.remove_images.*' => ['integer'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function attributes(): array
+    {
+        return [
+            'type' => __('fields.type'),
+            'model_name' => __('fields.model_name'),
+            'color' => __('fields.color'),
+            'details' => __('fields.details'),
+            'images' => __('fields.images'),
+            'images.*' => __('fields.photo'),
+            'items' => __('fields.pieces'),
+            'items.*.name' => __('fields.piece_name'),
+            'items.*.size_type' => __('fields.size_type'),
+            'items.*.quantity' => __('fields.quantity'),
+            'items.*.notes' => __('fields.notes'),
+            'items.*.images.*' => __('fields.photo'),
+        ];
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                $ownIds = $this->order()?->items()->pluck('id')->all() ?? [];
+
+                foreach ((array) $this->input('items', []) as $index => $item) {
+                    if (filled($item['id'] ?? null) && ! in_array((int) $item['id'], $ownIds, true)) {
+                        $validator->errors()->add("items.{$index}.id", __('production_orders.errors.invalid_item'));
+                    }
+                }
+            },
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function attributesForModel(): array
+    {
+        $attributes = $this->safe()->only(['model_name', 'color', 'details']);
+
+        return $this->order() === null ? [...$attributes, 'type' => $this->orderType()] : $attributes;
+    }
+
+    /**
+     * Rows to keep. Living-room sizes with a quantity of 0 are not stored.
+     *
+     * @return list<array{id: int|null, attributes: array<string, mixed>, images: list<UploadedFile>, remove_images: list<int>}>
+     */
+    public function items(): array
+    {
+        $isLivingRoom = $this->orderType() === ProductionOrderType::LivingRoom;
+        $items = [];
+
+        /** @var array<int, array<string, mixed>> $validated */
+        $validated = $this->validated('items', []);
+
+        foreach ($validated as $index => $item) {
+            if ($isLivingRoom && (int) $item['quantity'] === 0) {
+                continue;
+            }
+
+            $files = $this->file("items.{$index}.images", []);
+
+            $items[] = [
+                'id' => filled($item['id'] ?? null) ? (int) $item['id'] : null,
+                'attributes' => [
+                    'name' => $isLivingRoom ? null : $item['name'],
+                    'size_type' => $isLivingRoom ? $item['size_type'] : null,
+                    'quantity' => (int) $item['quantity'],
+                    'notes' => $item['notes'] ?? null,
+                ],
+                'images' => array_values(is_array($files) ? $files : []),
+                'remove_images' => array_map(intval(...), array_values($item['remove_images'] ?? [])),
+            ];
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    public function images(): array
+    {
+        $files = $this->file('images', []);
+
+        return array_values(is_array($files) ? $files : []);
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function removeImages(): array
+    {
+        return array_map(intval(...), array_values($this->validated('remove_images', [])));
+    }
+
+    private function orderType(): ?ProductionOrderType
+    {
+        return $this->order()->type ?? ProductionOrderType::tryFrom((string) $this->input('type'));
+    }
+
+    private function order(): ?ProductionOrder
+    {
+        $order = $this->route('order');
+
+        return $order instanceof ProductionOrder ? $order : null;
+    }
+}

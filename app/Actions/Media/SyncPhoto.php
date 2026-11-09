@@ -43,7 +43,7 @@ class SyncPhoto
     /**
      * Decoding a large camera photo needs more than PHP's default 128M.
      */
-    private static function allowLargeImages(): void
+    public static function allowLargeImages(): void
     {
         if (ini_get('memory_limit') !== '-1' && PhpIni::bytes('memory_limit') < 512 * 1024 * 1024) {
             ini_set('memory_limit', '512M');

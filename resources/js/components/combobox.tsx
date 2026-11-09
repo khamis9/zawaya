@@ -43,6 +43,8 @@ export type ComboboxProps<T> = {
     /** An action below the options, given the current query (e.g. "+ New customer"). */
     footer?: (query: string, close: () => void) => ReactNode;
     clearable?: boolean;
+    /** Open the list as soon as the picker appears (a line just added). */
+    defaultOpen?: boolean;
     id?: string;
     disabled?: boolean;
     invalid?: boolean;
@@ -72,6 +74,7 @@ export function Combobox<T>({
     isExactMatch,
     footer,
     clearable = false,
+    defaultOpen = false,
     id,
     disabled,
     invalid,
@@ -81,7 +84,7 @@ export function Combobox<T>({
     className,
 }: ComboboxProps<T>) {
     const { t } = useTranslation();
-    const [open, setOpen] = useState(false);
+    const [open, setOpen] = useState(defaultOpen);
     const [query, setQuery] = useState('');
     const [options, setOptions] = useState<T[]>([]);
     const [loading, setLoading] = useState(false);

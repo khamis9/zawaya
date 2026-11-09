@@ -4,11 +4,16 @@ import {
     Archive,
     ArchiveRestore,
     ArrowRight,
+    ArrowRightLeft,
+    Ban,
     History,
     KeyRound,
     Merge,
     Pencil,
     Plus,
+    Send,
+    Trash2,
+    Undo2,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { DateDisplay } from '@/components/date-display';
@@ -33,6 +38,8 @@ import { index as settingsIndex } from '@/routes/admin/settings';
 import { show as userShow } from '@/routes/admin/users';
 import { show as customerShow } from '@/routes/customers';
 import { show as modelShow } from '@/routes/models';
+import { show as preformShow } from '@/routes/preforms';
+import { show as orderShow } from '@/routes/production-orders';
 import { show as displayShow } from '@/routes/showroom-display';
 import { show as supplierShow } from '@/routes/suppliers';
 import type {
@@ -42,6 +49,8 @@ import type {
     CustomerType,
     DisplayStatus,
     LivingRoomSize,
+    PaymentMethod,
+    PreformStatus,
     ProductCategory,
 } from '@/types';
 
@@ -52,6 +61,11 @@ const eventKeys: Record<string, TranslationKey> = {
     restored: 'activity.events.restored',
     password_reset: 'activity.events.password_reset',
     merged: 'activity.events.merged',
+    status_changed: 'activity.events.status_changed',
+    cancelled: 'activity.events.cancelled',
+    reinstated: 'activity.events.reinstated',
+    removed: 'activity.events.removed',
+    sent: 'activity.events.sent',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -61,6 +75,11 @@ const eventIcons: Record<string, LucideIcon> = {
     restored: ArchiveRestore,
     password_reset: KeyRound,
     merged: Merge,
+    status_changed: ArrowRightLeft,
+    cancelled: Ban,
+    reinstated: Undo2,
+    removed: Trash2,
+    sent: Send,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -71,6 +90,9 @@ const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     area: 'activity.subjects.area',
     model: 'activity.subjects.model',
     display_item: 'activity.subjects.display_item',
+    preform: 'activity.subjects.preform',
+    production_order: 'activity.subjects.production_order',
+    payment: 'activity.subjects.payment',
     record: 'activity.subjects.record',
 };
 
@@ -108,6 +130,32 @@ const fieldLabels: Record<string, TranslationKey> = {
     piece_retail_price: 'fields.retail_price',
     piece_wholesale_price: 'fields.wholesale_price',
     piece_cost_price: 'fields.cost_price',
+    customer_id: 'fields.customer',
+    seller_id: 'fields.seller',
+    order_date: 'fields.order_date',
+    delivery_date: 'fields.delivery_date',
+    subtotal: 'fields.subtotal',
+    discount_type: 'fields.discount',
+    discount_value: 'fields.discount',
+    discount_amount: 'fields.discount',
+    total: 'fields.total',
+    preform_status: 'fields.status',
+    amount: 'fields.amount',
+    method: 'fields.payment_method',
+    paid_on: 'fields.date',
+    note: 'fields.notes',
+    model_name: 'fields.model_name',
+    details: 'fields.details',
+    items: 'fields.pieces',
+    images: 'fields.images',
+    line_name: 'fields.item_name',
+    line_sale_unit: 'preforms.sold_as',
+    line_pieces: 'fields.pieces',
+    line_quantity: 'fields.quantity',
+    line_unit_price: 'fields.unit_price',
+    line_color: 'fields.color',
+    line_notes: 'fields.notes',
+    line_line_total: 'fields.line_total',
 };
 
 /** Full-set prices of a catalog model ("Full set · Retail price"). */
@@ -117,10 +165,25 @@ const setPriceLabels: Record<string, TranslationKey> = {
     set_cost_price: 'fields.cost_price',
 };
 
-const dateFields = new Set(['displayed_on', 'status_changed_on']);
+const dateFields = new Set([
+    'displayed_on',
+    'status_changed_on',
+    'order_date',
+    'delivery_date',
+    'paid_on',
+]);
+
+const moneyFields = new Set([
+    'price',
+    'subtotal',
+    'total',
+    'discount_amount',
+    'amount',
+    'line_line_total',
+]);
 
 function isMoneyField(field: string): boolean {
-    return field === 'price' || field.endsWith('_price');
+    return moneyFields.has(field) || field.endsWith('_price');
 }
 
 /** Fields whose values read left to right whatever the language. */
@@ -172,6 +235,22 @@ function presentValue(
             );
         case 'status':
             return t(`showroom_display.statuses.${value as DisplayStatus}`);
+        case 'preform_status':
+            return t(`status.${value as PreformStatus}`);
+        case 'method':
+            return t(`preforms.methods.${value as PaymentMethod}`);
+        case 'discount_type':
+            return t(
+                value === 'percent'
+                    ? 'preforms.discount_percent'
+                    : 'preforms.discount_amount',
+            );
+        case 'line_sale_unit':
+            return t(
+                value === 'set'
+                    ? 'showroom_display.full_set'
+                    : 'showroom_display.pieces',
+            );
         case 'type':
             return t(`customers.types.${value as CustomerType}`);
         case 'is_active':
@@ -278,8 +357,13 @@ function Change({ change }: { change: ActivityChange }) {
         return <PermissionChanges change={change} />;
     }
 
-    if (change.field === 'piece_added' || change.field === 'piece_removed') {
-        const added = change.field === 'piece_added';
+    if (
+        ['piece_added', 'piece_removed', 'line_added', 'line_removed'].includes(
+            change.field,
+        )
+    ) {
+        const added = change.field.endsWith('_added');
+        const isLine = change.field.startsWith('line_');
         const price = presentValue(t, 'retail_price', change.new, separator);
 
         return (
@@ -291,9 +375,13 @@ function Change({ change }: { change: ActivityChange }) {
                     )}
                 >
                     {t(
-                        added
-                            ? 'activity.piece_added'
-                            : 'activity.piece_removed',
+                        isLine
+                            ? added
+                                ? 'activity.line_added'
+                                : 'activity.line_removed'
+                            : added
+                              ? 'activity.piece_added'
+                              : 'activity.piece_removed',
                     )}
                     :{' '}
                 </span>
@@ -383,6 +471,14 @@ function useSubjectHref(): (
                 return can('showroom_display.view')
                     ? displayShow.url(Number(subject.id))
                     : null;
+            case 'preform':
+                return can('preforms.view')
+                    ? preformShow.url(Number(subject.id))
+                    : null;
+            case 'production_order':
+                return can('production_orders.view')
+                    ? orderShow.url(Number(subject.id))
+                    : null;
             default:
                 return null;
         }
@@ -463,6 +559,11 @@ function Entry({
                             customers: entry.properties.customers ?? 0,
                             suppliers: entry.properties.suppliers ?? 0,
                         })}
+                    </p>
+                )}
+                {entry.properties.note && (
+                    <p className="text-sm whitespace-pre-line text-foreground">
+                        <bdi>{entry.properties.note}</bdi>
                     </p>
                 )}
                 {entry.changes.length > 0 && (

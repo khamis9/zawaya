@@ -98,7 +98,7 @@ export const modules = {
         icon: ReceiptText,
         permission: 'preforms.view',
         phase: 1,
-        available: false,
+        available: true,
     },
     production_orders: {
         key: 'production_orders',
@@ -108,7 +108,7 @@ export const modules = {
         icon: Factory,
         permission: 'production_orders.view',
         phase: 1,
-        available: false,
+        available: true,
     },
     showroom_orders: {
         key: 'showroom_orders',
