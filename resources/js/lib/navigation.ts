@@ -118,7 +118,7 @@ export const modules = {
         icon: ClipboardList,
         permission: 'showroom_orders.view',
         phase: 1,
-        available: false,
+        available: true,
     },
     deliveries: {
         key: 'deliveries',
@@ -128,7 +128,7 @@ export const modules = {
         icon: Truck,
         permission: 'deliveries.view',
         phase: 1,
-        available: false,
+        available: true,
     },
     warehouse: {
         key: 'warehouse',

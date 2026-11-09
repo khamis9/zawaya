@@ -8,6 +8,7 @@ use App\Support\Money;
 use Carbon\CarbonInterface;
 use Database\Factories\PreformFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property Carbon $order_date
  * @property Carbon $delivery_date
  * @property string|null $notes
+ * @property int|null $delivery_position
+ * @property string|null $delivery_note
  * @property string $subtotal
  * @property DiscountType|null $discount_type
  * @property string|null $discount_value
@@ -91,7 +94,7 @@ class Preform extends Model
     {
         return LogOptions::defaults()
             ->useLogName('preforms')
-            ->logOnly(['customer_id', 'seller_id', 'order_date', 'delivery_date', 'notes', 'subtotal', 'discount_type', 'discount_value', 'discount_amount', 'total'])
+            ->logOnly(['customer_id', 'seller_id', 'order_date', 'delivery_date', 'delivery_note', 'notes', 'subtotal', 'discount_type', 'discount_value', 'discount_amount', 'total'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }
@@ -150,6 +153,34 @@ class Preform extends Model
     public function productionOrders(): HasMany
     {
         return $this->hasMany(ProductionOrder::class);
+    }
+
+    /**
+     * Preforms the delivery team has to bring: active and not deleted.
+     *
+     * @param  Builder<Preform>  $query
+     */
+    public function scopeDeliverable(Builder $query): void
+    {
+        $query->where('status', PreformStatus::Active);
+    }
+
+    /**
+     * By preform number ("#12"), or by customer name or phone.
+     *
+     * @param  Builder<Preform>  $query
+     */
+    public function scopeMatching(Builder $query, string $term): void
+    {
+        $number = ltrim($term, '# ');
+
+        $query->where(function (Builder $query) use ($term, $number): void {
+            $query->whereHas('customer', fn (Builder $customer) => $customer->search($term));
+
+            if (ctype_digit($number) && strlen($number) <= 18) {
+                $query->orWhere('number', (int) $number);
+            }
+        });
     }
 
     public function isEditable(): bool

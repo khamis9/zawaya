@@ -1,0 +1,136 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\Deliveries\ReorderDeliveries;
+use App\Actions\Deliveries\RescheduleDelivery;
+use App\Actions\Deliveries\SaveDeliveryNote;
+use App\Actions\Preforms\ChangePreformStatus;
+use App\Enums\PermissionName;
+use App\Enums\PreformStatus;
+use App\Http\Requests\DeliveryNoteRequest;
+use App\Http\Requests\ReorderDeliveriesRequest;
+use App\Http\Requests\RescheduleDeliveryRequest;
+use App\Http\Resources\DeliveryResource;
+use App\Models\Preform;
+use App\Support\DeliverySchedule;
+use App\Support\Toast;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * The delivery schedule: one delivery team, every active preform is a delivery
+ * on its delivery date. The team can reschedule, reorder, add a note, mark a
+ * delivery delivered (archives the preform) or postpone it (pending).
+ */
+class DeliveryController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $view = $request->query('view') === 'week' ? 'week' : 'day';
+        $requested = $request->query('date');
+        $date = is_string($requested) && $this->isDate($requested) ? $requested : today()->toDateString();
+        $start = $view === 'week' ? DeliverySchedule::weekStart($date) : $date;
+
+        return Inertia::render('deliveries/index', [
+            'date' => $date,
+            'view' => $view,
+            'today' => today()->toDateString(),
+            'days' => array_map(fn (array $day): array => [
+                'date' => $day['date'],
+                'deliveries' => DeliveryResource::collection($day['deliveries'])->resolve($request),
+            ], DeliverySchedule::days($start, $view === 'week' ? 7 : 1)),
+            'overdue' => DeliverySchedule::overdue(),
+            'shows_amounts' => $request->user()?->can(PermissionName::PreformsView->value) === true,
+        ]);
+    }
+
+    public function reschedule(RescheduleDeliveryRequest $request, Preform $preform): RedirectResponse
+    {
+        if (! $this->isDeliverable($preform)) {
+            return $this->refuse();
+        }
+
+        RescheduleDelivery::handle($preform, (string) $request->validated('delivery_date'));
+
+        Toast::success('deliveries.toasts.rescheduled', ['number' => $preform->displayNumber()]);
+
+        return back();
+    }
+
+    public function reorder(ReorderDeliveriesRequest $request): RedirectResponse
+    {
+        if (! ReorderDeliveries::handle((string) $request->validated('date'), $request->ids())) {
+            Toast::error('deliveries.errors.out_of_date');
+
+            return back();
+        }
+
+        return back();
+    }
+
+    public function note(DeliveryNoteRequest $request, Preform $preform): RedirectResponse
+    {
+        if (! $this->isDeliverable($preform)) {
+            return $this->refuse();
+        }
+
+        SaveDeliveryNote::handle($preform, $request->note());
+
+        Toast::success('deliveries.toasts.note_saved', ['number' => $preform->displayNumber()]);
+
+        return back();
+    }
+
+    /**
+     * The same action as "Mark delivered" on the preform: it is archived.
+     */
+    public function delivered(DeliveryNoteRequest $request, Preform $preform): RedirectResponse
+    {
+        if (! $this->isDeliverable($preform)) {
+            return $this->refuse();
+        }
+
+        ChangePreformStatus::handle($preform, PreformStatus::Archived, $request->note());
+
+        Toast::success('deliveries.toasts.delivered', ['number' => $preform->displayNumber()]);
+
+        return back();
+    }
+
+    /**
+     * The customer asked to wait: the preform becomes pending and leaves the schedule.
+     */
+    public function postpone(DeliveryNoteRequest $request, Preform $preform): RedirectResponse
+    {
+        if (! $this->isDeliverable($preform)) {
+            return $this->refuse();
+        }
+
+        ChangePreformStatus::handle($preform, PreformStatus::Pending, $request->note());
+
+        Toast::success('deliveries.toasts.postponed', ['number' => $preform->displayNumber()]);
+
+        return back();
+    }
+
+    private function isDeliverable(Preform $preform): bool
+    {
+        return $preform->status === PreformStatus::Active;
+    }
+
+    private function refuse(): RedirectResponse
+    {
+        Toast::error('deliveries.errors.not_deliverable');
+
+        return back();
+    }
+
+    private function isDate(string $value): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $parts) === 1
+            && checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]);
+    }
+}

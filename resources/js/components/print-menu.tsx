@@ -15,7 +15,12 @@ import {
 import { useTranslation } from '@/hooks/use-translation';
 
 /** Query parameters every print route understands. Arabic is the default. */
-export type PrintQuery = { lang?: 'en'; photos?: 0 };
+export type PrintQuery = {
+    lang?: 'en';
+    photos?: 0;
+    amounts?: 0;
+    cancelled?: 1;
+};
 
 export type PrintAction = {
     label: string;
@@ -27,27 +32,46 @@ type PrintMenuProps = {
     actions: [PrintAction, ...PrintAction[]];
     /** Offer "Print without photos" (production orders). */
     photos?: boolean;
+    /** Offer "Hide amounts" (delivery sheet). */
+    amounts?: boolean;
+    /** Offer "Include cancelled orders" (a preform's orders). */
+    cancelled?: boolean;
 };
 
 /**
- * Print button with its options. Each action is a real link to a print page,
- * which opens in a new tab and brings up the print dialog by itself; a link
- * (rather than window.open) is what tablets reliably allow.
+ * Print button with its options, drawn as one joined split button: the main
+ * action, a divider, and the arrow that opens the options. Each action is a
+ * real link to a print page, which opens in a new tab and brings up the print
+ * dialog by itself; a link (rather than window.open) is what tablets reliably
+ * allow. Logical classes keep it mirrored in Arabic.
  */
-export function PrintMenu({ actions, photos = false }: PrintMenuProps) {
+export function PrintMenu({
+    actions,
+    photos = false,
+    amounts = false,
+    cancelled = false,
+}: PrintMenuProps) {
     const { t } = useTranslation();
     const [language, setLanguage] = useState<'ar' | 'en'>('ar');
     const [withoutPhotos, setWithoutPhotos] = useState(false);
+    const [withoutAmounts, setWithoutAmounts] = useState(false);
+    const [withCancelled, setWithCancelled] = useState(false);
     const [primary, ...others] = actions;
 
     const query: PrintQuery = {
         ...(language === 'en' ? { lang: 'en' as const } : {}),
         ...(photos && withoutPhotos ? { photos: 0 as const } : {}),
+        ...(amounts && withoutAmounts ? { amounts: 0 as const } : {}),
+        ...(cancelled && withCancelled ? { cancelled: 1 as const } : {}),
     };
 
     return (
-        <div className="inline-flex">
-            <Button asChild variant="outline" className="rounded-e-none">
+        <div className="inline-flex items-stretch overflow-hidden rounded-lg border border-input bg-card shadow-xs">
+            <Button
+                asChild
+                variant="ghost"
+                className="rounded-none focus-visible:ring-inset"
+            >
                 <a href={primary.url(query)} target="_blank" rel="noopener">
                     <Printer aria-hidden="true" />
                     {primary.label}
@@ -56,11 +80,11 @@ export function PrintMenu({ actions, photos = false }: PrintMenuProps) {
             <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                     <Button
-                        variant="outline"
+                        variant="ghost"
                         size="icon"
                         aria-label={t('print.options')}
                         title={t('print.options')}
-                        className="-ms-px rounded-s-none"
+                        className="h-auto rounded-none border-s border-input focus-visible:ring-inset"
                     >
                         <ChevronDown aria-hidden="true" />
                     </Button>
@@ -99,19 +123,41 @@ export function PrintMenu({ actions, photos = false }: PrintMenuProps) {
                             {t('print.language_en')}
                         </DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
+                    {(photos || amounts || cancelled) && (
+                        <DropdownMenuSeparator />
+                    )}
                     {photos && (
-                        <>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuCheckboxItem
-                                checked={withoutPhotos}
-                                onCheckedChange={(checked) =>
-                                    setWithoutPhotos(checked === true)
-                                }
-                                onSelect={(event) => event.preventDefault()}
-                            >
-                                {t('print.without_photos')}
-                            </DropdownMenuCheckboxItem>
-                        </>
+                        <DropdownMenuCheckboxItem
+                            checked={withoutPhotos}
+                            onCheckedChange={(checked) =>
+                                setWithoutPhotos(checked === true)
+                            }
+                            onSelect={(event) => event.preventDefault()}
+                        >
+                            {t('print.without_photos')}
+                        </DropdownMenuCheckboxItem>
+                    )}
+                    {amounts && (
+                        <DropdownMenuCheckboxItem
+                            checked={withoutAmounts}
+                            onCheckedChange={(checked) =>
+                                setWithoutAmounts(checked === true)
+                            }
+                            onSelect={(event) => event.preventDefault()}
+                        >
+                            {t('print.hide_amounts')}
+                        </DropdownMenuCheckboxItem>
+                    )}
+                    {cancelled && (
+                        <DropdownMenuCheckboxItem
+                            checked={withCancelled}
+                            onCheckedChange={(checked) =>
+                                setWithCancelled(checked === true)
+                            }
+                            onSelect={(event) => event.preventDefault()}
+                        >
+                            {t('print.include_cancelled')}
+                        </DropdownMenuCheckboxItem>
                     )}
                 </DropdownMenuContent>
             </DropdownMenu>

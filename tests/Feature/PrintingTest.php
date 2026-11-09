@@ -8,6 +8,7 @@ use App\Enums\ProductCategory;
 use App\Enums\ProductionOrderType;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
+use App\Models\Customer;
 use App\Models\FurnitureModel;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
@@ -231,8 +232,11 @@ describe('batches', function () {
 
     test('a mark takes room, so a nearly full order moves to its own page', function () {
         $details = implode("\n", array_fill(0, 16, 'A short line'));
-        $plain = livingRoomOrder(['details' => $details]);
-        $marked = livingRoomOrder(['details' => $details, 'updated_after_sending_at' => now()]);
+        // Short names, so the header doesn't wrap and only the mark makes the difference.
+        $preform = Preform::factory()->for(Customer::factory()->create(['name' => 'Maya', 'address' => 'Main street']))->create();
+        $attributes = ['preform_id' => $preform->id, 'model_name' => 'Milano', 'color' => 'Sage', 'details' => $details];
+        $plain = livingRoomOrder($attributes);
+        $marked = livingRoomOrder([...$attributes, 'updated_after_sending_at' => now()]);
 
         expect(ProductionOrderSheets::for([$plain])[0]->data['fullPage'])->toBeFalse()
             ->and(ProductionOrderSheets::for([$marked])[0]->data['fullPage'])->toBeTrue();
@@ -328,5 +332,113 @@ describe('price list', function () {
         expect($admin->can(PermissionName::ModelsViewCost->value))->toBeTrue();
 
         $this->actingAs($admin)->get(route('print.showroom-price-list'))->assertDontSee('1,234.56');
+    });
+});
+
+describe('draft and cancelled orders', function () {
+    test('a draft prints with a Draft mark, a sent order does not', function () {
+        $sales = printUser(RoleName::Sales);
+        $draft = ProductionOrder::factory()->create();
+        $sent = ProductionOrder::factory()->sent()->create();
+        $mark = __('print.draft_order', [], 'en');
+
+        $this->actingAs($sales)->get(route('print.production-order', [$draft, 'lang' => 'en']))->assertSee($mark);
+        $this->actingAs($sales)->get(route('print.production-order', [$sent, 'lang' => 'en']))->assertDontSee($mark);
+    });
+
+    test('print all orders leaves cancelled ones out unless asked, but a single one still prints', function () {
+        $preform = preformWithPriceLine();
+        ProductionOrder::factory()->sent()->create(['preform_id' => $preform->id, 'model_name' => 'Kept order']);
+        $cancelled = ProductionOrder::factory()->sent()->cancelled()->create(['preform_id' => $preform->id, 'model_name' => 'Cancelled order']);
+        $sales = printUser(RoleName::Sales);
+
+        foreach (['print.preform-orders', 'print.preform-with-orders'] as $route) {
+            $this->actingAs($sales)->get(route($route, $preform))->assertSee('Kept order')->assertDontSee('Cancelled order');
+            $this->actingAs($sales)->get(route($route, [$preform, 'cancelled' => 1]))->assertSee('Kept order')->assertSee('Cancelled order');
+        }
+
+        $this->actingAs($sales)->get(route('print.production-order', [$cancelled, 'lang' => 'en']))
+            ->assertSee('Cancelled order')
+            ->assertSee(__('print.cancelled_order', [], 'en'));
+    });
+
+    test('a preform with only cancelled orders has nothing to print in a batch', function () {
+        $preform = preformWithPriceLine();
+        ProductionOrder::factory()->sent()->cancelled()->create(['preform_id' => $preform->id]);
+
+        $this->actingAs(printUser(RoleName::Sales))->get(route('print.preform-orders', $preform))->assertNotFound();
+    });
+});
+
+describe('delivery sheet', function () {
+    test('prints the day in route order with what to collect and the total', function () {
+        $second = Preform::factory()->create(['delivery_date' => '2026-11-12', 'delivery_position' => 2, 'total' => '700.00', 'delivery_note' => 'Ring twice']);
+        $first = Preform::factory()->create(['delivery_date' => '2026-11-12', 'delivery_position' => 1, 'total' => '500.00']);
+        Preform::factory()->create(['delivery_date' => '2026-11-13']);
+        Preform::factory()->pending()->create(['delivery_date' => '2026-11-12']);
+        $sales = printUser(RoleName::Sales);
+
+        $response = $this->actingAs($sales)->get(route('print.delivery-sheet', ['date' => '2026-11-12', 'lang' => 'en']));
+
+        $response->assertOk()
+            ->assertSeeInOrder([$first->customer->name, $second->customer->name])
+            ->assertSee('Ring twice')
+            ->assertSee('$500.00')
+            ->assertSee('$700.00')
+            ->assertSee('$1,200.00')
+            ->assertSee(__('print.to_collect', [], 'en'))
+            ->assertSee('12/11/2026');
+    });
+
+    test('amounts can be left off the sheet', function () {
+        Preform::factory()->create(['delivery_date' => '2026-11-12', 'total' => '777.00']);
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.delivery-sheet', ['date' => '2026-11-12', 'amounts' => 0, 'lang' => 'en']))
+            ->assertOk()
+            ->assertDontSee('$777.00')
+            ->assertDontSee(__('print.to_collect', [], 'en'))
+            ->assertDontSee(__('print.total_to_collect', [], 'en'));
+    });
+
+    test('someone who may not see preforms never gets amounts, even if they ask', function () {
+        Preform::factory()->create(['delivery_date' => '2026-11-12', 'total' => '777.00']);
+        $driver = User::factory()->create();
+        $driver->givePermissionTo('deliveries.view');
+
+        $this->actingAs($driver)
+            ->get(route('print.delivery-sheet', ['date' => '2026-11-12', 'lang' => 'en']))
+            ->assertOk()
+            ->assertDontSee('$777.00')
+            ->assertDontSee(__('print.to_collect', [], 'en'));
+    });
+
+    test('the factory cannot print it', function () {
+        $this->actingAs(printUser(RoleName::Factory))->get(route('print.delivery-sheet'))->assertForbidden();
+    });
+});
+
+describe('showroom orders log print', function () {
+    test('prints on landscape paper, grouped by delivery date, with the filters of the screen', function () {
+        $this->travelTo('2026-11-10 09:00:00');
+        Preform::factory()->create(['delivery_date' => '2026-11-12']);
+        $pending = Preform::factory()->pending()->create(['delivery_date' => '2026-11-12']);
+        Preform::factory()->create(['delivery_date' => '2026-11-14']);
+        Preform::factory()->create(['delivery_date' => '2026-11-01']);
+        $sales = printUser(RoleName::Sales);
+
+        $all = $this->actingAs($sales)->get(route('print.showroom-orders-log', ['lang' => 'en']));
+        $all->assertOk()->assertSee('A4 landscape', false)->assertSee('12/11/2026')->assertSee('14/11/2026');
+        expect(substr_count((string) $all->getContent(), 'class="group"'))->toBe(2)
+            ->and($all->getContent())->not->toContain('01/11/2026</span>'.PHP_EOL);
+
+        $filtered = $this->actingAs($sales)->get(route('print.showroom-orders-log', ['filter' => ['status' => 'pending'], 'lang' => 'en']));
+        expect(substr_count((string) $filtered->getContent(), 'class="group"'))->toBe(1);
+        $filtered->assertSee($pending->customer->name)->assertSee(__('status.pending', [], 'en'));
+    });
+
+    test('follows the same permission as the log', function () {
+        $this->actingAs(printUser(RoleName::Accounting))->get(route('print.showroom-orders-log'))->assertForbidden();
+        $this->actingAs(printUser(RoleName::Sales))->get(route('print.showroom-orders-log'))->assertOk();
     });
 });

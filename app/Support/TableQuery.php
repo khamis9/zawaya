@@ -5,6 +5,7 @@ namespace App\Support;
 use Closure;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 
@@ -163,14 +164,15 @@ class TableQuery
     }
 
     /**
-     * Apply search, filters and sorting, then paginate (keeping the query string in links).
+     * The query with the search and filters from the URL applied, before sorting
+     * and paging. Useful for counting or grouping what the table shows.
      *
-     * @return LengthAwarePaginator<int, TModel>
+     * @return Builder<TModel>
      */
-    public function paginate(): LengthAwarePaginator
+    public function filteredQuery(): Builder
     {
         $state = $this->state();
-        $query = $this->query;
+        $query = clone $this->query;
 
         if ($this->search !== null && $state['search'] !== '') {
             ($this->search)($query, $state['search']);
@@ -180,6 +182,39 @@ class TableQuery
             ($this->filters[$key]['apply'])($query, $value);
         }
 
+        return $query;
+    }
+
+    /**
+     * Apply search, filters and sorting, then paginate (keeping the query string in links).
+     *
+     * @return LengthAwarePaginator<int, TModel>
+     */
+    public function paginate(): LengthAwarePaginator
+    {
+        $state = $this->state();
+
+        return $this->sorted($this->filteredQuery(), $state)->paginate($state['per_page'])->withQueryString();
+    }
+
+    /**
+     * The same rows as paginate() but all of them (up to a limit), for printing
+     * what the screen shows.
+     *
+     * @return Collection<int, TModel>
+     */
+    public function rows(int $limit = 500): Collection
+    {
+        return $this->sorted($this->filteredQuery(), $this->state())->limit($limit)->get();
+    }
+
+    /**
+     * @param  Builder<TModel>  $query
+     * @param  array{sort: string|null, direction: 'asc'|'desc'}  $state
+     * @return Builder<TModel>
+     */
+    private function sorted(Builder $query, array $state): Builder
+    {
         if ($state['sort'] !== null) {
             $column = $this->sorts[$state['sort']];
 
@@ -189,9 +224,7 @@ class TableQuery
         }
 
         // A unique tie-breaker keeps pages stable when sort values repeat.
-        $query->orderBy($query->getModel()->getQualifiedKeyName(), $state['direction']);
-
-        return $query->paginate($state['per_page'])->withQueryString();
+        return $query->orderBy($query->getModel()->getQualifiedKeyName(), $state['direction']);
     }
 
     /**

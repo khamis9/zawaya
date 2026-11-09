@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AreaController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\FurnitureModelController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\PreformCancellationController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\PreformController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\ProductionOrderController;
 use App\Http\Controllers\ShowroomDisplayController;
+use App\Http\Controllers\ShowroomOrdersController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Middleware\EnsureLocalEnvironment;
 use App\Http\Middleware\UsePrintLanguage;
@@ -80,16 +82,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('preforms/{preform}/all', 'preformWithOrders')->permission(PermissionName::PreformsView)->permission(PermissionName::ProductionOrdersView)->name('preform-with-orders');
         Route::get('production-orders', 'productionOrders')->permission(PermissionName::ProductionOrdersView)->name('production-orders');
         Route::get('production-orders/{order}', 'productionOrder')->permission(PermissionName::ProductionOrdersView)->name('production-order');
+        Route::get('showroom-orders', 'showroomOrdersLog')->permission(PermissionName::ShowroomOrdersView)->name('showroom-orders-log');
+        Route::get('deliveries', 'deliverySheet')->permission(PermissionName::DeliveriesView)->name('delivery-sheet');
         Route::get('showroom-price-list', 'showroomPriceList')->permission(PermissionName::ShowroomDisplayView)->name('showroom-price-list');
     });
 
     // Operations
-    Route::inertia('showroom-orders', 'showroom-orders/index')
+    Route::get('showroom-orders', [ShowroomOrdersController::class, 'index'])
         ->permission(PermissionName::ShowroomOrdersView)
         ->name('showroom-orders.index');
-    Route::inertia('deliveries', 'deliveries/index')
-        ->permission(PermissionName::DeliveriesView)
-        ->name('deliveries.index');
+
+    // Delivery schedule: viewing, and the team's edits (reschedule, order, note,
+    // delivered, postponed). None of these needs permission to edit the preform.
+    Route::controller(DeliveryController::class)->prefix('deliveries')->name('deliveries.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::DeliveriesView)->name('index');
+        Route::put('order', 'reorder')->permission(PermissionName::DeliveriesUpdate)->name('reorder');
+        Route::put('{preform}/reschedule', 'reschedule')->permission(PermissionName::DeliveriesUpdate)->name('reschedule');
+        Route::put('{preform}/note', 'note')->permission(PermissionName::DeliveriesUpdate)->name('note');
+        Route::post('{preform}/delivered', 'delivered')->permission(PermissionName::DeliveriesUpdate)->name('delivered');
+        Route::post('{preform}/postpone', 'postpone')->permission(PermissionName::DeliveriesUpdate)->name('postpone');
+    });
     Route::inertia('warehouse', 'warehouse/index')
         ->permission(PermissionName::WarehouseView)
         ->name('warehouse.index');

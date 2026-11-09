@@ -137,6 +137,8 @@ const fieldLabels: Record<string, TranslationKey> = {
     seller_id: 'fields.seller',
     order_date: 'fields.order_date',
     delivery_date: 'fields.delivery_date',
+    delivery_note: 'fields.delivery_note',
+    delivery_position: 'fields.delivery_position',
     subtotal: 'fields.subtotal',
     discount_type: 'fields.discount',
     discount_value: 'fields.discount',

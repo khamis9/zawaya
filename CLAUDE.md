@@ -45,6 +45,8 @@ app/Actions/Media/         SyncPhoto (single photo), SyncImages (several photos)
 app/Actions/Preforms/      PreparePreform (prices + totals), SavePreform, TakePreformNumber, ChangePreformStatus,
                            CancelPreform, RestoreCancelledPreform
 app/Actions/ProductionOrders/ SaveProductionOrder, GenerateProductionOrders
+app/Actions/Deliveries/    RescheduleDelivery, ReorderDeliveries, SaveDeliveryNote (mark delivered / postpone reuse
+                           ChangePreformStatus)
 app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo),
                            HasImages (several photos)
 app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory,
@@ -59,7 +61,8 @@ app/Http/Controllers/      CustomerController, SupplierController, AreaControlle
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
 app/Support/               TableQuery (server tables), Money (integer-cents arithmetic), Phone, SearchText,
                            ActivityHistory, Toast, UserSessions, PhpIni, PrintSheet, PrintFormat,
-                           ProductionOrderSheets (two living-room orders per page)
+                           ProductionOrderSheets (two living-room orders per page), LineSummary (a line in a few
+                           words), ShowroomOrderLog (the log's table definition), DeliverySchedule (day order, overdue)
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
 database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder (idempotent); DemoSeeder (local only) with
@@ -183,8 +186,22 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Paper rules.** A4 portrait, 10mm margins, black on white, thin lines, no fills, photos in greyscale (`.photo`). Logical properties only. Wrap numbers, dates and money in `.num` (never on a cell: it sets `direction` and would flip logical borders); user text in `<bdi>`. Format with `PrintFormat` (`money`, `date`, `address`, `photos`, at most 4 per area, using `thumb`). Labels are `print.*`, in the wording of the paper forms; the factory's labels must never include prices.
   - **Page breaks.** `thead` repeats by itself; rows have `break-inside: avoid`. Keep a block whole with a wrapper using `break-inside: avoid` (never `tfoot`, which repeats on every page). An element with `data-fills-page` and a `data-filler` row stretches to the page bottom when it fits on one page, as the preform does. Cancelled documents get `print.partials.watermark` (needs `print-color-adjust: exact`, or the browser darkens it).
   - **Living-room halves.** `ProductionOrderSheets` pairs living-room orders two per A4 page, keeping their order. An order estimated not to fit in a half (details length, wrapped header, marks, photos) takes a full page rather than being cut off; if the half-page layout changes, re-check `HALF_PAGE_LINES*` against a generated PDF.
+  - **Print options** are query parameters every `PrintMenu` understands: `lang=en`, `photos=0`, `amounts=0` (delivery sheet), `cancelled=1` (a preform's batch includes cancelled orders; off by default). `PrintMenu` is one joined split button (main action, divider, options arrow) built with logical classes, so it mirrors in RTL; add options through its `photos` / `amounts` / `cancelled` props rather than new controls.
+  - **Marks.** Production order prints carry a Draft mark (not yet sent), Updated after sending and Cancelled (also a watermark). "Print all" skips cancelled orders; a single cancelled order still prints from its own page. A job can be `landscape` (`PrintController::job(..., orientation: 'landscape')`).
   - **Permissions.** Whoever can view a document can print it. The route carries the permission; `visibleOrders()` keeps the factory to sent orders. Printed orders use only what `FactoryProductionOrderResource` allows: no prices, payments or phones.
   - **Adding a printable document:** (1) a view in `resources/views/print/`, labels as `print.*` in both language files; (2) a `PrintController` action returning `$this->job($title, [new PrintSheet('print.x', [...])])`; (3) a route in the `print.` group with the module's view permission; (4) `<PrintMenu actions={[{ label, url: (query) => route.url(id, { query }) }]} />` on the page (`php artisan wayfinder:generate --with-form`); (5) a test that the permission holds and the key content appears, then check a PDF from headless Chrome (`page.pdf` with `preferCSSPageSize`) at one line and at many.
+- **Showroom orders log** (`ShowroomOrdersController`, `ShowroomOrderLog`, `pages/showroom-orders`): read-only, nothing is typed into it. Rows are active and pending preforms.
+  - **Grouped by delivery date.** `ServerDataTable` takes `groupHeader` (a heading row where a group starts); the log uses it while sorted by delivery date, with true counts per date for the whole selection (`date_counts`, not just the page).
+  - **Dates.** `filter[period]` is `upcoming` (default, today onward) or `all`; a chosen from/to range replaces it. A `TableQuery` default can't be cleared, which is why "all dates" is an explicit choice rather than an empty filter.
+  - **Print** (`print.showroom-orders-log`, landscape) reads the same `ShowroomOrderLog::table()` through `TableQuery::rows()`, so it prints exactly what the filters select. Money never appears in the log.
+  - Lines are described by `LineSummary` (shared with deliveries and both printed sheets).
+- **Delivery schedule** (`DeliveryController`, `DeliverySchedule`, `pages/deliveries`): every **active** preform is a delivery on its `delivery_date`; one delivery team.
+  - **Order within a day:** `preforms.delivery_position` (null sorts last, then preform number). Reordering sends the day's full ordered id list and is refused if it doesn't match the day exactly (`ReorderDeliveries`); each delivery that moved gets an activity entry (`delivery_position`). Rescheduling changes `delivery_date` (logged by the model) and puts the delivery last on its new day. `delivery_note` is logged like any preform field.
+  - **Permissions:** `deliveries.view` to see, `deliveries.update` for every edit; neither needs `preforms.update`. Money (`remaining`, the printed amounts) is only sent to people with `preforms.view`. The migration that introduced the schedule grants `deliveries.update` to an existing sales role once; the seeder won't override later matrix edits.
+  - **Delivered / Postpone** reuse `ChangePreformStatus` (active → archived / pending) and are refused for any other status. Postponing requires a note.
+  - **UI:** Day and Week (Monday first; 7 columns from `xl`, stacked below). Reorder by dragging the handle (`pointer-fine:` only, native HTML5 drag, same-day only) or the arrows (`pointer-coarse:` only); the card menu always has Move up/down for keyboard users. Reordering uses `router.optimistic`. An overdue notice (active preforms with a past delivery date) links to the oldest.
+  - **Dashboard** "Deliveries this week" counts active preforms due Monday to Sunday of the current week, for anyone with `deliveries.view`.
+  - **Print** (`print.delivery-sheet`, A4 portrait): the day in route order; `?amounts=0` hides the amount column (and it is never sent without `preforms.view`).
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -220,7 +237,7 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | preforms | all | view, create, update, cancel | view | – |
 | production_orders | all | view, create, update, send | – | view (sent only) |
 | showroom_orders | all | view, create, update | – | – |
-| deliveries | all | view | – | – |
+| deliveries | all | view, update | view | – |
 | warehouse | all | view | – | – |
 | supplier_orders | all | – | view, create, update | – |
 | maintenance | all | view, create | – | – |
@@ -255,7 +272,7 @@ php artisan wayfinder:generate --with-form
 ## Roadmap
 
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
-- **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images, printing (done); showroom orders log, delivery schedule.
+- **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images, printing, showroom orders log, delivery schedule (all done).
 - **Phase 2:** customer accounts & payments, supplier orders, warehouse, maintenance, dashboard stats.
 
 ===

@@ -1,7 +1,7 @@
 @use('App\Support\PrintFormat')
 @php
     $preform = $order->preform;
-    $hasMarks = $order->cancelled_at || $order->updated_after_sending_at;
+    $hasMarks = $order->cancelled_at || $order->updated_after_sending_at || $order->sent_at === null;
 @endphp
 
 <table class="form">

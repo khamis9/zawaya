@@ -397,3 +397,51 @@ export type TableState = {
     /** "grid" or "table" for lists that offer both. */
     view: string | null;
 };
+
+/** A preform line in a few words (App\Support\LineSummary). */
+export type LineSummary = {
+    name: string;
+    kind: 'set' | 'pieces' | 'custom';
+    quantity: number;
+    pieces: { name: string; quantity: number }[];
+    color: string | null;
+};
+
+/** One row of the showroom orders log. */
+export type ShowroomOrder = {
+    id: number;
+    number: number;
+    status: PreformStatus;
+    customer_name: string;
+    phone: PhoneValue | null;
+    area: string;
+    /** yyyy-MM-dd */
+    order_date: string;
+    /** yyyy-MM-dd */
+    delivery_date: string;
+    lines: LineSummary[];
+};
+
+/** One delivery on the schedule. `remaining` is absent without preforms.view. */
+export type Delivery = {
+    id: number;
+    number: number;
+    customer_name: string;
+    phone: PhoneValue | null;
+    area: string;
+    address: string | null;
+    floor: string | null;
+    /** yyyy-MM-dd */
+    order_date: string;
+    /** yyyy-MM-dd */
+    delivery_date: string;
+    lines: LineSummary[];
+    note: string | null;
+    remaining?: string;
+};
+
+export type DeliveryDay = {
+    /** yyyy-MM-dd */
+    date: string;
+    deliveries: Delivery[];
+};

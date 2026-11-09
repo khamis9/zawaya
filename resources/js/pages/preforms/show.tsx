@@ -365,8 +365,15 @@ export default function PreformShow({
     const canUpdate = can('preforms.update') && !deleted;
     const { customer } = preform;
     const hasDiscount = toCents(preform.discount_amount) > 0;
+    // "Print all" leaves cancelled orders out unless asked; with only
+    // cancelled ones there is nothing to batch.
     const hasOrdersToPrint =
-        can('production_orders.view') && (productionOrders?.length ?? 0) > 0;
+        can('production_orders.view') &&
+        (productionOrders?.some((order) => order.status !== 'cancelled') ??
+            false);
+    const hasCancelledOrders =
+        productionOrders?.some((order) => order.status === 'cancelled') ??
+        false;
     const printActions: [PrintAction, ...PrintAction[]] = [
         {
             label: t('print.action'),
@@ -450,6 +457,9 @@ export default function PreformShow({
                                 <PrintMenu
                                     actions={printActions}
                                     photos={hasOrdersToPrint}
+                                    cancelled={
+                                        hasOrdersToPrint && hasCancelledOrders
+                                    }
                                 />
                             )}
                             {canUpdate && preform.editable && (

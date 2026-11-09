@@ -44,17 +44,7 @@ class PreformController extends Controller
         }
 
         $table = TableQuery::for(Preform::query()->with(['customer.area', 'seller'])->withSum('payments', 'amount'), $request)
-            ->search(function (Builder $query, string $term): void {
-                $number = ltrim($term, '# ');
-
-                $query->where(function (Builder $query) use ($term, $number): void {
-                    $query->whereHas('customer', fn (Builder $customer) => $customer->search($term));
-
-                    if (ctype_digit($number) && strlen($number) <= 18) {
-                        $query->orWhere('number', (int) $number);
-                    }
-                });
-            })
+            ->search(fn (Builder $query, string $term) => $query->matching($term))
             ->sortable([
                 'number' => 'number',
                 'customer' => fn (Builder $query, string $direction) => $query->orderBy(

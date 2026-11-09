@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DisplayStatus;
+use App\Enums\PermissionName;
 use App\Enums\ProductCategory;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\User;
+use App\Support\DeliverySchedule;
 use App\Support\PrintSheet;
 use App\Support\ProductionOrderSheets;
+use App\Support\ShowroomOrderLog;
+use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -88,6 +92,48 @@ class PrintController extends Controller
     }
 
     /**
+     * The showroom orders log as filtered on screen, on landscape paper and
+     * grouped by delivery date.
+     */
+    public function showroomOrdersLog(Request $request): View
+    {
+        $orders = ShowroomOrderLog::table($request)->rows(1000);
+
+        return $this->job(__('print.orders_log_title'), [
+            new PrintSheet('print.showroom-orders-log', [
+                'groups' => $orders->groupBy(fn (Preform $preform): string => $preform->delivery_date->toDateString()),
+                'total' => $orders->count(),
+                'date' => now(),
+            ]),
+        ], orientation: 'landscape');
+    }
+
+    /**
+     * One day's route for the delivery team, in the order set on the schedule.
+     * Amounts to collect are left out when asked, and never go to someone who
+     * may not see preforms.
+     */
+    public function deliverySheet(Request $request): View
+    {
+        $requested = $request->query('date');
+        $date = is_string($requested) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $requested) === 1 && strtotime($requested) !== false
+            ? $requested
+            : today()->toDateString();
+        /** @var User $user */
+        $user = $request->user();
+        $mayShowAmounts = $user->can(PermissionName::PreformsView->value);
+        $amounts = $mayShowAmounts && $request->query('amounts') !== '0';
+
+        return $this->job(__('print.delivery_sheet_title').' '.Carbon::parse($date)->format('d/m/Y'), [
+            new PrintSheet('print.delivery-sheet', [
+                'date' => Carbon::parse($date),
+                'deliveries' => DeliverySchedule::withDetails(DeliverySchedule::onDay($date))->get(),
+                'amounts' => $amounts,
+            ]),
+        ], amountsOption: $mayShowAmounts);
+    }
+
+    /**
      * Everything on the showroom floor today, grouped by category.
      */
     public function showroomPriceList(): View
@@ -114,13 +160,16 @@ class PrintController extends Controller
     /**
      * @param  list<PrintSheet>  $sheets
      */
-    private function job(string $title, array $sheets, bool $photosOption = false): View
+    private function job(string $title, array $sheets, bool $photosOption = false, string $orientation = 'portrait', bool $amountsOption = false): View
     {
         return view('print.job', [
             'title' => $title,
             'sheets' => $sheets,
             'photosOption' => $photosOption,
             'withPhotos' => $this->withPhotos(request()),
+            'amountsOption' => $amountsOption,
+            'withAmounts' => request()->query('amounts') !== '0',
+            'orientation' => $orientation,
         ]);
     }
 
@@ -146,7 +195,12 @@ class PrintController extends Controller
      */
     private function ordersOf(Preform $preform, Request $request): Collection
     {
-        return $this->visibleOrders($request)->where('preform_id', $preform->id)->orderBy('id')->get();
+        return $this->visibleOrders($request)
+            ->where('preform_id', $preform->id)
+            // A cancelled order is only in the batch when asked for.
+            ->when($request->query('cancelled') !== '1', fn (Builder $orders) => $orders->whereNull('cancelled_at'))
+            ->orderBy('id')
+            ->get();
     }
 
     /**

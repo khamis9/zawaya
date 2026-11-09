@@ -9,6 +9,11 @@
 
         @fonts
         @vite('resources/css/print.css')
+        @if ($orientation === 'landscape')
+            <style>
+                @page { size: A4 landscape; }
+            </style>
+        @endif
     </head>
     <body>
         <nav class="toolbar">
@@ -21,11 +26,16 @@
                     {{ $withPhotos ? __('print.without_photos') : __('print.with_photos') }}
                 </a>
             @endif
+            @if ($amountsOption)
+                <a href="{{ request()->fullUrlWithQuery(['amounts' => $withAmounts ? '0' : null]) }}">
+                    {{ $withAmounts ? __('print.hide_amounts') : __('print.show_amounts') }}
+                </a>
+            @endif
         </nav>
 
         <main>
             @foreach ($sheets as $sheet)
-                <section class="sheet" data-sheet>
+                <section @class(['sheet', 'sheet-landscape' => $orientation === 'landscape']) data-sheet>
                     @include($sheet->view, $sheet->data)
                 </section>
             @endforeach

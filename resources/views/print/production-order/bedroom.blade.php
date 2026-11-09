@@ -1,7 +1,7 @@
 @use('App\Support\PrintFormat')
 @php
     $preform = $order->preform;
-    $hasMarks = $order->cancelled_at || $order->updated_after_sending_at;
+    $hasMarks = $order->cancelled_at || $order->updated_after_sending_at || $order->sent_at === null;
     // With no pieces entered yet, four empty boxes, like the paper form.
     $boxes = $order->items->isEmpty() ? collect(array_fill(0, 4, null)) : $order->items;
     $rows = $boxes->chunk(2);

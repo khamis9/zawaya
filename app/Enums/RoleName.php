@@ -31,6 +31,7 @@ enum RoleName: string
                 PermissionName::ShowroomOrdersCreate,
                 PermissionName::ShowroomOrdersUpdate,
                 PermissionName::DeliveriesView,
+                PermissionName::DeliveriesUpdate,
                 PermissionName::WarehouseView,
                 PermissionName::MaintenanceView,
                 PermissionName::MaintenanceCreate,
@@ -45,6 +46,7 @@ enum RoleName: string
             ],
             self::Accounting => [
                 PermissionName::PreformsView,
+                PermissionName::DeliveriesView,
                 PermissionName::SupplierOrdersView,
                 PermissionName::SupplierOrdersCreate,
                 PermissionName::SupplierOrdersUpdate,

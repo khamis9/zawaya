@@ -155,3 +155,43 @@ export function parseDisplayDate(input: string): string | null {
 export function todayIsoDate(): string {
     return toIsoDate(new Date());
 }
+
+/**
+ * The name of a date's weekday in the UI language ("Thursday", "الخميس").
+ * Only the name follows the language; digits stay Western everywhere.
+ */
+export function formatWeekday(
+    value: string | Date | null | undefined,
+    locale: string,
+): string {
+    const date = parseDate(value);
+
+    if (date === null) {
+        return '';
+    }
+
+    return new Intl.DateTimeFormat(locale === 'ar' ? 'ar' : 'en', {
+        weekday: 'long',
+    }).format(date);
+}
+
+/**
+ * An ISO date moved by a number of days (negative goes back).
+ */
+export function addDays(value: string, days: number): string {
+    const date = parseDate(value) ?? new Date();
+
+    return toIsoDate(
+        new Date(date.getFullYear(), date.getMonth(), date.getDate() + days),
+    );
+}
+
+/**
+ * The Monday of the week an ISO date falls in (the delivery team's week).
+ */
+export function startOfWeek(value: string): string {
+    const date = parseDate(value) ?? new Date();
+    const sinceMonday = (date.getDay() + 6) % 7;
+
+    return addDays(toIsoDate(date), -sinceMonday);
+}

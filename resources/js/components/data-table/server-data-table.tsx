@@ -96,6 +96,8 @@ type ServerDataTableProps<TData extends RowData> = {
      * `?view=grid|table` (the controller declares the views).
      */
     grid?: (rows: TData[]) => ReactNode;
+    /** A heading row where a new group starts in the table view (see DataTableGrid). */
+    groupHeader?: (row: TData, previous: TData | null) => ReactNode;
     /** Orderings offered in the card view. */
     sortOptions?: ReadonlyArray<ServerSortOption>;
     emptyIcon?: LucideIcon;
@@ -130,6 +132,7 @@ export function ServerDataTable<TData extends RowData>({
     rowHref,
     getRowId,
     grid,
+    groupHeader,
     sortOptions = [],
     emptyIcon,
     emptyTitle,
@@ -525,6 +528,7 @@ export function ServerDataTable<TData extends RowData>({
                     refreshing={refreshing}
                     rowHref={rowHref}
                     empty={empty}
+                    groupHeader={groupHeader}
                 />
             )}
 

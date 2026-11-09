@@ -9,7 +9,7 @@ import {
     Search,
 } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
-import { useId } from 'react';
+import { Fragment, useId } from 'react';
 import { Button } from '@/components/ui/button';
 import {
     Select,
@@ -68,6 +68,11 @@ type DataTableGridProps<TData extends RowData> = {
     rowHref?: (row: TData) => string;
     /** Shown below the header when there are no rows. */
     empty?: ReactNode;
+    /**
+     * A heading row before the first row of each group (a date, say). Return
+     * the heading when a row starts a new group, otherwise null.
+     */
+    groupHeader?: (row: TData, previous: TData | null) => ReactNode;
 };
 
 /**
@@ -80,6 +85,7 @@ export function DataTableGrid<TData extends RowData>({
     refreshing = false,
     rowHref,
     empty,
+    groupHeader,
 }: DataTableGridProps<TData>) {
     const rows = table.getRowModel().rows;
 
@@ -198,32 +204,56 @@ export function DataTableGrid<TData extends RowData>({
                                   ))}
                               </TableRow>
                           ))
-                        : rows.map((row) => {
+                        : rows.map((row, index) => {
                               const href = rowHref?.(row.original);
+                              const heading = groupHeader?.(
+                                  row.original,
+                                  index > 0 ? rows[index - 1].original : null,
+                              );
 
                               return (
-                                  <TableRow
-                                      key={row.id}
-                                      onClick={
-                                          href
-                                              ? (event) => openRow(event, href)
-                                              : undefined
-                                      }
-                                      className={cn(href && 'cursor-pointer')}
-                                  >
-                                      {row.getAllCells().map((cell) => (
-                                          <TableCell
-                                              key={cell.id}
-                                              className={metaClasses(
-                                                  cell.column.columnDef.meta as
-                                                      | DataTableColumnMeta
-                                                      | undefined,
-                                              )}
-                                          >
-                                              <table.FlexRender cell={cell} />
-                                          </TableCell>
-                                      ))}
-                                  </TableRow>
+                                  <Fragment key={row.id}>
+                                      {heading && (
+                                          <TableRow className="bg-muted/50 hover:bg-muted/50">
+                                              <TableCell
+                                                  colSpan={
+                                                      table.getAllLeafColumns()
+                                                          .length
+                                                  }
+                                                  className="py-2 font-semibold"
+                                              >
+                                                  {heading}
+                                              </TableCell>
+                                          </TableRow>
+                                      )}
+                                      <TableRow
+                                          onClick={
+                                              href
+                                                  ? (event) =>
+                                                        openRow(event, href)
+                                                  : undefined
+                                          }
+                                          className={cn(
+                                              href && 'cursor-pointer',
+                                          )}
+                                      >
+                                          {row.getAllCells().map((cell) => (
+                                              <TableCell
+                                                  key={cell.id}
+                                                  className={metaClasses(
+                                                      cell.column.columnDef
+                                                          .meta as
+                                                          | DataTableColumnMeta
+                                                          | undefined,
+                                                  )}
+                                              >
+                                                  <table.FlexRender
+                                                      cell={cell}
+                                                  />
+                                              </TableCell>
+                                          ))}
+                                      </TableRow>
+                                  </Fragment>
                               );
                           })}
                 </TableBody>

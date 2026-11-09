@@ -530,3 +530,54 @@ tr {
     font-weight: 600;
     text-align: center;
 }
+
+/* Showroom orders log (landscape) and delivery sheet */
+.sheet-landscape {
+    min-height: 210mm;
+}
+
+@media screen {
+    .sheet-landscape {
+        width: 297mm;
+    }
+}
+
+.log .group th {
+    padding-block: 1.5mm;
+    font-size: 10.5pt;
+    text-align: start;
+    break-after: avoid;
+}
+
+.log td,
+.route td {
+    vertical-align: top;
+}
+
+.goods + .goods {
+    margin-block-start: 0.5mm;
+}
+
+.sheet-date {
+    margin-inline-start: 3mm;
+    font-weight: 400;
+    font-size: 11pt;
+}
+
+.route th {
+    text-align: center;
+}
+
+.route .num-cell,
+.route .price {
+    text-align: center;
+}
+
+.route .price {
+    font-weight: 600;
+}
+
+.route-total {
+    margin-block-start: 2mm;
+    break-inside: avoid;
+}

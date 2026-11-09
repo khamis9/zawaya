@@ -83,7 +83,7 @@ class ProductionOrderSheets
             ? self::HALF_PAGE_LINES_WITH_PHOTOS
             : self::HALF_PAGE_LINES;
 
-        $marks = (int) ($order->cancelled_at !== null) + (int) ($order->updated_after_sending_at !== null);
+        $marks = (int) ($order->cancelled_at !== null) + (int) ($order->updated_after_sending_at !== null) + (int) ($order->sent_at === null);
 
         return self::lineCount((string) $order->details) + self::extraHeaderLines($order) + $marks * self::LINES_PER_MARK <= $limit;
     }
