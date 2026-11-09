@@ -2,7 +2,9 @@
 <html lang="{{ $locale }}" dir="{{ $direction }}">
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=820">
+        {{-- A fixed layout viewport the size of the sheet (A4 at 96dpi: 794px, landscape 1123px), not the
+             device's width, so a phone lays the page out like the paper and the print matches the preview. --}}
+        <meta name="viewport" content="width={{ $orientation === 'landscape' ? 1123 : 794 }}">
         <meta name="robots" content="noindex">
         <title>{{ $title }}</title>
         <link rel="icon" href="/brand/favicon.ico" sizes="any">
@@ -16,7 +18,7 @@
         @endif
     </head>
     <body>
-        <nav class="toolbar">
+        <nav class="toolbar" style="--toolbar-zoom: {{ $orientation === 'landscape' ? 2.75 : 2 }}">
             <button type="button" id="print-now">{{ __('print.action') }}</button>
             <a href="{{ request()->fullUrlWithQuery(['lang' => $locale === 'ar' ? 'en' : null]) }}">
                 {{ $locale === 'ar' ? __('print.language_en') : __('print.language_ar') }}
@@ -44,7 +46,9 @@
         <script>
             (function () {
                 var MILLIMETRE = 96 / 25.4;
-                var FULL_PAGE = 272 * MILLIMETRE;
+                // The height a page-filling document stretches to: 19mm short of the printable 277mm,
+                // so browser-added margins never push it onto a second sheet (see print.css).
+                var FULL_PAGE = 258 * MILLIMETRE;
 
                 // A short preform stretches down the page, like the paper form.
                 function fillShortDocuments() {

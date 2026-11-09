@@ -41,7 +41,10 @@ return [
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),
-            'url' => rtrim((string) env('APP_URL', 'http://localhost'), '/').'/storage',
+            // Relative on purpose: photos are reached through whatever host the browser
+            // used (localhost, the laptop's LAN address, another port, the production
+            // domain). An absolute URL built from APP_URL would point a phone at itself.
+            'url' => '/storage',
             'visibility' => 'public',
             'throw' => false,
             'report' => false,

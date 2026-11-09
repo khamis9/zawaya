@@ -3,8 +3,12 @@
  * like the paper forms: no backgrounds, no heavy fills. Logical properties
  * only, so the same rules serve Arabic (RTL) and English.
  *
- * Page content is 190 x 277mm. Half pages stop at 272mm in total, so a tablet
- * browser that applies slightly larger margins still fits them on one page.
+ * The page budget: A4 less 10mm margins leaves 190 x 277mm. A document meant
+ * to fill one page stops at 258mm (the two living-room halves, the preform's
+ * filler, the bedroom boxes). The 19mm that is left over is what lets a
+ * phone or tablet browser add its own margins, or lay text out a little wider,
+ * without pushing the last row onto a second sheet. Never size anything to the
+ * full 277mm. Nothing may be wider than the sheet: widths are percentages.
  */
 @page {
     size: A4 portrait;
@@ -81,8 +85,14 @@ tr {
 .sheet {
     position: relative;
     isolation: isolate;
+    max-width: 100%;
     padding-inline: 0.75pt;
     break-after: page;
+}
+
+img,
+table {
+    max-width: 100%;
 }
 
 .sheet:last-of-type {
@@ -111,6 +121,13 @@ tr {
         padding: 3mm 4mm;
         background: #fff;
         border-block-end: var(--line);
+    }
+
+    /* The phone lays this page out 794px wide, so its buttons are scaled up to stay tappable. */
+    @media (pointer: coarse) {
+        .toolbar {
+            zoom: var(--toolbar-zoom, 2);
+        }
     }
 
     .toolbar a,
@@ -317,7 +334,7 @@ tr {
 .halves {
     display: flex;
     flex-direction: column;
-    gap: 8mm;
+    gap: 6mm;
 }
 
 .half {
@@ -325,13 +342,13 @@ tr {
     isolation: isolate;
     display: flex;
     flex-direction: column;
-    height: 132mm;
+    height: 126mm;
     border: var(--line);
 }
 
 .half.full-page {
     height: auto;
-    min-height: 132mm;
+    min-height: 126mm;
 }
 
 .form th,
@@ -463,15 +480,15 @@ tr {
 
 .rows-1 .box,
 .rows-2 .box {
-    height: 105mm;
+    height: 100mm;
 }
 
 .rows-3 .box {
-    height: 74mm;
+    height: 70mm;
 }
 
 .rows-many .box {
-    height: 58mm;
+    height: 54mm;
 }
 
 .after-table {
@@ -532,13 +549,10 @@ tr {
 }
 
 /* Showroom orders log (landscape) and delivery sheet */
-.sheet-landscape {
-    min-height: 210mm;
-}
-
 @media screen {
     .sheet-landscape {
         width: 297mm;
+        min-height: 210mm;
     }
 }
 

@@ -16,9 +16,9 @@ class ProductionOrderSheets
     /**
      * Lines of details that fit in half a page, with and without photos.
      */
-    private const int HALF_PAGE_LINES = 16;
+    private const int HALF_PAGE_LINES = 14;
 
-    private const int HALF_PAGE_LINES_WITH_PHOTOS = 10;
+    private const int HALF_PAGE_LINES_WITH_PHOTOS = 9;
 
     private const int CHARACTERS_PER_LINE = 60;
 

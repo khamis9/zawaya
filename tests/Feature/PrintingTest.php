@@ -231,7 +231,7 @@ describe('batches', function () {
     });
 
     test('a mark takes room, so a nearly full order moves to its own page', function () {
-        $details = implode("\n", array_fill(0, 16, 'A short line'));
+        $details = implode("\n", array_fill(0, 14, 'A short line'));
         // Short names, so the header doesn't wrap and only the mark makes the difference.
         $preform = Preform::factory()->for(Customer::factory()->create(['name' => 'Maya', 'address' => 'Main street']))->create();
         $attributes = ['preform_id' => $preform->id, 'model_name' => 'Milano', 'color' => 'Sage', 'details' => $details];
@@ -440,5 +440,57 @@ describe('showroom orders log print', function () {
     test('follows the same permission as the log', function () {
         $this->actingAs(printUser(RoleName::Accounting))->get(route('print.showroom-orders-log'))->assertForbidden();
         $this->actingAs(printUser(RoleName::Sales))->get(route('print.showroom-orders-log'))->assertOk();
+    });
+});
+
+describe('one sheet per page on any device', function () {
+    test('print pages use a fixed A4 layout viewport, not the device width', function () {
+        $sales = printUser(RoleName::Sales);
+        $portrait = $this->actingAs($sales)->get(route('print.preform', preformWithPriceLine()));
+        $landscape = $this->actingAs($sales)->get(route('print.showroom-orders-log'));
+
+        // 210mm and 297mm at 96dpi. A phone then lays the page out like the paper.
+        $portrait->assertSee('<meta name="viewport" content="width=794">', false)->assertDontSee('device-width', false);
+        $landscape->assertSee('<meta name="viewport" content="width=1123">', false)->assertDontSee('device-width', false);
+    });
+
+    test('a page-filling document stops well short of the printable height', function () {
+        $content = (string) $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.preform', preformWithPriceLine()))
+            ->getContent();
+
+        preg_match('/var FULL_PAGE = (\d+) \* MILLIMETRE/', $content, $filled);
+
+        // A4 less 10mm margins is 277mm. The rest is room for margins a browser adds.
+        expect((int) ($filled[1] ?? 999))->toBeLessThanOrEqual(258);
+    });
+
+    test('no print rule sizes anything to the full page height', function () {
+        $css = (string) file_get_contents(resource_path('css/print.css'));
+
+        // What applies on screen only (the paper preview) may be as tall as the paper.
+        while (($start = strpos($css, '@media screen')) !== false) {
+            $open = strpos($css, '{', $start);
+            $depth = 0;
+
+            for ($end = $open; $end < strlen($css); $end++) {
+                $depth += match ($css[$end]) {
+                    '{' => 1,
+                    '}' => -1,
+                    default => 0,
+                };
+
+                if ($depth === 0) {
+                    break;
+                }
+            }
+
+            $css = substr($css, 0, $start).substr($css, $end + 1);
+        }
+
+        preg_match_all('/(?<![-\w])(?:min-|max-)?height:\s*(\d+(?:\.\d+)?)mm/', $css, $heights);
+
+        // Landscape A4 has only 190mm of height to work with, portrait 277mm.
+        expect(collect($heights[1])->map(fn (string $height): float => (float) $height)->max())->toBeLessThanOrEqual(190);
     });
 });
