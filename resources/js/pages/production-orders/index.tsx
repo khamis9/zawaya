@@ -1,16 +1,20 @@
 import { Head, Link } from '@inertiajs/react';
 import { Factory } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { createDataTableColumnHelper } from '@/components/data-table/features';
 import { ServerDataTable } from '@/components/data-table/server-data-table';
 import type { ServerTableFilter } from '@/components/data-table/server-data-table';
 import { DateDisplay } from '@/components/date-display';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
+import { PrintMenu } from '@/components/print-menu';
 import { ProductionOrderStatusBadge } from '@/components/production-orders/production-order-status-badge';
 import { StatusBadge } from '@/components/status-badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { productionOrders as printOrders } from '@/routes/print';
 import { index, show } from '@/routes/production-orders';
 import type {
     FactoryProductionOrder,
@@ -34,10 +38,57 @@ export default function ProductionOrdersIndex({
 }: ProductionOrdersIndexProps) {
     const { t } = useTranslation();
     const { can } = useAuth();
+    // Ids stay picked while the table is filtered or paged, in the order picked.
+    const [selected, setSelected] = useState<number[]>([]);
+    const pageIds = orders.data.map((order) => order.id);
+    const pickedOnPage = pageIds.filter((id) => selected.includes(id));
+
+    const toggle = (id: number, picked: boolean): void =>
+        setSelected((current) =>
+            picked ? [...current, id] : current.filter((value) => value !== id),
+        );
+
+    const togglePage = (picked: boolean): void =>
+        setSelected((current) => [
+            ...current.filter((id) => !pageIds.includes(id)),
+            ...(picked ? pageIds : []),
+        ]);
 
     const columns = useMemo(
         () =>
             column.columns([
+                column.display({
+                    id: 'select',
+                    header: () => (
+                        <Checkbox
+                            checked={
+                                pickedOnPage.length === 0
+                                    ? false
+                                    : pickedOnPage.length === pageIds.length
+                                      ? true
+                                      : 'indeterminate'
+                            }
+                            onCheckedChange={(checked) =>
+                                togglePage(checked === true)
+                            }
+                            aria-label={t('print.select_page')}
+                            className="touch-hitbox"
+                        />
+                    ),
+                    cell: ({ row }) => (
+                        <Checkbox
+                            checked={selected.includes(row.original.id)}
+                            onCheckedChange={(checked) =>
+                                toggle(row.original.id, checked === true)
+                            }
+                            aria-label={t('print.select_order', {
+                                name: `#${row.original.preform_number} ${row.original.model_name}`,
+                            })}
+                            className="touch-hitbox"
+                        />
+                    ),
+                    meta: { className: 'w-10' },
+                }),
                 column.accessor('preform_number', {
                     id: 'number',
                     header: t('fields.preform_number'),
@@ -116,7 +167,7 @@ export default function ProductionOrdersIndex({
                     meta: { hideBelow: 'sm' },
                 }),
             ]),
-        [t],
+        [t, selected, pageIds, pickedOnPage],
     );
 
     const filters: ServerTableFilter[] = [
@@ -185,6 +236,38 @@ export default function ProductionOrdersIndex({
                         'production_orders.search_placeholder',
                     )}
                     filters={filters}
+                    toolbar={
+                        selected.length > 0 && (
+                            <>
+                                <span className="text-sm font-medium tabular">
+                                    {t('print.selected_count', {
+                                        count: selected.length,
+                                    })}
+                                </span>
+                                <Button
+                                    variant="ghost"
+                                    onClick={() => setSelected([])}
+                                >
+                                    {t('print.clear_selection')}
+                                </Button>
+                                <PrintMenu
+                                    photos
+                                    actions={[
+                                        {
+                                            label: t('print.selected_orders'),
+                                            url: (query) =>
+                                                printOrders.url({
+                                                    query: {
+                                                        ...query,
+                                                        ids: selected,
+                                                    },
+                                                }),
+                                        },
+                                    ]}
+                                />
+                            </>
+                        )
+                    }
                     dateRanges={[
                         {
                             from: 'delivery_from',

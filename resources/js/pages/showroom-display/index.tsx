@@ -13,6 +13,7 @@ import { CardGrid } from '@/components/models/model-card';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
+import { PrintMenu } from '@/components/print-menu';
 import {
     DisplayItemCard,
     useDisplayStatusActions,
@@ -28,6 +29,7 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { displayedSummary, PRODUCT_CATEGORIES } from '@/lib/catalog';
+import { showroomPriceList } from '@/routes/print';
 import { index, show } from '@/routes/showroom-display';
 import type { Paginated, ShowroomDisplayItem, TableState } from '@/types';
 
@@ -220,7 +222,20 @@ export default function ShowroomDisplayIndex({
                 <PageHeader
                     title={t('modules.showroom_display.title')}
                     description={t('modules.showroom_display.description')}
-                    actions={newButton}
+                    actions={
+                        <>
+                            <PrintMenu
+                                actions={[
+                                    {
+                                        label: t('print.price_list'),
+                                        url: (query) =>
+                                            showroomPriceList.url({ query }),
+                                    },
+                                ]}
+                            />
+                            {newButton}
+                        </>
+                    }
                 />
 
                 <ServerDataTable

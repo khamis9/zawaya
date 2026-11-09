@@ -58,13 +58,16 @@ app/Http/Controllers/      CustomerController, SupplierController, AreaControlle
                            Admin/{User,Role,Settings}Controller, Settings/*
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
 app/Support/               TableQuery (server tables), Money (integer-cents arithmetic), Phone, SearchText,
-                           ActivityHistory, Toast, UserSessions, PhpIni
+                           ActivityHistory, Toast, UserSessions, PhpIni, PrintSheet, PrintFormat,
+                           ProductionOrderSheets (two living-room orders per page)
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
 database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder (idempotent); DemoSeeder (local only) with
                            Support/DemoCatalog (sample models) and Support/DemoPhotos (GD-drawn placeholder photos)
 lang/en.json, lang/ar.json UI strings (flat semantic keys); lang/ar/*.php Arabic server messages
 resources/css/app.css      Design tokens (CSS variables → Tailwind theme + shadcn tokens)
+resources/css/print.css    Printed documents only (its own Vite entry, no Tailwind)
+resources/views/print/     Print-only Blade pages: job (shell, auto-print), one view per document
 resources/js/
   components/              App components: page-header, page-container, empty-state, status-badge, money,
                            date-display, confirm-dialog, phone-link, trans, combobox, area-combobox,
@@ -174,6 +177,14 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Seller picker:** only active users with `preforms.create` (`User::sellers()`); a preform keeps its existing seller even if they lost the permission.
   - **Factory rules:** `User::seesFactoryViewOnly()` (the factory role, or anyone without `preforms.view`) gets only orders with `sent_at`, so a cancelled order it received stays visible while a cancelled draft never appears. Those users get `FactoryProductionOrderResource`, a whitelist with no prices, preform ids, payments, phones or activity, and they search by preform number or customer name only. Add to that resource with care: `ProductionOrderResource` extends it for the showroom.
   - Delete is two-step like other modules (`production_orders.delete`, then admin purge).
+- **Printing** (`PrintController`, `resources/views/print`, `resources/css/print.css`):
+  - **Blade, not Inertia.** Print pages have no app shell or React, so they load fast on tablets and render the print language regardless of the user's UI language. Routes live in the `print.` group (`/print/...`) behind `UsePrintLanguage`: Arabic unless `?lang=en`.
+  - **A job is a list of `PrintSheet`s** (Blade view + data). `print/job.blade.php` renders them in order, each starting a new page. It waits for fonts and images, then calls `window.print()`; its screen-only toolbar (Print, language, photos) is the fallback where a tablet blocks the automatic dialog.
+  - **Paper rules.** A4 portrait, 10mm margins, black on white, thin lines, no fills, photos in greyscale (`.photo`). Logical properties only. Wrap numbers, dates and money in `.num` (never on a cell: it sets `direction` and would flip logical borders); user text in `<bdi>`. Format with `PrintFormat` (`money`, `date`, `address`, `photos`, at most 4 per area, using `thumb`). Labels are `print.*`, in the wording of the paper forms; the factory's labels must never include prices.
+  - **Page breaks.** `thead` repeats by itself; rows have `break-inside: avoid`. Keep a block whole with a wrapper using `break-inside: avoid` (never `tfoot`, which repeats on every page). An element with `data-fills-page` and a `data-filler` row stretches to the page bottom when it fits on one page, as the preform does. Cancelled documents get `print.partials.watermark` (needs `print-color-adjust: exact`, or the browser darkens it).
+  - **Living-room halves.** `ProductionOrderSheets` pairs living-room orders two per A4 page, keeping their order. An order estimated not to fit in a half (details length, wrapped header, marks, photos) takes a full page rather than being cut off; if the half-page layout changes, re-check `HALF_PAGE_LINES*` against a generated PDF.
+  - **Permissions.** Whoever can view a document can print it. The route carries the permission; `visibleOrders()` keeps the factory to sent orders. Printed orders use only what `FactoryProductionOrderResource` allows: no prices, payments or phones.
+  - **Adding a printable document:** (1) a view in `resources/views/print/`, labels as `print.*` in both language files; (2) a `PrintController` action returning `$this->job($title, [new PrintSheet('print.x', [...])])`; (3) a route in the `print.` group with the module's view permission; (4) `<PrintMenu actions={[{ label, url: (query) => route.url(id, { query }) }]} />` on the page (`php artisan wayfinder:generate --with-form`); (5) a test that the permission holds and the key content appears, then check a PDF from headless Chrome (`page.pdf` with `preferCSSPageSize`) at one line and at many.
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -244,7 +255,7 @@ php artisan wayfinder:generate --with-form
 ## Roadmap
 
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
-- **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images (done); printing, showroom orders log, delivery schedule.
+- **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images, printing (done); showroom orders log, delivery schedule.
 - **Phase 2:** customer accounts & payments, supplier orders, warehouse, maintenance, dashboard stats.
 
 ===

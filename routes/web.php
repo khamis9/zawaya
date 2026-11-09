@@ -12,10 +12,12 @@ use App\Http\Controllers\FurnitureModelController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\PreformCancellationController;
 use App\Http\Controllers\PreformController;
+use App\Http\Controllers\PrintController;
 use App\Http\Controllers\ProductionOrderController;
 use App\Http\Controllers\ShowroomDisplayController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Middleware\EnsureLocalEnvironment;
+use App\Http\Middleware\UsePrintLanguage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -69,6 +71,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('{order}/restore', 'restore')->withTrashed()->permission(PermissionName::ProductionOrdersDelete)->name('restore');
             Route::delete('{order}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
         });
+    });
+
+    // Print-only pages (no app shell). Whoever can view a document can print it.
+    Route::controller(PrintController::class)->middleware(UsePrintLanguage::class)->prefix('print')->name('print.')->group(function () {
+        Route::get('preforms/{preform}', 'preform')->permission(PermissionName::PreformsView)->name('preform');
+        Route::get('preforms/{preform}/production-orders', 'preformOrders')->permission(PermissionName::PreformsView)->permission(PermissionName::ProductionOrdersView)->name('preform-orders');
+        Route::get('preforms/{preform}/all', 'preformWithOrders')->permission(PermissionName::PreformsView)->permission(PermissionName::ProductionOrdersView)->name('preform-with-orders');
+        Route::get('production-orders', 'productionOrders')->permission(PermissionName::ProductionOrdersView)->name('production-orders');
+        Route::get('production-orders/{order}', 'productionOrder')->permission(PermissionName::ProductionOrdersView)->name('production-order');
+        Route::get('showroom-price-list', 'showroomPriceList')->permission(PermissionName::ShowroomDisplayView)->name('showroom-price-list');
     });
 
     // Operations

@@ -1,0 +1,332 @@
+<?php
+
+use App\Enums\LivingRoomSize;
+use App\Enums\PaymentKind;
+use App\Enums\PaymentMethod;
+use App\Enums\PermissionName;
+use App\Enums\ProductCategory;
+use App\Enums\ProductionOrderType;
+use App\Enums\RoleName;
+use App\Enums\SaleUnit;
+use App\Models\FurnitureModel;
+use App\Models\Preform;
+use App\Models\ProductionOrder;
+use App\Models\ShowroomDisplayItem;
+use App\Models\User;
+use App\Support\ProductionOrderSheets;
+use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+
+beforeEach(function () {
+    $this->seed(RolesAndPermissionsSeeder::class);
+});
+
+function printUser(RoleName $role): User
+{
+    return User::factory()->withRole($role)->create();
+}
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function livingRoomOrder(array $attributes = []): ProductionOrder
+{
+    return ProductionOrder::factory()->sent()->create(['type' => ProductionOrderType::LivingRoom, ...$attributes]);
+}
+
+function preformWithPriceLine(): Preform
+{
+    $preform = Preform::factory()->create(['total' => '4321.00', 'subtotal' => '4321.00']);
+    $preform->lines()->create([
+        'item_name' => 'Milano sofa',
+        'sale_unit' => SaleUnit::Set,
+        'quantity' => 2,
+        'color' => 'Sage',
+        'notes' => 'Soft cushions',
+        'unit_price' => '2160.50',
+        'line_total' => '4321.00',
+    ]);
+
+    return $preform;
+}
+
+function sheetCount(TestResponse $response): int
+{
+    return substr_count((string) $response->getContent(), 'data-sheet');
+}
+
+describe('who can print', function () {
+    test('sales prints a preform with its money', function () {
+        $preform = preformWithPriceLine();
+        $preform->payments()->create([
+            'customer_id' => $preform->customer_id,
+            'kind' => PaymentKind::FirstPayment,
+            'amount' => '1000.00',
+            'method' => PaymentMethod::Whish,
+            'paid_on' => '2026-11-01',
+        ]);
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.preform', $preform))
+            ->assertOk()
+            ->assertSee('Milano sofa')
+            ->assertSee('$4,321.00')
+            ->assertSee('$1,000.00')
+            ->assertSee('$3,321.00')
+            ->assertSee('01/11/2026');
+    });
+
+    test('the factory cannot print preforms', function (string $route) {
+        $preform = preformWithPriceLine();
+        ProductionOrder::factory()->sent()->for($preform)->create();
+
+        $this->actingAs(printUser(RoleName::Factory))
+            ->get(route($route, $preform))
+            ->assertForbidden();
+    })->with(['print.preform', 'print.preform-orders', 'print.preform-with-orders']);
+
+    test('printing orders from a preform needs access to orders too', function () {
+        $preform = preformWithPriceLine();
+        ProductionOrder::factory()->sent()->for($preform)->create();
+        $accounting = printUser(RoleName::Accounting);
+
+        $this->actingAs($accounting)->get(route('print.preform', $preform))->assertOk();
+        $this->actingAs($accounting)->get(route('print.preform-orders', $preform))->assertForbidden();
+    });
+
+    test('the factory prints a sent order without any price or phone', function () {
+        $preform = preformWithPriceLine();
+        $order = livingRoomOrder(['preform_id' => $preform->id, 'model_name' => 'Milano']);
+
+        $this->actingAs(printUser(RoleName::Factory))
+            ->get(route('print.production-order', $order))
+            ->assertOk()
+            ->assertSee('Milano')
+            ->assertSee($preform->customer->name)
+            ->assertDontSee('$4,321.00')
+            ->assertDontSee('2160.50')
+            ->assertDontSee('$', false)
+            ->assertDontSee($preform->customer->phone);
+    });
+
+    test('the factory cannot print a draft, alone or in a batch', function () {
+        $draft = ProductionOrder::factory()->create();
+        $sent = ProductionOrder::factory()->sent()->create();
+        $factory = printUser(RoleName::Factory);
+
+        $this->actingAs($factory)->get(route('print.production-order', $draft))->assertNotFound();
+        $this->actingAs($factory)->get(route('print.production-orders', ['ids' => [$draft->id]]))->assertNotFound();
+
+        $batch = $this->actingAs($factory)->get(route('print.production-orders', ['ids' => [$draft->id, $sent->id]]));
+
+        $batch->assertOk()->assertSee($sent->model_name)->assertDontSee($draft->model_name);
+    });
+
+    test('nobody prints an order whose preform was deleted', function () {
+        $order = ProductionOrder::factory()->sent()->create();
+        $order->preform?->delete();
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.production-order', $order))
+            ->assertNotFound();
+    });
+
+    test('the price list needs the showroom display permission', function () {
+        $this->actingAs(printUser(RoleName::Factory))
+            ->get(route('print.showroom-price-list'))
+            ->assertForbidden();
+    });
+});
+
+describe('language', function () {
+    test('prints are in Arabic and right to left by default, whatever the screen language', function () {
+        $sales = printUser(RoleName::Sales);
+
+        $this->actingAs($sales)
+            ->get(route('print.preform', preformWithPriceLine()))
+            ->assertSee('dir="rtl"', false)
+            ->assertSee('مجموع الاسعار')
+            ->assertDontSee('Customer signature');
+
+        expect($sales->fresh()->locale->value)->toBe('en');
+    });
+
+    test('a print can be in English', function () {
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.preform', [preformWithPriceLine(), 'lang' => 'en']))
+            ->assertSee('dir="ltr"', false)
+            ->assertSee('Customer signature')
+            ->assertDontSee('مجموع الاسعار');
+    });
+});
+
+describe('marks', function () {
+    test('a cancelled preform is marked, with the reason', function () {
+        $preform = Preform::factory()->cancelled()->create();
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.preform', [$preform, 'lang' => 'en']))
+            ->assertSee(__('print.cancelled_preform', [], 'en'))
+            ->assertSee('Customer changed their mind');
+    });
+
+    test('an order carries its cancelled mark and updated mark', function () {
+        $sales = printUser(RoleName::Sales);
+        $cancelled = ProductionOrder::factory()->sent()->create(['cancelled_at' => now(), 'cancel_reason' => 'Line removed']);
+        $updated = ProductionOrder::factory()->sent()->create(['updated_after_sending_at' => '2026-11-05 10:00:00']);
+        $original = ProductionOrder::factory()->sent()->create();
+
+        $this->actingAs($sales)->get(route('print.production-order', [$cancelled, 'lang' => 'en']))
+            ->assertSee(__('print.cancelled_order', [], 'en'))
+            ->assertSee('Line removed');
+
+        $this->actingAs($sales)->get(route('print.production-order', [$updated, 'lang' => 'en']))
+            ->assertSee(__('production_orders.updated_after_sending', [], 'en'))
+            ->assertSee('05/11/2026');
+
+        $this->actingAs($sales)->get(route('print.production-order', [$original, 'lang' => 'en']))
+            ->assertDontSee(__('print.cancelled_order', [], 'en'))
+            ->assertDontSee(__('production_orders.updated_after_sending', [], 'en'));
+    });
+});
+
+describe('batches', function () {
+    test('living-room orders pair up, two per page', function (int $orders, int $pages) {
+        $list = ProductionOrder::factory()->count($orders)->sent()->create(['type' => ProductionOrderType::LivingRoom]);
+
+        expect(ProductionOrderSheets::for($list))->toHaveCount($pages);
+    })->with([
+        'one takes a page' => [1, 1],
+        'two share a page' => [2, 1],
+        'three give two pages' => [3, 2],
+        'four give two pages' => [4, 2],
+    ]);
+
+    test('bedroom and generic orders get their own pages while living rooms still pair', function () {
+        $living = fn () => livingRoomOrder();
+        $bedroom = ProductionOrder::factory()->sent()->create(['type' => ProductionOrderType::Bedroom]);
+        $generic = ProductionOrder::factory()->sent()->create(['type' => ProductionOrderType::Generic]);
+
+        $sheets = ProductionOrderSheets::for([$living(), $bedroom, $living(), $generic]);
+
+        expect($sheets)->toHaveCount(3)
+            ->and($sheets[0]->view)->toBe('print.production-order.living-room')
+            ->and($sheets[0]->data['orders'])->toHaveCount(2)
+            ->and($sheets[1]->view)->toBe('print.production-order.bedroom')
+            ->and($sheets[2]->view)->toBe('print.production-order.generic');
+    });
+
+    test('a living-room order with very long details gets a page to itself', function () {
+        $long = livingRoomOrder(['details' => str_repeat('A long instruction for the workshop. ', 60)]);
+
+        $sheets = ProductionOrderSheets::for([livingRoomOrder(), $long, livingRoomOrder()]);
+
+        expect($sheets)->toHaveCount(2)
+            ->and($sheets[0]->data['orders'])->toHaveCount(2)
+            ->and($sheets[1]->data['fullPage'])->toBeTrue()
+            ->and($sheets[1]->data['orders'][0]->is($long))->toBeTrue();
+    });
+
+    test('a mark takes room, so a nearly full order moves to its own page', function () {
+        $details = implode("\n", array_fill(0, 16, 'A short line'));
+        $plain = livingRoomOrder(['details' => $details]);
+        $marked = livingRoomOrder(['details' => $details, 'updated_after_sending_at' => now()]);
+
+        expect(ProductionOrderSheets::for([$plain])[0]->data['fullPage'])->toBeFalse()
+            ->and(ProductionOrderSheets::for([$marked])[0]->data['fullPage'])->toBeTrue();
+    });
+
+    test('selected orders print together with the pairing rules, in the order picked', function () {
+        $first = livingRoomOrder(['model_name' => 'Aaa model']);
+        $second = livingRoomOrder(['model_name' => 'Bbb model']);
+        $third = livingRoomOrder(['model_name' => 'Ccc model']);
+
+        $response = $this->actingAs(printUser(RoleName::Factory))
+            ->get(route('print.production-orders', ['ids' => [$third->id, $first->id, $second->id]]));
+
+        $response->assertOk()->assertSeeInOrder(['Ccc model', 'Aaa model', 'Bbb model']);
+        expect(sheetCount($response))->toBe(2);
+    });
+
+    test('a preform prints with all its orders in one job', function () {
+        $preform = preformWithPriceLine();
+        livingRoomOrder(['preform_id' => $preform->id]);
+        livingRoomOrder(['preform_id' => $preform->id]);
+        ProductionOrder::factory()->create(['preform_id' => $preform->id, 'type' => ProductionOrderType::Bedroom]);
+        $sales = printUser(RoleName::Sales);
+
+        expect(sheetCount($this->actingAs($sales)->get(route('print.preform-orders', $preform))))->toBe(2)
+            ->and(sheetCount($this->actingAs($sales)->get(route('print.preform-with-orders', $preform))))->toBe(3);
+    });
+});
+
+describe('order contents', function () {
+    test('a living-room order shows the quantity of each size', function () {
+        $order = livingRoomOrder(['color' => 'Taupe', 'details' => 'Piping on the cushions']);
+        $order->items()->create(['size_type' => LivingRoomSize::Large, 'quantity' => 7]);
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.production-order', [$order, 'lang' => 'en']))
+            ->assertSee('Taupe')
+            ->assertSee('Piping on the cushions')
+            ->assertSeeInOrder(['Chaise', '7']);
+    });
+
+    test('at most four photos print, and none when asked for none', function () {
+        Storage::fake('public');
+        $order = livingRoomOrder();
+
+        foreach (range(1, 5) as $number) {
+            $order->addMedia(UploadedFile::fake()->image("photo{$number}.jpg", 40, 40))->toMediaCollection('images');
+        }
+
+        $sales = printUser(RoleName::Sales);
+        $withPhotos = $this->actingAs($sales)->get(route('print.production-order', $order));
+        $withoutPhotos = $this->actingAs($sales)->get(route('print.production-order', [$order, 'photos' => 0]));
+
+        expect(substr_count((string) $withPhotos->getContent(), 'class="photo"'))->toBe(4)
+            ->and(substr_count((string) $withoutPhotos->getContent(), 'class="photo"'))->toBe(0);
+    });
+
+    test('a bedroom order prints one box per piece with its notes', function () {
+        $order = ProductionOrder::factory()->sent()->create(['type' => ProductionOrderType::Bedroom]);
+        $order->items()->create(['name' => 'Wardrobe', 'quantity' => 1, 'notes' => 'Three doors']);
+        $order->items()->create(['name' => 'Bed', 'quantity' => 1, 'notes' => 'Storage base']);
+
+        $response = $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.production-order', [$order, 'lang' => 'en']));
+
+        $response->assertSeeInOrder(['Wardrobe', 'Three doors', 'Bed', 'Storage base']);
+        expect(substr_count((string) $response->getContent(), 'class="box"'))->toBe(2);
+    });
+});
+
+describe('price list', function () {
+    test('lists only what is on display, grouped by category', function () {
+        $sofa = FurnitureModel::factory()->create(['name' => 'Milano', 'category' => ProductCategory::LivingRooms]);
+        $table = FurnitureModel::factory()->create(['name' => 'Oak round', 'category' => ProductCategory::Tables]);
+        $gone = FurnitureModel::factory()->create(['name' => 'Sold model', 'category' => ProductCategory::Tables]);
+
+        ShowroomDisplayItem::factory()->create(['furniture_model_id' => $table->id, 'color' => 'Natural', 'price' => '900.00']);
+        ShowroomDisplayItem::factory()->create(['furniture_model_id' => $sofa->id, 'color' => 'Sage', 'price' => '2500.00']);
+        ShowroomDisplayItem::factory()->sold()->create(['furniture_model_id' => $gone->id]);
+
+        $this->actingAs(printUser(RoleName::Accounting))
+            ->get(route('print.showroom-price-list', ['lang' => 'en']))
+            ->assertOk()
+            ->assertSeeInOrder(['Living rooms', 'Milano', 'Sage', '$2,500.00', 'Tables', 'Oak round', 'Natural', '$900.00'])
+            ->assertDontSee('Sold model');
+    });
+
+    test('never shows cost prices, even to an admin', function () {
+        $model = FurnitureModel::factory()->create(['set_cost_price' => '1234.56']);
+        ShowroomDisplayItem::factory()->create(['furniture_model_id' => $model->id]);
+        $admin = printUser(RoleName::Admin);
+
+        expect($admin->can(PermissionName::ModelsViewCost->value))->toBeTrue();
+
+        $this->actingAs($admin)->get(route('print.showroom-price-list'))->assertDontSee('1,234.56');
+    });
+});

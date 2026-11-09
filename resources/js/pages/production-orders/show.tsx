@@ -21,6 +21,7 @@ import { InfoCard, InfoItem } from '@/components/info-card';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PhoneLink } from '@/components/phone-link';
+import { PrintMenu } from '@/components/print-menu';
 import { ProductionOrderCancelDialog } from '@/components/production-orders/production-order-cancel-dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ProductionOrderReviewBanner } from '@/components/production-orders/production-order-review-banner';
@@ -34,6 +35,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { LIVING_ROOM_SIZES } from '@/lib/catalog';
 import { show as preformShow } from '@/routes/preforms';
+import { productionOrder as printOrder } from '@/routes/print';
 import {
     destroy,
     forceDelete,
@@ -218,68 +220,86 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                     description={t(`production_orders.types.${order.type}`)}
                     meta={<ProductionOrderStatusBadge status={order.status} />}
                     actions={
-                        showroomOrder && (
-                            <>
-                                {canSend && (
-                                    <Button
-                                        disabled={sending}
-                                        onClick={sendToFactory}
-                                    >
-                                        {sending ? (
-                                            <Spinner />
-                                        ) : (
-                                            <Send aria-hidden="true" />
-                                        )}
-                                        {t('production_orders.send')}
-                                    </Button>
-                                )}
-                                {canEdit && (
-                                    <Button
-                                        variant="outline"
-                                        onClick={() => setEditing(true)}
-                                    >
-                                        <Pencil aria-hidden="true" />
-                                        {t('common.edit')}
-                                    </Button>
-                                )}
-                                <RecordActions
-                                    name={order.model_name}
-                                    archived={deleted}
-                                    archive={
-                                        can('production_orders.delete') &&
-                                        order.sent_at === null
-                                            ? destroy(order.id)
-                                            : undefined
-                                    }
-                                    archiveDescription={t(
-                                        'production_orders.archive_description',
-                                    )}
-                                    restore={
-                                        can('production_orders.delete')
-                                            ? restore(order.id)
-                                            : undefined
-                                    }
-                                    purge={
-                                        hasRole('admin')
-                                            ? forceDelete(order.id)
-                                            : undefined
-                                    }
-                                    purgeDescription={t(
-                                        'production_orders.delete_description',
-                                    )}
-                                >
-                                    {canCancel && (
-                                        <DropdownMenuItem
-                                            variant="destructive"
-                                            onSelect={() => setCancelling(true)}
+                        <>
+                            {!deleted && (
+                                <PrintMenu
+                                    photos
+                                    actions={[
+                                        {
+                                            label: t('print.action'),
+                                            url: (query) =>
+                                                printOrder.url(order.id, {
+                                                    query,
+                                                }),
+                                        },
+                                    ]}
+                                />
+                            )}
+                            {showroomOrder && (
+                                <>
+                                    {canSend && (
+                                        <Button
+                                            disabled={sending}
+                                            onClick={sendToFactory}
                                         >
-                                            <Ban aria-hidden="true" />
-                                            {t('production_orders.cancel')}
-                                        </DropdownMenuItem>
+                                            {sending ? (
+                                                <Spinner />
+                                            ) : (
+                                                <Send aria-hidden="true" />
+                                            )}
+                                            {t('production_orders.send')}
+                                        </Button>
                                     )}
-                                </RecordActions>
-                            </>
-                        )
+                                    {canEdit && (
+                                        <Button
+                                            variant="outline"
+                                            onClick={() => setEditing(true)}
+                                        >
+                                            <Pencil aria-hidden="true" />
+                                            {t('common.edit')}
+                                        </Button>
+                                    )}
+                                    <RecordActions
+                                        name={order.model_name}
+                                        archived={deleted}
+                                        archive={
+                                            can('production_orders.delete') &&
+                                            order.sent_at === null
+                                                ? destroy(order.id)
+                                                : undefined
+                                        }
+                                        archiveDescription={t(
+                                            'production_orders.archive_description',
+                                        )}
+                                        restore={
+                                            can('production_orders.delete')
+                                                ? restore(order.id)
+                                                : undefined
+                                        }
+                                        purge={
+                                            hasRole('admin')
+                                                ? forceDelete(order.id)
+                                                : undefined
+                                        }
+                                        purgeDescription={t(
+                                            'production_orders.delete_description',
+                                        )}
+                                    >
+                                        {canCancel && (
+                                            <DropdownMenuItem
+                                                variant="destructive"
+                                                onSelect={() =>
+                                                    setCancelling(true)
+                                                }
+                                            >
+                                                <Ban aria-hidden="true" />
+                                                {t('production_orders.cancel')}
+                                            </DropdownMenuItem>
+                                        )}
+                                    </RecordActions>
+                                </>
+                            )}
+                        </>
                     }
                 />
 

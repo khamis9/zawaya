@@ -28,6 +28,8 @@ import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PhoneLink } from '@/components/phone-link';
+import { PrintMenu } from '@/components/print-menu';
+import type { PrintAction, PrintQuery } from '@/components/print-menu';
 import { PreformCancelDialog } from '@/components/preforms/preform-cancel-dialog';
 import { PreformStatusDialog } from '@/components/preforms/preform-status-dialog';
 import { RemainingAmount } from '@/components/preforms/remaining-amount';
@@ -46,6 +48,11 @@ import { toCents } from '@/lib/preforms';
 import { show as customerShow } from '@/routes/customers';
 import { destroy, edit, index, restore } from '@/routes/preforms';
 import { destroy as reinstate } from '@/routes/preforms/cancellation';
+import {
+    preform as printPreform,
+    preformOrders as printPreformOrders,
+    preformWithOrders as printPreformWithOrders,
+} from '@/routes/print';
 import {
     generate,
     send,
@@ -358,6 +365,28 @@ export default function PreformShow({
     const canUpdate = can('preforms.update') && !deleted;
     const { customer } = preform;
     const hasDiscount = toCents(preform.discount_amount) > 0;
+    const hasOrdersToPrint =
+        can('production_orders.view') && (productionOrders?.length ?? 0) > 0;
+    const printActions: [PrintAction, ...PrintAction[]] = [
+        {
+            label: t('print.action'),
+            url: (query) => printPreform.url(preform.id, { query }),
+        },
+        ...(hasOrdersToPrint
+            ? [
+                  {
+                      label: t('print.all_orders'),
+                      url: (query: PrintQuery) =>
+                          printPreformOrders.url(preform.id, { query }),
+                  },
+                  {
+                      label: t('print.preform_and_orders'),
+                      url: (query: PrintQuery) =>
+                          printPreformWithOrders.url(preform.id, { query }),
+                  },
+              ]
+            : []),
+    ];
 
     const tabs: RecordTab[] = [
         ...(can('production_orders.view')
@@ -417,6 +446,12 @@ export default function PreformShow({
                     }
                     actions={
                         <>
+                            {!deleted && (
+                                <PrintMenu
+                                    actions={printActions}
+                                    photos={hasOrdersToPrint}
+                                />
+                            )}
                             {canUpdate && preform.editable && (
                                 <>
                                     <Button

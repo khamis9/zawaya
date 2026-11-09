@@ -1,0 +1,532 @@
+/*
+ * Printed documents (resources/views/print). Black on white with thin lines,
+ * like the paper forms: no backgrounds, no heavy fills. Logical properties
+ * only, so the same rules serve Arabic (RTL) and English.
+ *
+ * Page content is 190 x 277mm. Half pages stop at 272mm in total, so a tablet
+ * browser that applies slightly larger margins still fits them on one page.
+ */
+@page {
+    size: A4 portrait;
+    margin: 10mm;
+}
+
+:root {
+    --line: 0.5pt solid #000;
+    --line-strong: 1pt solid #000;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    background: #fff;
+    color: #000;
+    font-family: 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, sans-serif;
+    font-size: 10pt;
+    line-height: 1.45;
+    -webkit-text-size-adjust: 100%;
+}
+
+:lang(ar) {
+    letter-spacing: 0;
+}
+
+h1,
+p {
+    margin: 0;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+th,
+td {
+    padding: 1mm 1.5mm;
+    border: var(--line);
+    font-weight: 400;
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+th {
+    font-weight: 600;
+}
+
+tr {
+    break-inside: avoid;
+}
+
+/* Numbers, dates and money stay left to right inside Arabic text. */
+.num {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
+}
+
+.pre-line {
+    white-space: pre-line;
+}
+
+/* The inset keeps the outer table borders inside the printable area. */
+.sheet {
+    position: relative;
+    isolation: isolate;
+    padding-inline: 0.75pt;
+    break-after: page;
+}
+
+.sheet:last-of-type {
+    break-after: auto;
+}
+
+/* On screen only: the paper preview and the buttons. */
+.toolbar {
+    display: none;
+}
+
+@media screen {
+    html,
+    body {
+        background: #e7e7e7;
+    }
+
+    .toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2mm;
+        align-items: center;
+        padding: 3mm 4mm;
+        background: #fff;
+        border-block-end: var(--line);
+    }
+
+    .toolbar a,
+    .toolbar button {
+        min-height: 44px;
+        padding: 2mm 4mm;
+        border: var(--line);
+        border-radius: 2mm;
+        background: #fff;
+        color: #000;
+        font: inherit;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    .toolbar button {
+        border-color: #000;
+        font-weight: 600;
+    }
+
+    .sheet {
+        width: 210mm;
+        min-height: 297mm;
+        margin: 6mm auto;
+        padding: 10mm;
+        background: #fff;
+    }
+}
+
+/* Photos: black and white, always whole. */
+.photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    object-fit: contain;
+    filter: grayscale(1);
+}
+
+.photos {
+    position: relative;
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 1.5mm;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.photos-2,
+.photos-3,
+.photos-4 {
+    grid-template-columns: 1fr 1fr;
+}
+
+.photos-more {
+    position: absolute;
+    inset-block-end: 0;
+    inset-inline-end: 0;
+    padding: 0 1mm;
+    background: #fff;
+    font-size: 8pt;
+}
+
+/* Marks that keep a reprint from being mistaken for the original. */
+.mark {
+    padding: 1.5mm;
+    border: var(--line-strong);
+    font-size: 14pt;
+    font-weight: 700;
+    text-align: center;
+}
+
+/* Light grey text across the document: unmistakable, and almost no toner. */
+.watermark {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    color: #d4d4d4;
+    font-size: 72pt;
+    font-weight: 700;
+    pointer-events: none;
+    /* Browsers darken light text when printing unless told not to. */
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+.watermark span {
+    transform: rotate(-28deg);
+}
+
+.mark-note {
+    font-size: 9.5pt;
+    font-weight: 400;
+}
+
+/* Preform */
+.preform-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36mm;
+    gap: 2mm 6mm;
+    align-items: center;
+    margin-block-end: 3mm;
+}
+
+.preform-top {
+    display: grid;
+    grid-template-columns: 62% minmax(0, 1fr);
+    align-items: center;
+}
+
+.preform-title {
+    font-size: 15pt;
+    font-weight: 700;
+    text-align: center;
+}
+
+.brand {
+    grid-row: span 2;
+    width: 34mm;
+    justify-self: center;
+}
+
+.field {
+    display: flex;
+    gap: 2mm;
+    align-items: baseline;
+    margin-block-end: 1.5mm;
+}
+
+.field b {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.field span.value {
+    flex: 1;
+    min-height: 5.5mm;
+    min-width: 0;
+    border-block-end: var(--line);
+}
+
+.field-row {
+    display: grid;
+    grid-template-columns: 62% minmax(0, 1fr);
+    gap: 4mm;
+}
+
+.lines th {
+    text-align: center;
+}
+
+.lines .line-model {
+    font-weight: 600;
+}
+
+.lines .line-sub {
+    font-size: 9pt;
+    font-weight: 400;
+}
+
+.lines .price {
+    text-align: center;
+}
+
+/* The totals never stand alone: the last rows go with them. */
+.lines,
+.lines tbody tr:nth-last-child(-n + 3) {
+    break-after: avoid;
+}
+
+.filler td {
+    padding: 0;
+    border-block: 0;
+}
+
+.totals-block {
+    break-inside: avoid;
+}
+
+.totals {
+    margin-block-start: -0.5pt;
+}
+
+.totals th {
+    text-align: start;
+}
+
+.totals .price {
+    text-align: center;
+    font-weight: 600;
+}
+
+.totals .signature td,
+.totals .signature th {
+    height: 13mm;
+    vertical-align: middle;
+}
+
+/* Production orders */
+.halves {
+    display: flex;
+    flex-direction: column;
+    gap: 8mm;
+}
+
+.half {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    height: 132mm;
+    border: var(--line);
+}
+
+.half.full-page {
+    height: auto;
+    min-height: 132mm;
+}
+
+.form th,
+.form td {
+    vertical-align: middle;
+}
+
+.half .form th:first-child,
+.half .form td:first-child {
+    border-inline-start: 0;
+}
+
+.half .form th:last-child,
+.half .form td:last-child {
+    border-inline-end: 0;
+}
+
+.half .form tr:first-child th {
+    border-block-start: 0;
+}
+
+.form-title {
+    font-size: 13pt;
+    font-weight: 700;
+    text-align: center;
+}
+
+.form .marks {
+    padding: 0;
+}
+
+.form .mark {
+    border: 0;
+    border-block: var(--line-strong);
+    font-size: 13pt;
+}
+
+.half-body {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 66% 34%;
+    min-height: 0;
+}
+
+.details {
+    display: flex;
+    flex-direction: column;
+    gap: 2mm;
+    min-height: 0;
+    padding: 1.5mm;
+}
+
+.details .photos {
+    flex: 1;
+    min-height: 34mm;
+}
+
+.full-page .details .photos {
+    flex: none;
+    height: 70mm;
+}
+
+.size-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: 100%;
+}
+
+.size-grid > * {
+    min-width: 0;
+    border-inline-start: var(--line);
+    text-align: center;
+}
+
+.size-grid > :first-child {
+    border-inline-start: 0;
+}
+
+.size-labels {
+    font-size: 8.5pt;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+.size-heading {
+    padding: 0;
+}
+
+.size-labels > * {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1mm 0.5mm;
+}
+
+.size-quantity {
+    padding-block-start: 2mm;
+    font-size: 15pt;
+    font-weight: 700;
+}
+
+.half-sizes {
+    border-inline-start: var(--line);
+}
+
+.form .box {
+    padding: 0;
+    vertical-align: top;
+}
+
+.box-head {
+    display: flex;
+    gap: 3mm;
+    justify-content: space-between;
+    min-height: 8mm;
+    padding: 1mm 1.5mm;
+    border-block-end: var(--line);
+    font-weight: 600;
+}
+
+.box-body {
+    padding: 1.5mm;
+}
+
+.box .photos {
+    height: 30mm;
+    margin: 0 1.5mm 1.5mm;
+}
+
+.rows-1 .box,
+.rows-2 .box {
+    height: 105mm;
+}
+
+.rows-3 .box {
+    height: 74mm;
+}
+
+.rows-many .box {
+    height: 58mm;
+}
+
+.after-table {
+    margin-block-start: -0.5pt;
+    border: var(--line);
+}
+
+.after-table .photos {
+    flex: none;
+    height: 60mm;
+}
+
+.heading-small {
+    font-size: 9pt;
+    font-weight: 600;
+}
+
+/* Showroom price list */
+.list-head {
+    display: flex;
+    gap: 6mm;
+    align-items: center;
+    justify-content: space-between;
+    margin-block-end: 4mm;
+}
+
+.list-head .brand {
+    width: 28mm;
+}
+
+.list-head h1 {
+    font-size: 14pt;
+    font-weight: 700;
+    text-align: center;
+}
+
+.price-list {
+    margin-block-end: 5mm;
+}
+
+.price-list .category {
+    font-size: 11pt;
+    font-weight: 700;
+}
+
+.price-list td {
+    vertical-align: middle;
+}
+
+.price-list .thumb {
+    height: 18mm;
+    padding: 0.5mm;
+}
+
+.price-list .price {
+    font-weight: 600;
+    text-align: center;
+}
