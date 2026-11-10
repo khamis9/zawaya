@@ -70,9 +70,15 @@
                 window.addEventListener('load', function () {
                     (document.fonts ? document.fonts.ready : Promise.resolve()).then(function () {
                         fillShortDocuments();
-                        window.setTimeout(function () {
-                            window.print();
-                        }, 200);
+                        // Read by the server-side PDF render (PdfRenderer): the layout is final.
+                        document.documentElement.dataset.ready = '1';
+
+                        // A browser driven by a program (the PDF render) has no dialog to open.
+                        if (!navigator.webdriver) {
+                            window.setTimeout(function () {
+                                window.print();
+                            }, 200);
+                        }
                     });
                 });
             })();

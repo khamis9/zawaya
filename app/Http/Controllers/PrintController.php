@@ -10,6 +10,8 @@ use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\User;
 use App\Support\DeliverySchedule;
+use App\Support\PdfRenderer;
+use App\Support\PhpIni;
 use App\Support\PrintSheet;
 use App\Support\ProductionOrderSheets;
 use App\Support\ShowroomOrderLog;
@@ -18,21 +20,29 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Arr;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Throwable;
 
 /**
  * Print-only pages. Each action builds a list of sheets and renders them with
  * print/job.blade.php, which opens the browser's print dialog by itself.
  * Whoever can view a document can print it: the routes carry the permissions,
  * and the factory only ever reaches orders that were sent.
+ *
+ * Every page can also come back as a PDF (`?format=pdf`, `&download=1` to save
+ * it): the same action, permission and options, rendered by Chromium on the
+ * server. iOS prints a PDF exactly, which its own print page does not manage.
  */
 class PrintController extends Controller
 {
-    public function preform(Preform $preform): View
+    public function preform(Preform $preform): View|Response
     {
-        return $this->job($this->preformTitle($preform), [$this->preformSheet($preform)]);
+        return $this->job($this->preformTitle($preform), [$this->preformSheet($preform)], filename: 'preform-'.$preform->number);
     }
 
-    public function preformOrders(Request $request, Preform $preform): View
+    public function preformOrders(Request $request, Preform $preform): View|Response
     {
         $orders = $this->ordersOf($preform, $request);
 
@@ -42,19 +52,21 @@ class PrintController extends Controller
             __('print.production_orders_title').' '.$preform->displayNumber(),
             ProductionOrderSheets::for($orders, $this->withPhotos($request)),
             photosOption: true,
+            filename: 'production-orders-preform-'.$preform->number,
         );
     }
 
-    public function preformWithOrders(Request $request, Preform $preform): View
+    public function preformWithOrders(Request $request, Preform $preform): View|Response
     {
         return $this->job(
             $this->preformTitle($preform),
             [$this->preformSheet($preform), ...ProductionOrderSheets::for($this->ordersOf($preform, $request), $this->withPhotos($request))],
             photosOption: true,
+            filename: 'preform-'.$preform->number.'-with-orders',
         );
     }
 
-    public function productionOrder(Request $request, ProductionOrder $order): View
+    public function productionOrder(Request $request, ProductionOrder $order): View|Response
     {
         $printable = $this->visibleOrders($request)->whereKey($order->id)->firstOrFail();
 
@@ -62,6 +74,7 @@ class PrintController extends Controller
             __('print.production_order_title').' #'.$printable->preform?->number,
             ProductionOrderSheets::for([$printable], $this->withPhotos($request)),
             photosOption: true,
+            filename: 'production-order-'.$printable->id,
         );
     }
 
@@ -69,7 +82,7 @@ class PrintController extends Controller
      * Orders picked on the list, in the order they were picked. Any the viewer
      * can't reach are left out.
      */
-    public function productionOrders(Request $request): View
+    public function productionOrders(Request $request): View|Response
     {
         /** @var array{ids: list<int|string>} $input */
         $input = $request->validate([
@@ -88,6 +101,7 @@ class PrintController extends Controller
             __('print.production_orders_title'),
             ProductionOrderSheets::for($orders, $this->withPhotos($request)),
             photosOption: true,
+            filename: 'production-orders',
         );
     }
 
@@ -95,7 +109,7 @@ class PrintController extends Controller
      * The showroom orders log as filtered on screen, on landscape paper and
      * grouped by delivery date.
      */
-    public function showroomOrdersLog(Request $request): View
+    public function showroomOrdersLog(Request $request): View|Response
     {
         $orders = ShowroomOrderLog::table($request)->rows(1000);
 
@@ -105,7 +119,7 @@ class PrintController extends Controller
                 'total' => $orders->count(),
                 'date' => now(),
             ]),
-        ], orientation: 'landscape');
+        ], orientation: 'landscape', filename: 'showroom-orders-log-'.today()->toDateString());
     }
 
     /**
@@ -113,7 +127,7 @@ class PrintController extends Controller
      * Amounts to collect are left out when asked, and never go to someone who
      * may not see preforms.
      */
-    public function deliverySheet(Request $request): View
+    public function deliverySheet(Request $request): View|Response
     {
         $requested = $request->query('date');
         $date = is_string($requested) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $requested) === 1 && strtotime($requested) !== false
@@ -130,13 +144,13 @@ class PrintController extends Controller
                 'deliveries' => DeliverySchedule::withDetails(DeliverySchedule::onDay($date))->get(),
                 'amounts' => $amounts,
             ]),
-        ], amountsOption: $mayShowAmounts);
+        ], amountsOption: $mayShowAmounts, filename: 'delivery-sheet-'.$date);
     }
 
     /**
      * Everything on the showroom floor today, grouped by category.
      */
-    public function showroomPriceList(): View
+    public function showroomPriceList(): View|Response
     {
         $items = ShowroomDisplayItem::query()
             ->where('status', DisplayStatus::OnDisplay)
@@ -154,14 +168,23 @@ class PrintController extends Controller
 
         return $this->job(__('print.price_list_title'), [
             new PrintSheet('print.showroom-price-list', ['groups' => $groups, 'date' => now()]),
-        ]);
+        ], filename: 'showroom-price-list-'.today()->toDateString());
     }
 
     /**
+     * The print page, or its PDF when asked for. The action has already
+     * checked permissions and that there is something to print by now, so the
+     * PDF can't show anything the page would not.
+     *
      * @param  list<PrintSheet>  $sheets
+     * @param  string  $filename  The PDF's name without the extension.
      */
-    private function job(string $title, array $sheets, bool $photosOption = false, string $orientation = 'portrait', bool $amountsOption = false): View
+    private function job(string $title, array $sheets, string $filename, bool $photosOption = false, string $orientation = 'portrait', bool $amountsOption = false): View|Response
     {
+        if (request()->query('format') === 'pdf') {
+            return $this->pdf(request(), $filename);
+        }
+
         return view('print.job', [
             'title' => $title,
             'sheets' => $sheets,
@@ -171,6 +194,56 @@ class PrintController extends Controller
             'withAmounts' => request()->query('amounts') !== '0',
             'orientation' => $orientation,
         ]);
+    }
+
+    /**
+     * Chromium opens this same URL (without `format` and `download`) as the
+     * signed-in person, on the host the request came in on, so photos and
+     * fonts load from where the visitor got them.
+     */
+    private function pdf(Request $request, string $filename): Response
+    {
+        $settings = config('zawaya.pdf');
+
+        $this->allowEnoughMemoryAndTime($settings['memory_limit'], $settings['timeout']);
+
+        $query = Arr::except($request->query(), ['format', 'download']);
+        $base = rtrim($settings['base_url'] ?: $request->getSchemeAndHttpHost(), '/');
+        $page = $request->getBaseUrl().$request->getPathInfo().($query === [] ? '' : '?'.http_build_query($query));
+
+        try {
+            $pdf = app(PdfRenderer::class)->render($base.$page, (string) $request->headers->get('Cookie', ''));
+        } catch (Throwable $exception) {
+            report($exception);
+
+            // The same document through the browser's own print page.
+            return response()->view('print.pdf-failed', ['printUrl' => $page], 500);
+        }
+
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => HeaderUtils::makeDisposition(
+                $request->boolean('download') ? HeaderUtils::DISPOSITION_ATTACHMENT : HeaderUtils::DISPOSITION_INLINE,
+                $filename.'.pdf',
+            ),
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /**
+     * Chromium runs in its own process, but its answer (a base64 PDF, photos
+     * included) passes through PHP, and a slow render must not hit the web
+     * server's time limit first.
+     */
+    private function allowEnoughMemoryAndTime(string $memory, int $timeout): void
+    {
+        $current = PhpIni::bytes('memory_limit');
+
+        if ($current !== -1 && $current < PhpIni::parse($memory)) {
+            ini_set('memory_limit', $memory);
+        }
+
+        set_time_limit($timeout + 15);
     }
 
     private function preformTitle(Preform $preform): string

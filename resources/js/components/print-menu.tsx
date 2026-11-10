@@ -1,4 +1,4 @@
-import { ChevronDown, Printer } from 'lucide-react';
+import { ChevronDown, FileDown, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -10,8 +10,12 @@ import {
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
     DropdownMenuSeparator,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useIsIos } from '@/hooks/use-is-ios';
 import { useTranslation } from '@/hooks/use-translation';
 
 /** Query parameters every print route understands. Arabic is the default. */
@@ -20,6 +24,10 @@ export type PrintQuery = {
     photos?: 0;
     amounts?: 0;
     cancelled?: 1;
+    /** The same document as a PDF, rendered on the server. */
+    format?: 'pdf';
+    /** With `format: 'pdf'`: save the file instead of showing it. */
+    download?: 1;
 };
 
 export type PrintAction = {
@@ -44,6 +52,10 @@ type PrintMenuProps = {
  * real link to a print page, which opens in a new tab and brings up the print
  * dialog by itself; a link (rather than window.open) is what tablets reliably
  * allow. Logical classes keep it mirrored in Arabic.
+ *
+ * "Download PDF" asks the server for the same page as a PDF. On iPhone and iPad
+ * every print action opens that PDF instead, because Safari prints a PDF exactly
+ * but lays its own margins and page breaks over a web page.
  */
 export function PrintMenu({
     actions,
@@ -52,6 +64,7 @@ export function PrintMenu({
     cancelled = false,
 }: PrintMenuProps) {
     const { t } = useTranslation();
+    const isIos = useIsIos();
     const [language, setLanguage] = useState<'ar' | 'en'>('ar');
     const [withoutPhotos, setWithoutPhotos] = useState(false);
     const [withoutAmounts, setWithoutAmounts] = useState(false);
@@ -65,6 +78,11 @@ export function PrintMenu({
         ...(cancelled && withCancelled ? { cancelled: 1 as const } : {}),
     };
 
+    const pdfQuery: PrintQuery = { ...query, format: 'pdf' };
+    // iOS prints the PDF; everywhere else the print page.
+    const printUrl = (action: PrintAction): string =>
+        action.url(isIos ? pdfQuery : query);
+
     return (
         <div className="inline-flex items-stretch overflow-hidden rounded-lg border border-input bg-card shadow-xs">
             <Button
@@ -72,7 +90,7 @@ export function PrintMenu({
                 variant="ghost"
                 className="rounded-none focus-visible:ring-inset"
             >
-                <a href={primary.url(query)} target="_blank" rel="noopener">
+                <a href={printUrl(primary)} target="_blank" rel="noopener">
                     <Printer aria-hidden="true" />
                     {primary.label}
                 </a>
@@ -93,7 +111,7 @@ export function PrintMenu({
                     {others.map((action) => (
                         <DropdownMenuItem key={action.label} asChild>
                             <a
-                                href={action.url(query)}
+                                href={printUrl(action)}
                                 target="_blank"
                                 rel="noopener"
                             >
@@ -103,6 +121,46 @@ export function PrintMenu({
                         </DropdownMenuItem>
                     ))}
                     {others.length > 0 && <DropdownMenuSeparator />}
+                    {actions.length === 1 ? (
+                        <DropdownMenuItem asChild>
+                            <a
+                                href={primary.url({
+                                    ...pdfQuery,
+                                    download: 1,
+                                })}
+                                download
+                            >
+                                <FileDown aria-hidden="true" />
+                                {t('print.download_pdf')}
+                            </a>
+                        </DropdownMenuItem>
+                    ) : (
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger>
+                                <FileDown aria-hidden="true" />
+                                {t('print.download_pdf')}
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                                {actions.map((action) => (
+                                    <DropdownMenuItem
+                                        key={action.label}
+                                        asChild
+                                    >
+                                        <a
+                                            href={action.url({
+                                                ...pdfQuery,
+                                                download: 1,
+                                            })}
+                                            download
+                                        >
+                                            {action.label}
+                                        </a>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                    )}
+                    <DropdownMenuSeparator />
                     <DropdownMenuLabel>{t('print.language')}</DropdownMenuLabel>
                     <DropdownMenuRadioGroup
                         value={language}

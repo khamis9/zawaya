@@ -9,7 +9,15 @@ class PhpIni
 {
     public static function bytes(string $setting): int
     {
-        $value = trim((string) ini_get($setting));
+        return self::parse((string) ini_get($setting));
+    }
+
+    /**
+     * A size written the way php.ini writes it ("512M", "2G", "-1").
+     */
+    public static function parse(string $size): int
+    {
+        $value = trim($size);
         $number = (int) $value;
 
         return match (strtolower(substr($value, -1))) {

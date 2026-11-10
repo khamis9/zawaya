@@ -14,9 +14,11 @@ use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\User;
+use App\Support\PdfRenderer;
 use App\Support\ProductionOrderSheets;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
@@ -492,5 +494,212 @@ describe('one sheet per page on any device', function () {
 
         // Landscape A4 has only 190mm of height to work with, portrait 277mm.
         expect(collect($heights[1])->map(fn (string $height): float => (float) $height)->max())->toBeLessThanOrEqual(190);
+    });
+});
+
+/**
+ * Stands in for headless Chromium. Returns what the renderer was asked for.
+ *
+ * @return object{url: ?string, cookie: ?string}
+ */
+function fakePdfRenderer(): object
+{
+    $asked = (object) ['url' => null, 'cookie' => null];
+
+    test()->mock(PdfRenderer::class, function ($mock) use ($asked) {
+        $mock->shouldReceive('render')->andReturnUsing(function (string $url, string $cookie) use ($asked): string {
+            $asked->url = $url;
+            $asked->cookie = $cookie;
+
+            return '%PDF-1.7 fake';
+        });
+    });
+
+    return $asked;
+}
+
+describe('pdf', function () {
+    test('a preform comes back as a PDF named after its number, shown or saved', function () {
+        $asked = fakePdfRenderer();
+        $preform = preformWithPriceLine();
+        $sales = printUser(RoleName::Sales);
+
+        $shown = $this->actingAs($sales)->get(route('print.preform', [$preform, 'format' => 'pdf']));
+
+        $shown->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        expect($shown->getContent())->toStartWith('%PDF')
+            ->and($shown->headers->get('Content-Disposition'))->toBe('inline; filename=preform-'.$preform->number.'.pdf');
+
+        $saved = $this->actingAs($sales)->get(route('print.preform', [$preform, 'format' => 'pdf', 'download' => 1]));
+
+        expect($saved->headers->get('Content-Disposition'))->toBe('attachment; filename=preform-'.$preform->number.'.pdf');
+        expect($asked->url)->toBe(url('/print/preforms/'.$preform->id));
+    });
+
+    test('Chromium is sent to the same print page, with the visitor session and every option but the PDF ones', function () {
+        $asked = fakePdfRenderer();
+        $preform = Preform::factory()->create();
+        ProductionOrder::factory()->sent()->for($preform)->create();
+
+        $this->actingAs(printUser(RoleName::Admin))
+            ->withHeader('Cookie', 'zawaya_session=abc123')
+            ->get(route('print.preform-orders', [$preform, 'format' => 'pdf', 'download' => 1, 'lang' => 'en', 'photos' => 0, 'cancelled' => 1]))
+            ->assertOk();
+
+        expect($asked->cookie)->toBe('zawaya_session=abc123');
+
+        parse_str((string) parse_url((string) $asked->url, PHP_URL_QUERY), $query);
+
+        expect(parse_url((string) $asked->url, PHP_URL_PATH))->toBe('/print/preforms/'.$preform->id.'/production-orders')
+            ->and($query)->toBe(['lang' => 'en', 'photos' => '0', 'cancelled' => '1']);
+    });
+
+    test('a picked batch and the delivery sheet keep their parameters', function () {
+        $asked = fakePdfRenderer();
+        $order = ProductionOrder::factory()->sent()->create();
+        $admin = printUser(RoleName::Admin);
+
+        $this->actingAs($admin)->get(route('print.production-orders', ['ids' => [$order->id], 'format' => 'pdf']))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+        parse_str((string) parse_url((string) $asked->url, PHP_URL_QUERY), $query);
+        expect($query)->toBe(['ids' => [(string) $order->id]]);
+
+        $sheet = $this->actingAs($admin)->get(route('print.delivery-sheet', ['date' => '2026-11-10', 'amounts' => 0, 'format' => 'pdf']));
+        expect($sheet->headers->get('Content-Disposition'))->toBe('inline; filename=delivery-sheet-2026-11-10.pdf');
+        parse_str((string) parse_url((string) $asked->url, PHP_URL_QUERY), $query);
+        expect($query)->toBe(['date' => '2026-11-10', 'amounts' => '0']);
+    });
+
+    test('files are named after what they hold', function () {
+        fakePdfRenderer();
+        $admin = printUser(RoleName::Admin);
+        $preform = Preform::factory()->create(['number' => 16]);
+        $order = ProductionOrder::factory()->sent()->for($preform)->create();
+
+        $names = collect([
+            route('print.preform-orders', [$preform, 'format' => 'pdf']) => 'production-orders-preform-16',
+            route('print.preform-with-orders', [$preform, 'format' => 'pdf']) => 'preform-16-with-orders',
+            route('print.production-order', [$order, 'format' => 'pdf']) => 'production-order-'.$order->id,
+            route('print.showroom-orders-log', ['format' => 'pdf']) => 'showroom-orders-log-'.today()->toDateString(),
+            route('print.showroom-price-list', ['format' => 'pdf']) => 'showroom-price-list-'.today()->toDateString(),
+        ]);
+
+        foreach ($names as $url => $name) {
+            expect($this->actingAs($admin)->get($url)->headers->get('Content-Disposition'))->toBe('inline; filename='.$name.'.pdf');
+        }
+    });
+
+    test('the PDF is made on the host the request came in on, so photos and fonts load from there', function () {
+        $asked = fakePdfRenderer();
+        $preform = Preform::factory()->create();
+        $sales = printUser(RoleName::Sales);
+
+        $this->actingAs($sales)->get('http://192.168.1.20:8000/print/preforms/'.$preform->id.'?format=pdf')->assertOk();
+
+        expect($asked->url)->toBe('http://192.168.1.20:8000/print/preforms/'.$preform->id);
+
+        config(['zawaya.pdf.base_url' => 'http://127.0.0.1']);
+        $this->actingAs($sales)->get('http://192.168.1.20:8000/print/preforms/'.$preform->id.'?format=pdf')->assertOk();
+
+        expect($asked->url)->toBe('http://127.0.0.1/print/preforms/'.$preform->id);
+    });
+
+    test('a PDF needs the same permission as its print page', function (string $route, Closure $parameters) {
+        $asked = fakePdfRenderer();
+        $pdf = [...$parameters(), 'format' => 'pdf'];
+
+        $this->get(route($route, $pdf))->assertRedirect(route('login'));
+
+        // A user with no role can print nothing.
+        $this->actingAs(User::factory()->create())->get(route($route, $pdf))->assertForbidden();
+
+        expect($asked->url)->toBeNull();
+    })->with([
+        'preform' => ['print.preform', fn () => ['preform' => Preform::factory()->create()]],
+        'orders of a preform' => ['print.preform-orders', fn () => ['preform' => Preform::factory()->create()]],
+        'preform with orders' => ['print.preform-with-orders', fn () => ['preform' => Preform::factory()->create()]],
+        'one order' => ['print.production-order', fn () => ['order' => ProductionOrder::factory()->sent()->create()]],
+        'picked orders' => ['print.production-orders', fn () => ['ids' => [1]]],
+        'orders log' => ['print.showroom-orders-log', fn () => []],
+        'delivery sheet' => ['print.delivery-sheet', fn () => []],
+        'price list' => ['print.showroom-price-list', fn () => []],
+    ]);
+
+    test('the factory gets the PDF of a sent order only, and never one of a preform', function () {
+        $asked = fakePdfRenderer();
+        $factory = printUser(RoleName::Factory);
+        $sent = ProductionOrder::factory()->sent()->create();
+        $draft = ProductionOrder::factory()->create();
+
+        $this->actingAs($factory)->get(route('print.preform', [$sent->preform, 'format' => 'pdf']))->assertForbidden();
+        $this->actingAs($factory)->get(route('print.production-order', [$draft, 'format' => 'pdf']))->assertNotFound();
+        expect($asked->url)->toBeNull();
+
+        $this->actingAs($factory)->get(route('print.production-order', [$sent, 'format' => 'pdf']))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf');
+
+        // Chromium opens the page as the factory, so it is the page without prices.
+        expect($asked->url)->toBe(url('/print/production-orders/'.$sent->id));
+    });
+
+    test('someone who may not see preforms never gets amounts in the delivery PDF either', function () {
+        $asked = fakePdfRenderer();
+        Preform::factory()->create(['delivery_date' => '2026-11-12', 'total' => '777.00']);
+        $driver = User::factory()->create();
+        $driver->givePermissionTo(PermissionName::DeliveriesView->value);
+
+        $this->actingAs($driver)->get(route('print.delivery-sheet', ['date' => '2026-11-12', 'format' => 'pdf']))->assertOk();
+
+        // The page Chromium opens is the one that decides, and it leaves amounts off for this person.
+        $this->actingAs($driver)->get((string) $asked->url)->assertOk()->assertDontSee('$777.00');
+    });
+
+    test('nothing to print is still a 404, before any rendering', function () {
+        $asked = fakePdfRenderer();
+        $preform = Preform::factory()->create();
+
+        $this->actingAs(printUser(RoleName::Admin))
+            ->get(route('print.preform-orders', [$preform, 'format' => 'pdf']))
+            ->assertNotFound();
+
+        expect($asked->url)->toBeNull();
+    });
+
+    test('when rendering fails the person is told, in the print language, and offered the print page', function () {
+        Exceptions::fake();
+        $this->mock(PdfRenderer::class, fn ($mock) => $mock->shouldReceive('render')->andThrow(new RuntimeException('Chromium timed out')));
+        $preform = Preform::factory()->create();
+        $sales = printUser(RoleName::Sales);
+
+        $this->actingAs($sales)
+            ->get(route('print.preform', [$preform, 'format' => 'pdf', 'download' => 1, 'lang' => 'en']))
+            ->assertStatus(500)
+            ->assertSee('The PDF could not be made')
+            ->assertSee('Open the print page instead')
+            ->assertSee('href="/print/preforms/'.$preform->id.'?lang=en"', false);
+
+        Exceptions::assertReported(RuntimeException::class);
+    });
+
+    test('the failure notice is in Arabic unless the print is in English', function () {
+        Exceptions::fake();
+        $this->mock(PdfRenderer::class, fn ($mock) => $mock->shouldReceive('render')->andThrow(new RuntimeException('Chromium timed out')));
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.preform', [Preform::factory()->create(), 'format' => 'pdf']))
+            ->assertStatus(500)
+            ->assertSee('تعذّر إنشاء ملف PDF');
+    });
+
+    test('the print page itself is unchanged, and tells the PDF render when it is ready', function () {
+        $preform = Preform::factory()->create();
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.preform', $preform))
+            ->assertOk()
+            ->assertSee('data-sheet', false)
+            ->assertSee("dataset.ready = '1'", false);
     });
 });

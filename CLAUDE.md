@@ -31,7 +31,7 @@ Product categories: living rooms (صالونات), bedrooms (غرف نوم), din
 
 ## Stack
 
-- Laravel 13 (PHP 8.4), PostgreSQL, Fortify (login, 2FA, password confirmation), spatie/laravel-permission v8, spatie/laravel-activitylog v5, spatie/laravel-medialibrary v11 (photos, GD driver), Pest 5, Larastan, Pint.
+- Laravel 13 (PHP 8.4), PostgreSQL, Fortify (login, 2FA, password confirmation), spatie/laravel-permission v8, spatie/laravel-activitylog v5, spatie/laravel-medialibrary v11 (photos, GD driver), spatie/browsershot v5 (PDF through headless Chromium and Puppeteer), Pest 5, Larastan, Pint.
 - Inertia v3 + React 19 + TypeScript, Tailwind CSS v4, shadcn/ui (new-york, Radix), Wayfinder, TanStack Table v9, react-hook-form + zod v4, react-day-picker v10 (calendar), sonner.
 - Tooling: Vite+ (`vp`): Oxlint (lint) and Oxfmt (format) stand in for ESLint and Prettier. Fonts are self-hosted through the Laravel Vite fonts plugin.
 - On this Windows machine, run PHP/Composer/Artisan from **PowerShell**: it resolves Herd's PHP 8.4, while Git Bash resolves an older PHP 8.2.
@@ -62,8 +62,10 @@ app/Http/Resources/        API resources for Inertia props (JsonResource::withou
 app/Support/               TableQuery (server tables), Money (integer-cents arithmetic), Phone, SearchText,
                            ActivityHistory, Toast, UserSessions, PhpIni, PrintSheet, PrintFormat,
                            ProductionOrderSheets (two living-room orders per page), LineSummary (a line in a few
-                           words), ShowroomOrderLog (the log's table definition), DeliverySchedule (day order, overdue)
-config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD)
+                           words), ShowroomOrderLog (the log's table definition), DeliverySchedule (day order, overdue),
+                           PdfRenderer (Browsershot: a print page → PDF)
+config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD), PDF rendering
+                           (BROWSERSHOT_* env vars)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
 database/seeders/          RolesAndPermissionsSeeder, AdminUserSeeder (idempotent); DemoSeeder (local only) with
                            Support/DemoCatalog (sample models) and Support/DemoPhotos (GD-drawn placeholder photos)
@@ -189,7 +191,16 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Page breaks.** `thead` repeats by itself; rows have `break-inside: avoid`. Keep a block whole with a wrapper using `break-inside: avoid` (never `tfoot`, which repeats on every page). An element with `data-fills-page` and a `data-filler` row stretches to the page bottom when it fits on one page, as the preform does. Cancelled documents get `print.partials.watermark` (needs `print-color-adjust: exact`, or the browser darkens it).
   - **Living-room halves.** `ProductionOrderSheets` pairs living-room orders two per A4 page, keeping their order. An order estimated not to fit in a half (details length, wrapped header, marks, photos) takes a full page rather than being cut off; if the half-page layout changes, re-check `HALF_PAGE_LINES*` against a generated PDF.
   - **Print options** are query parameters every `PrintMenu` understands: `lang=en`, `photos=0`, `amounts=0` (delivery sheet), `cancelled=1` (a preform's batch includes cancelled orders; off by default). `PrintMenu` is one joined split button (main action, divider, options arrow) built with logical classes, so it mirrors in RTL; add options through its `photos` / `amounts` / `cancelled` props rather than new controls.
-  - **Marks.** Production order prints carry a Draft mark (not yet sent), Updated after sending and Cancelled (also a watermark). "Print all" skips cancelled orders; a single cancelled order still prints from its own page. A job can be `landscape` (`PrintController::job(..., orientation: 'landscape')`).
+  - **Server-side PDF** (`PdfRenderer`, `?format=pdf`): iOS/iPadOS Safari applies its own margins and page breaks to a web page but prints a PDF exactly, and we can't test Safari here, so every print page can also come back as a PDF rendered by headless Chromium. Nothing is laid out twice: the PDF *is* the print page.
+  - **Same route, same everything.** Add `?format=pdf` to any `print.*` URL (`&download=1` for an attachment instead of inline). The action runs as usual (permission, 404 when there is nothing to print, the factory's sent-only rule), then `PrintController::job()` returns the PDF instead of the view. Chromium opens the same URL without `format`/`download`, carrying the visitor's session cookie, so it gets exactly what that person would see (no prices for the factory, no amounts without `preforms.view`) and every option (`lang`, `photos`, `amounts`, `cancelled`, `ids[]`, `date`). `@page` (A4 portrait or landscape, 10mm) is honoured through `preferCSSPageSize`. A new printable document needs nothing extra beyond a `filename:` for `job()`.
+  - **Host.** Chromium goes to the host the request came in on (`$request->getSchemeAndHttpHost()`), so photos and fonts load from where the visitor got them. `BROWSERSHOT_BASE_URL` overrides it when the server can't reach itself by the public address (container, proxy). The session cookie only ever goes to that host, and the browser options go through a temp file (`writeOptionsToFile`), not the command line, so a failed render never logs the cookie.
+  - **Ready flag.** `print/job.blade.php` sets `<html data-ready="1">` once fonts are in and short documents are stretched; `PdfRenderer` waits for it (and for `[data-sheet]`). The automatic `window.print()` is skipped when `navigator.webdriver` is true.
+  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`.
+  - **Failure.** The render has a timeout (`BROWSERSHOT_TIMEOUT`, 60 s; PHP's time limit is raised to match, and `memory_limit` to at least `BROWSERSHOT_MEMORY_LIMIT`). Any failure is reported and answered with `print/pdf-failed.blade.php` (500, translated into the print language, with a button to the same document's print page).
+  - **PrintMenu.** *Download PDF* (a submenu when the menu has several actions). On iOS/iPadOS (`useIsIos()`: iPhone/iPod/iPad user agents, or a touch "Mac" for iPadOS 13+) every print action opens the PDF instead of the print page; everywhere else they keep opening the print page. The first render is always non-iOS (SSR); the real answer arrives after hydration.
+  - **Needs a server that answers two requests at once** (Chromium requests the page and its assets while the first request is still waiting): Herd, or nginx/Apache with PHP-FPM. PHP's built-in server (`php artisan serve`) on Windows has one worker and times out. To check PDFs there, run a second `php artisan serve --port=8001` and call it with the header `Host: localhost:8000`, so the first server answers Chromium.
+  - **Tests** fake `PdfRenderer` (`fakePdfRenderer()` in `PrintingTest`) and check permissions, `application/pdf`, filenames, the URL and options handed to Chromium, and the failure page. After changing print layouts, check a real render by hand: a preform, a paired living-room sheet and the delivery sheet in Arabic must each be exactly 1 page.
+- **Marks.** Production order prints carry a Draft mark (not yet sent), Updated after sending and Cancelled (also a watermark). "Print all" skips cancelled orders; a single cancelled order still prints from its own page. A job can be `landscape` (`PrintController::job(..., orientation: 'landscape')`).
   - **Permissions.** Whoever can view a document can print it. The route carries the permission; `visibleOrders()` keeps the factory to sent orders. Printed orders use only what `FactoryProductionOrderResource` allows: no prices, payments or phones.
   - **Adding a printable document:** (1) a view in `resources/views/print/`, labels as `print.*` in both language files; (2) a `PrintController` action returning `$this->job($title, [new PrintSheet('print.x', [...])])`; (3) a route in the `print.` group with the module's view permission; (4) `<PrintMenu actions={[{ label, url: (query) => route.url(id, { query }) }]} />` on the page (`php artisan wayfinder:generate --with-form`); (5) a test that the permission holds and the key content appears, then check a PDF from headless Chrome (`page.pdf` with `preferCSSPageSize`) at one line and at many.
 - **Showroom orders log** (`ShowroomOrdersController`, `ShowroomOrderLog`, `pages/showroom-orders`): read-only, nothing is typed into it. Rows are active and pending preforms.
@@ -252,12 +263,26 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | areas.create | ✓ | ✓ | – | – |
 | settings.manage | ✓ | – | – | – |
 
+## Deployment
+
+- **Web:** PHP 8.4 with PHP-FPM (or any server that handles concurrent requests: see the PDF note under Printing), PostgreSQL, `php artisan migrate --force`, `php artisan storage:link`, `npm ci && npm run build`, `php artisan db:seed --force` (roles, permissions, first admin), `php artisan config:cache route:cache view:cache`.
+- **PDF rendering (Browsershot) needs Node and Chromium on the production server.**
+  - **Node.js** 20.19+ (or 22.12+; Puppeteer 25 is ESM-only) as `node` on the PHP user's `PATH`, or set `BROWSERSHOT_NODE_BINARY` (and `BROWSERSHOT_NPM_BINARY`).
+  - **Puppeteer** is a normal npm dependency (`npm ci` installs it into `node_modules`; `PdfRenderer` points Node at that folder). Install Chromium as the user that runs PHP: `npx puppeteer browsers install chrome-headless-shell` (kept in that user's `~/.cache/puppeteer`; set `PUPPETEER_CACHE_DIR` to share it). Or install the system Chromium and set `BROWSERSHOT_CHROME_PATH=/usr/bin/chromium`. Re-run it after a Puppeteer upgrade: each version wants its own Chromium build.
+  - **Linux libraries** Chromium needs, on Debian/Ubuntu: `apt install libnss3 libatk-bridge2.0-0 libcups2 libdrm2 libgbm1 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libasound2t64 libpango-1.0-0 fonts-liberation`. The print pages use the self-hosted IBM Plex Sans Arabic, so no system fonts are needed for the text.
+  - **As root / in Docker** Chromium refuses to start its sandbox: set `BROWSERSHOT_NO_SANDBOX=true` (better: run PHP as a normal user).
+  - **PHP limits:** `memory_limit` 256M or more (the action raises it to `BROWSERSHOT_MEMORY_LIMIT`, 512M, when lower; Chromium's own memory is a separate process, roughly 150-300 MB per render), and `max_execution_time` above `BROWSERSHOT_TIMEOUT` + 15 s (the action sets it per request). With PHP-FPM, also keep `request_terminate_timeout` and the web server's read timeout (nginx `fastcgi_read_timeout`) at 90 s or more, and have enough workers for two requests per PDF: the page Chromium opens is a second request to the same server.
+  - **Network:** the server must reach its own public address, or set `BROWSERSHOT_BASE_URL` (for example `http://127.0.0.1`). The temp directory must be writable (Browsershot writes its options file there).
+  - **Check after deploying:** open a preform, then print menu → Download PDF. A failure shows the translated "The PDF could not be made" page, and the cause is in `storage/logs/laravel.log`.
+- **Photos and fonts:** `public/storage` (the storage link) and `public/build` are served by the web server like any static file; Chromium fetches them over HTTP.
+
 ## Commands
 
 ```bash
 composer run dev            # server (http://localhost:8000) + queue + Vite (SSR in dev)
 php artisan migrate --seed  # roles, permissions and the first admin (ADMIN_EMAIL / ADMIN_PASSWORD in .env)
 php artisan storage:link    # once per machine: serves uploaded photos from public/storage
+npx puppeteer browsers install chrome-headless-shell  # once per machine: Chromium for PDFs (see Deployment)
 php artisan db:seed --class=DemoSeeder  # local only; fills each empty section: one user per role, sample areas,
                             # ~60 customers, 12 suppliers, 25 models with photos, 10 showroom display items,
                             # 15 preforms in every status with payments and production orders
