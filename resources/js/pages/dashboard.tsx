@@ -2,11 +2,14 @@ import { Head, Link } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     ChevronRight,
+    HandCoins,
     Hourglass,
     ReceiptText,
     Truck,
+    Wallet,
     Wrench,
 } from 'lucide-react';
+import { formatMoney } from '@/lib/format';
 import { BrandLogo } from '@/components/brand-logo';
 import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
@@ -22,6 +25,8 @@ type DashboardStat = {
     hint: TranslationKey;
     icon: LucideIcon;
     permission: Permission;
+    /** Money figures arrive as strings ("1250.00"). */
+    format?: 'money';
 };
 
 const stats: DashboardStat[] = [
@@ -47,6 +52,22 @@ const stats: DashboardStat[] = [
         permission: 'deliveries.view',
     },
     {
+        key: 'outstanding_balance',
+        label: 'dashboard.stats.outstanding_balance',
+        hint: 'dashboard.stats.outstanding_balance_hint',
+        icon: Wallet,
+        permission: 'customer_accounts.view',
+        format: 'money',
+    },
+    {
+        key: 'collected_this_month',
+        label: 'dashboard.stats.collected_this_month',
+        hint: 'dashboard.stats.collected_this_month_hint',
+        icon: HandCoins,
+        permission: 'customer_accounts.view',
+        format: 'money',
+    },
+    {
         key: 'open_maintenance',
         label: 'dashboard.stats.open_maintenance',
         hint: 'dashboard.stats.open_maintenance_hint',
@@ -58,7 +79,7 @@ const stats: DashboardStat[] = [
 export default function Dashboard({
     stats: figures,
 }: {
-    stats: Partial<Record<string, number>>;
+    stats: Partial<Record<string, number | string>>;
 }) {
     const { t } = useTranslation();
     const { can, roles } = useAuth();
@@ -116,7 +137,7 @@ export default function Dashboard({
                         </div>
                         <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border bg-border shadow-soft sm:grid-cols-2 xl:grid-cols-4">
                             {visibleStats.map(
-                                ({ key, label, hint, icon: Icon }) => (
+                                ({ key, label, hint, icon: Icon, format }) => (
                                     <div
                                         key={key}
                                         className="flex flex-col gap-4 bg-card p-5 sm:p-6"
@@ -132,8 +153,21 @@ export default function Dashboard({
                                             />
                                         </div>
                                         <dd className="space-y-1">
-                                            <span className="block font-heading text-4xl leading-none font-semibold text-caramel-ink tabular">
-                                                {figures[key] ?? '—'}
+                                            <span
+                                                dir={
+                                                    format === 'money'
+                                                        ? 'ltr'
+                                                        : undefined
+                                                }
+                                                className="block font-heading text-4xl leading-none font-semibold text-caramel-ink tabular"
+                                            >
+                                                {figures[key] === undefined
+                                                    ? '—'
+                                                    : format === 'money'
+                                                      ? formatMoney(
+                                                            figures[key],
+                                                        )
+                                                      : figures[key]}
                                             </span>
                                             <span className="block text-xs text-muted-foreground">
                                                 {t(hint)}

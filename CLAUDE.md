@@ -45,8 +45,11 @@ app/Actions/Media/         SyncPhoto (single photo), SyncImages (several photos)
 app/Actions/Preforms/      PreparePreform (prices + totals), SavePreform, TakePreformNumber, ChangePreformStatus,
                            CancelPreform, RestoreCancelledPreform
 app/Actions/ProductionOrders/ SaveProductionOrder, GenerateProductionOrders
-app/Actions/Deliveries/    RescheduleDelivery, ReorderDeliveries, SaveDeliveryNote (mark delivered / postpone reuse
-                           ChangePreformStatus)
+app/Actions/Deliveries/    RescheduleDelivery (last, or at a place for Undo), ReorderDeliveries, SaveDeliveryNote
+                           (postpone reuses ChangePreformStatus; mark delivered goes through DeliverPreform)
+app/Actions/Payments/      RecordPayment, VoidPayment, RefundPayment, TransferPayment, DeliverPreform (delivered +
+                           amount collected in one transaction)
+app/Actions/               TakeDocumentNumber (gapless counters: preforms, receipts)
 app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo),
                            HasImages (several photos)
 app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory,
@@ -56,14 +59,16 @@ app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInerti
                            EnsureUserIsActive (signs out deactivated users), EnsureLocalEnvironment
 app/Http/Controllers/      CustomerController, SupplierController, AreaController, FurnitureModelController,
                            ShowroomDisplayController, PreformController, PreformCancellationController,
-                           ProductionOrderController, DashboardController, LocaleController,
+                           ProductionOrderController, CustomerAccountController, PaymentController,
+                           DashboardController, LocaleController,
                            Admin/{User,Role,Settings}Controller, Settings/*
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
 app/Support/               TableQuery (server tables), Money (integer-cents arithmetic), Phone, SearchText,
                            ActivityHistory, Toast, UserSessions, PhpIni, PrintSheet, PrintFormat,
                            ProductionOrderSheets (two living-room orders per page), LineSummary (a line in a few
                            words), ShowroomOrderLog (the log's table definition), DeliverySchedule (day order, overdue),
-                           PdfRenderer (Browsershot: a print page → PDF)
+                           PdfRenderer (Browsershot: a print page → PDF), CustomerBalances (account figures in SQL:
+                           list, summary, dashboard), CustomerLedger (a customer's ledger with running balance)
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD), PDF rendering
                            (BROWSERSHOT_* env vars)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
@@ -84,7 +89,9 @@ resources/js/
                            models/ (ModelSheet, ModelPicker, ModelCard, CardGrid, ModelPrice),
                            showroom-display/ (DisplayItemSheet, DisplayItemCard, status dialog),
                            preforms/ (PreformLineCard, status + cancel dialogs, RemainingAmount),
-                           production-orders/ (ProductionOrderSheet, status badge), suppliers/, users/, areas/
+                           production-orders/ (ProductionOrderSheet, status badge), suppliers/, users/, areas/,
+                           customer-accounts/ (AccountView, PaymentsList, payment dialogs, CollectedFields),
+                           deliveries/ (DeliveryCard, DeliveryDayColumn, useDeliveryDrag, dialogs)
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
   components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField, AreaField,
                            SwitchField, ChoiceField, MultiChoiceField; date-field.tsx (DateField, DateInput)
@@ -164,8 +171,8 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Numbering:** `TakePreformNumber` runs one atomic `INSERT … ON CONFLICT … RETURNING` on `document_counters` inside the saving transaction, so concurrent saves queue and a rollback gives the number back (a Postgres sequence would leave gaps). Numbers are never reused, which is why preforms have **no permanent delete**: `preforms.delete` hides one entered by mistake (refused with payments or sent orders: cancel instead) and can restore it. Soft delete is labelled "Delete" because "Archived" means delivered.
   - **Lines:** catalog lines keep the `item_name`, `category`, piece names and prices of the moment of sale; an edit keeps them while the model is unchanged, so catalog changes never alter a preform. Custom lines have no model. Line ids survive edits (production orders link to them); removing a line leaves its production order in place.
   - **Prices:** the browser prefills by customer type (`setPrefill`, `piecePrefill` in `lib/preforms.ts`), and new lines follow a customer-type change until someone types a price. A blank price sent to the server is filled from the catalog the same way. Prices are never trusted as totals.
-  - **Money:** every figure is calculated in `PreparePreform` with `App\Support\Money` (integer cents). Subtotal = sum of line totals; one optional discount (`discount_type` amount | percent, `discount_value` as typed, `discount_amount` resolved in dollars, percent rounded half up, never above the subtotal); total = subtotal − discount. Remaining = total − all payments, always read from `payments`. The figures in the form's sticky footer are a preview.
-  - **Payments** (`payments`): preform, customer, `kind` (`first_payment` | `installment`), amount, method (cash | Whish), `paid_on`, `received_by`, note. At most one first payment per preform (partial unique index). Never hard-deleted (restrictive keys, no route, `Payment::deleting` throws): a first payment taken back stays at $0, with the change in the activity log. Instalments, refunds and the ledger come with Phase 2; `PreparePreform` already counts other payments against the total. The preform's Activity tab merges payment entries (`ActivityHistory::forPreform`).
+  - **Money:** every figure is calculated in `PreparePreform` with `App\Support\Money` (integer cents). Subtotal = sum of line totals; one optional discount (`discount_type` amount | percent, `discount_value` as typed, `discount_amount` resolved in dollars, percent rounded half up, never above the subtotal); total = subtotal − discount. Remaining is always read from `payments` (see Customer accounts below). The figures in the form's sticky footer are a preview.
+  - **Payments** (`payments`): see Customer accounts and payments. The preform form still records and edits the first payment (sales keeps doing that); at most one non-voided first payment per preform (partial unique index). The preform's Activity tab merges payment entries (`ActivityHistory::forPreform`).
   - **Statuses:** active → pending/archived, pending → active/archived, archived → active (`PreformStatus::canMoveTo`). Active and pending are editable; archived and cancelled are read-only, and so are their production orders. Status changes are logged by hand with who, when and an optional note (`status` is not in the auto-logged fields).
   - **Cancel** is self-contained so it can be removed: `PreformCancellationController`, `CancelPreform`, `RestoreCancelledPreform`, its own migration, `preforms.cancellation.*` translations and `PreformCancellationTest`. It needs a reason, keeps payments as they are, and sets `cancelled_at` on the production orders. Only an admin restores to active, and the orders then return to draft or sent.
 - **Production orders** (`production_orders`, `production_order_items`):
@@ -195,7 +202,7 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Same route, same everything.** Add `?format=pdf` to any `print.*` URL (`&download=1` for an attachment instead of inline). The action runs as usual (permission, 404 when there is nothing to print, the factory's sent-only rule), then `PrintController::job()` returns the PDF instead of the view. Chromium opens the same URL without `format`/`download`, carrying the visitor's session cookie, so it gets exactly what that person would see (no prices for the factory, no amounts without `preforms.view`) and every option (`lang`, `photos`, `amounts`, `cancelled`, `ids[]`, `date`). `@page` (A4 portrait or landscape, 10mm) is honoured through `preferCSSPageSize`. A new printable document needs nothing extra beyond a `filename:` for `job()`.
   - **Host.** Chromium goes to the host the request came in on (`$request->getSchemeAndHttpHost()`), so photos and fonts load from where the visitor got them. `BROWSERSHOT_BASE_URL` overrides it when the server can't reach itself by the public address (container, proxy). The session cookie only ever goes to that host, and the browser options go through a temp file (`writeOptionsToFile`), not the command line, so a failed render never logs the cookie.
   - **Ready flag.** `print/job.blade.php` sets `<html data-ready="1">` once fonts are in and short documents are stretched; `PdfRenderer` waits for it (and for `[data-sheet]`). The automatic `window.print()` is skipped when `navigator.webdriver` is true.
-  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`.
+  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`, `statement-customer-<id>-<date>.pdf`, `receipt-<number>.pdf`.
   - **Failure.** The render has a timeout (`BROWSERSHOT_TIMEOUT`, 60 s; PHP's time limit is raised to match, and `memory_limit` to at least `BROWSERSHOT_MEMORY_LIMIT`). Any failure is reported and answered with `print/pdf-failed.blade.php` (500, translated into the print language, with a button to the same document's print page).
   - **PrintMenu.** *Download PDF* (a submenu when the menu has several actions). On iOS/iPadOS (`useIsIos()`: iPhone/iPod/iPad user agents, or a touch "Mac" for iPadOS 13+) every print action opens the PDF instead of the print page; everywhere else they keep opening the print page. The first render is always non-iOS (SSR); the real answer arrives after hydration.
   - **Needs a server that answers two requests at once** (Chromium requests the page and its assets while the first request is still waiting): Herd, or nginx/Apache with PHP-FPM. PHP's built-in server (`php artisan serve`) on Windows has one worker and times out. To check PDFs there, run a second `php artisan serve --port=8001` and call it with the header `Host: localhost:8000`, so the first server answers Chromium.
@@ -212,9 +219,21 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Order within a day:** `preforms.delivery_position` (null sorts last, then preform number). Reordering sends the day's full ordered id list and is refused if it doesn't match the day exactly (`ReorderDeliveries`); each delivery that moved gets an activity entry (`delivery_position`). Rescheduling changes `delivery_date` (logged by the model) and puts the delivery last on its new day. `delivery_note` is logged like any preform field.
   - **Permissions:** `deliveries.view` to see, `deliveries.update` for every edit; neither needs `preforms.update`. Money (`remaining`, the printed amounts) is only sent to people with `preforms.view`. The migration that introduced the schedule grants `deliveries.update` to an existing sales role once; the seeder won't override later matrix edits.
   - **Delivered / Postpone** reuse `ChangePreformStatus` (active → archived / pending) and are refused for any other status. Postponing requires a note.
-  - **UI:** Day and Week (Monday first; 7 columns from `xl`, stacked below). Reorder by dragging the handle (`pointer-fine:` only, native HTML5 drag, same-day only) or the arrows (`pointer-coarse:` only); the card menu always has Move up/down for keyboard users. Reordering uses `router.optimistic`. An overdue notice (active preforms with a past delivery date) links to the oldest.
+  - **UI:** Day and Week (Monday first; 7 columns from `xl`, stacked below). The card menu always has Move up/down for keyboard users; the arrows show on `pointer-coarse:`. An overdue notice (active preforms with a past delivery date) links to the oldest.
+  - **Drag** (`useDeliveryDrag`, `pointer-fine:` handle) uses **pointer events**, not native HTML5 drag (which synthetic mouse input, and so headless Chrome, can't drive). The pointer is hit-tested with `elementFromPoint` against `[data-delivery-id]`/`[data-delivery-date]` cards and `[data-delivery-day]` columns. Dropping on the same day reorders; dropping on another day's column reschedules (same request and rules as the Reschedule dialog: not before the order date, last on the new day, logged). Both use `router.optimistic`. Escape cancels; a day before the order date shows as not allowed. Check drags with Puppeteer's `page.mouse` (down, move in steps, up).
+  - **Undo.** Every reschedule answers with a toast whose Undo button (`Toast::success(..., action: [...])`) sends the delivery back to its old date and place (`position`). A toast `action` is `{label, url, method, data}`; `useFlashToast` turns it into an Inertia visit.
   - **Dashboard** "Deliveries this week" counts active preforms due Monday to Sunday of the current week, for anyone with `deliveries.view`.
   - **Print** (`print.delivery-sheet`, A4 portrait): the day in route order; `?amounts=0` hides the amount column (and it is never sent without `preforms.view`).
+- **Customer accounts and payments** (`CustomerAccountController`, `PaymentController`, `app/Actions/Payments`, `CustomerBalances`, `CustomerLedger`, `pages/customer-accounts`). Admin and accounting only: `customer_accounts.view` for the list, accounts, statements and receipts, `.create` to record a payment, `.update` to void, refund or move.
+  - **Payment kinds** (`PaymentKind`): `first_payment` and `installment` are money received; `refund` gives money back from a cancelled preform; a transfer is two linked rows (`transfer_out` on the cancelled preform, `transfer_in` on the other, `related_payment_id` both ways, no method). `PaymentKind::sign()` is the one rule (refund and transfer_out subtract). `SIGNED_AMOUNT_SQL` and `RECEIVED_SQL` spell it out for SQL and `PaymentKindTest` keeps them equal.
+  - **One calculation.** Paid = Σ signed amounts of payments that aren't voided. A preform's remaining = total − paid, and **0 when cancelled**: what was paid on it is *held* (`heldCents`) until refunded or moved. Read it through `Preform::paidCents()`/`owedCents()`/`remainingAmount()` (PHP, or `withPaid()` for lists) and `Preform::OWED_SQL` for sorting. Never `withSum('payments', 'amount')`.
+  - **Account figures.** Ordered = totals of the customer's preforms that aren't cancelled (deleted preforms never count); paid = net paid on all of them (money held on cancelled preforms included); remaining = ordered − paid. A move doesn't change the balance; a refund raises it. Outstanding = Σ positive remainings. Collected = first payments + instalments by `paid_on` (not refunds or transfers). The list, its summary cards and the dashboard use `CustomerBalances` (SQL); the account page, the Account tab and the statement use `CustomerLedger` (PHP). `BalancesAgree` tests keep them equal.
+  - **Limits** are checked in the actions under `lockForUpdate` on the preform(s): a payment ≤ remaining (not on cancelled or deleted preforms; pending and delivered are fine); a refund or move ≤ held; a move only to a live preform of the same customer and ≤ its remaining.
+  - **Never deleted.** A mistake is **voided** (`voided_at`, `voided_by`, `void_reason`, logged by hand as `voided`): it stays, struck through, and stops counting. Voiding a transfer voids both rows. A void is refused if it would leave a preform paid less than $0 (the money was already refunded or moved).
+  - **Collected on delivery.** Marking delivered (preform page or schedule) takes an optional `collected_amount` + `collected_method`, prefilled with the remaining, only for `customer_accounts.create` (403 otherwise). `DeliverPreform` records the instalment (dated today, note "Collected on delivery") and archives in one transaction.
+  - **Ledger** (`CustomerLedger::for`): preform created (charge +total, order date), preform cancelled (charge −total, cancellation date), payments, refunds (negative payment), transfers (one line, no effect), voided payments (struck, no effect); running balance in cents, sorted by date, then created → payments → cancelled → refunds. Entries are types + numbers, translated by `useLedgerDescription()` and `CustomerLedger::describe()` with the same `customer_accounts.ledger.*` keys.
+  - **Receipts:** `receipt_number` from the `receipts` counter (`TakeDocumentNumber`), given in `Payment::saving` to money that changed hands (received or refunded, amount > 0). Transfers and $0 rows have none.
+  - **Prints:** statement (`print.customer-statement`, A4) and receipt (`print.payment-receipt`, **A5**: `job(..., paper: 'a5')` sets `@page A5`, viewport 559 and `.sheet-a5`; keep it under 171mm).
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -285,7 +304,8 @@ php artisan storage:link    # once per machine: serves uploaded photos from publ
 npx puppeteer browsers install chrome-headless-shell  # once per machine: Chromium for PDFs (see Deployment)
 php artisan db:seed --class=DemoSeeder  # local only; fills each empty section: one user per role, sample areas,
                             # ~60 customers, 12 suppliers, 25 models with photos, 10 showroom display items,
-                            # 15 preforms in every status with payments and production orders
+                            # 15 preforms in every status with payments and production orders,
+                            # instalments, a voided payment and money held on a cancelled preform
                             # (admin.demo@, sales@, accounting@, factory@zawaya.test; password from DEMO_PASSWORD, default "password")
 php artisan test --compact  # Pest (PostgreSQL database zawaya_testing)
 vendor/bin/pint --format agent
@@ -300,7 +320,7 @@ php artisan wayfinder:generate --with-form
 
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
 - **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images, printing, showroom orders log, delivery schedule (all done).
-- **Phase 2:** customer accounts & payments, supplier orders, warehouse, maintenance, dashboard stats.
+- **Phase 2:** customer accounts & payments (done, with the delivery drag between days), supplier orders, warehouse, maintenance, dashboard stats.
 
 ===
 

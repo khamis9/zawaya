@@ -343,10 +343,13 @@ class PreparePreform
 
     private function checkFirstPayment(int $firstPayment, ?PaymentMethod $method, int $total): void
     {
+        // Instalments and transfers in count against the total too (voided
+        // payments, including a voided first payment, don't).
         $otherPayments = $this->preform === null ? 0 : $this->preform->payments()
+            ->counted()
             ->where('kind', '!=', PaymentKind::FirstPayment)
             ->get()
-            ->sum(fn (Payment $payment): int => Money::toCents($payment->amount));
+            ->sum(fn (Payment $payment): int => $payment->signedCents());
 
         if ($firstPayment + $otherPayments > $total) {
             $this->errors['first_payment'] = __('preforms.errors.payment_too_large');

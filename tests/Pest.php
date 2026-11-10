@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\PdfRenderer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,6 +17,9 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    // A PDF request raises PHP's time limit for itself (PrintController);
+    // in the test process that would cut off every test after it.
+    ->afterEach(fn () => set_time_limit(0))
     ->in('Feature');
 
 /*
@@ -44,7 +48,23 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Stands in for headless Chromium. Returns what the renderer was asked for.
+ *
+ * @return object{url: ?string, cookie: ?string}
+ */
+function fakePdfRenderer(): object
 {
-    // ..
+    $asked = (object) ['url' => null, 'cookie' => null];
+
+    test()->mock(PdfRenderer::class, function ($mock) use ($asked) {
+        $mock->shouldReceive('render')->andReturnUsing(function (string $url, string $cookie) use ($asked): string {
+            $asked->url = $url;
+            $asked->cookie = $cookie;
+
+            return '%PDF-1.7 fake';
+        });
+    });
+
+    return $asked;
 }

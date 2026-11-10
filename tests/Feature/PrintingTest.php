@@ -497,27 +497,6 @@ describe('one sheet per page on any device', function () {
     });
 });
 
-/**
- * Stands in for headless Chromium. Returns what the renderer was asked for.
- *
- * @return object{url: ?string, cookie: ?string}
- */
-function fakePdfRenderer(): object
-{
-    $asked = (object) ['url' => null, 'cookie' => null];
-
-    test()->mock(PdfRenderer::class, function ($mock) use ($asked) {
-        $mock->shouldReceive('render')->andReturnUsing(function (string $url, string $cookie) use ($asked): string {
-            $asked->url = $url;
-            $asked->cookie = $cookie;
-
-            return '%PDF-1.7 fake';
-        });
-    });
-
-    return $asked;
-}
-
 describe('pdf', function () {
     test('a preform comes back as a PDF named after its number, shown or saved', function () {
         $asked = fakePdfRenderer();

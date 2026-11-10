@@ -35,6 +35,8 @@ class PreformResource extends JsonResource
             'total' => $this->total,
             'paid' => $this->paidAmount(),
             'remaining' => $this->remainingAmount(),
+            // Paid on a cancelled preform and not yet refunded or moved.
+            'held' => $this->heldAmount(),
             'lines' => PreformLineResource::collection($this->whenLoaded('lines')),
             'cancel_reason' => $this->cancel_reason,
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),

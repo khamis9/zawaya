@@ -6,6 +6,7 @@ use App\Enums\RoleName;
 use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\User;
+use App\Support\DeliverySchedule;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
@@ -130,6 +131,48 @@ describe('editing', function () {
             ->assertSessionHasErrors('delivery_date');
 
         expect($preform->fresh()->delivery_date->toDateString())->toBe('2026-11-12');
+    });
+
+    test('a reschedule (a drag to another day) answers with an Undo that puts it back in its place', function () {
+        $first = deliveryPreform('2026-11-12', ['delivery_position' => 1]);
+        $moving = deliveryPreform('2026-11-12', ['delivery_position' => 2]);
+        $third = deliveryPreform('2026-11-12', ['delivery_position' => 3]);
+        $there = deliveryPreform('2026-11-14', ['delivery_position' => 1]);
+        $sales = deliverySales();
+
+        $this->actingAs($sales)
+            ->put(route('deliveries.reschedule', $moving), ['delivery_date' => '2026-11-14'])
+            ->assertSessionHasNoErrors()
+            ->assertInertiaFlash('toast.action.label', __('common.undo'))
+            ->assertInertiaFlash('toast.action.method', 'put')
+            ->assertInertiaFlash('toast.action.url', route('deliveries.reschedule', $moving, absolute: false))
+            ->assertInertiaFlash('toast.action.data', ['delivery_date' => '2026-11-12', 'position' => 2]);
+
+        // Last on its new day.
+        expect($moving->fresh()->delivery_date->toDateString())->toBe('2026-11-14')
+            ->and($moving->fresh()->delivery_position)->toBe(2)
+            ->and($there->fresh()->delivery_position)->toBe(1);
+
+        // Undo: back on the 12th, second again, the others moved down to make room.
+        $this->actingAs($sales)
+            ->put(route('deliveries.reschedule', $moving), ['delivery_date' => '2026-11-12', 'position' => 2])
+            ->assertSessionHasNoErrors();
+
+        $order = fn () => DeliverySchedule::onDay('2026-11-12')->pluck('id')->all();
+
+        expect($order())->toBe([$first->id, $moving->id, $third->id])
+            ->and(Activity::query()->where('subject_id', $moving->id)->where('subject_type', $moving->getMorphClass())->where('event', 'updated')->count())->toBe(2);
+    });
+
+    test('an undo with a place beyond the day puts the delivery last', function () {
+        $only = deliveryPreform('2026-11-12', ['delivery_position' => 1]);
+        $moving = deliveryPreform('2026-11-14');
+
+        $this->actingAs(deliverySales())
+            ->put(route('deliveries.reschedule', $moving), ['delivery_date' => '2026-11-12', 'position' => 9])
+            ->assertSessionHasNoErrors();
+
+        expect(DeliverySchedule::onDay('2026-11-12')->pluck('id')->all())->toBe([$only->id, $moving->id]);
     });
 
     test('only active preforms can be changed from the schedule', function (string $route, string $method, array $data) {

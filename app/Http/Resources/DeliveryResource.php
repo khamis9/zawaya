@@ -11,7 +11,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * One delivery on the schedule. What is still owed is only sent to people who
- * may see preforms, so a deliveries-only user never sees money.
+ * may see preforms or record payments, so a deliveries-only user never sees money.
  *
  * @mixin Preform
  */
@@ -22,7 +22,8 @@ class DeliveryResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $seesMoney = $request->user()?->can(PermissionName::PreformsView->value) === true;
+        // Whoever records the amount collected on delivery needs it too.
+        $seesMoney = $request->user()?->canAny([PermissionName::PreformsView->value, PermissionName::CustomerAccountsCreate->value]) === true;
 
         return [
             'id' => $this->id,

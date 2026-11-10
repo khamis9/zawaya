@@ -168,7 +168,7 @@ export const modules = {
         icon: BookUser,
         permission: 'customer_accounts.view',
         phase: 2,
-        available: false,
+        available: true,
     },
     models: {
         key: 'models',

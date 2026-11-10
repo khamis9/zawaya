@@ -2,7 +2,7 @@
 
 namespace App\Actions\Preforms;
 
-use Illuminate\Support\Facades\DB;
+use App\Actions\TakeDocumentNumber;
 
 /**
  * The next preform number, from 1. Run it inside the transaction that saves
@@ -13,13 +13,6 @@ class TakePreformNumber
 {
     public static function handle(): int
     {
-        $row = DB::selectOne(
-            'INSERT INTO document_counters (key, last_number) VALUES (?, 1)
-             ON CONFLICT (key) DO UPDATE SET last_number = document_counters.last_number + 1
-             RETURNING last_number',
-            ['preforms'],
-        );
-
-        return (int) $row->last_number;
+        return TakeDocumentNumber::handle('preforms');
     }
 }

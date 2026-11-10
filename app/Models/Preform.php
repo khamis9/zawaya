@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DiscountType;
+use App\Enums\PaymentKind;
 use App\Enums\PreformStatus;
 use App\Support\Money;
 use Carbon\CarbonInterface;
@@ -16,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -194,15 +196,43 @@ class Preform extends Model
     }
 
     /**
-     * Everything paid so far, from withSum('payments', 'amount') when loaded.
+     * Adds `paid_total`: what the preform has been paid, net of refunds and
+     * transfers, voided payments left out. The same rule as paidCents().
+     *
+     * @param  Builder<Preform>  $query
+     */
+    public function scopeWithPaid(Builder $query): void
+    {
+        $query->addSelect(['paid_total' => DB::table('payments')
+            ->selectRaw('COALESCE(SUM('.PaymentKind::SIGNED_AMOUNT_SQL.'), 0)')
+            ->whereColumn('payments.preform_id', 'preforms.id')
+            ->whereNull('payments.voided_at')]);
+    }
+
+    /**
+     * Net paid per preform as SQL, correlated to `preforms.id` (for sorting).
+     */
+    public const string PAID_SQL = '(SELECT COALESCE(SUM('.PaymentKind::SIGNED_AMOUNT_SQL.'), 0) FROM payments WHERE payments.preform_id = preforms.id AND payments.voided_at IS NULL)';
+
+    /**
+     * What is still owed as SQL (nothing on a cancelled preform), like owedCents().
+     */
+    public const string OWED_SQL = "(CASE WHEN preforms.status = 'cancelled' THEN 0 ELSE preforms.total - ".self::PAID_SQL.' END)';
+
+    /**
+     * What the preform has been paid, net of refunds and transfers (voided
+     * payments don't count): from withPaid() or the loaded payments when
+     * available, else from the database.
      */
     public function paidCents(): int
     {
-        if (array_key_exists('payments_sum_amount', $this->attributes)) {
-            return Money::toCents($this->attributes['payments_sum_amount']);
+        if (array_key_exists('paid_total', $this->attributes)) {
+            return Money::toCents((string) $this->attributes['paid_total']);
         }
 
-        return $this->payments()->get()->sum(fn (Payment $payment): int => Money::toCents($payment->amount));
+        $payments = $this->relationLoaded('payments') ? $this->payments : $this->payments()->get();
+
+        return $payments->sum(fn (Payment $payment): int => $payment->signedCents());
     }
 
     public function paidAmount(): string
@@ -210,8 +240,44 @@ class Preform extends Model
         return Money::fromCents($this->paidCents());
     }
 
+    /**
+     * What the customer still owes on this preform. Nothing is owed on a
+     * cancelled sale: what was paid on it is held (heldCents) until it is
+     * refunded or moved to another preform.
+     */
+    public function owedCents(): int
+    {
+        return $this->isCancelled() ? 0 : Money::toCents($this->total) - $this->paidCents();
+    }
+
+    /**
+     * Money paid on a cancelled preform that hasn't been refunded or moved yet.
+     */
+    public function heldCents(): int
+    {
+        return $this->isCancelled() ? max(0, $this->paidCents()) : 0;
+    }
+
     public function remainingAmount(): string
     {
-        return Money::fromCents(Money::toCents($this->total) - $this->paidCents());
+        return Money::fromCents($this->owedCents());
+    }
+
+    public function heldAmount(): string
+    {
+        return Money::fromCents($this->heldCents());
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === PreformStatus::Cancelled;
+    }
+
+    /**
+     * Payments can be recorded on a live preform: not cancelled, not deleted.
+     */
+    public function acceptsPayments(): bool
+    {
+        return ! $this->trashed() && ! $this->isCancelled();
     }
 }

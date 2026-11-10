@@ -47,7 +47,7 @@ class DeliverySchedule
      */
     public static function withDetails(Builder $query): Builder
     {
-        return $query->with(['customer.area', 'lines.pieces'])->withSum('payments', 'amount');
+        return $query->with(['customer.area', 'lines.pieces'])->withPaid();
     }
 
     /**

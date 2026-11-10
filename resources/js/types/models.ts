@@ -170,6 +170,8 @@ export type Preform = {
     total: string;
     paid: string;
     remaining: string;
+    /** Paid on a cancelled preform, not yet refunded or moved. */
+    held: string;
     lines?: PreformLine[];
     cancel_reason: string | null;
     cancelled_at: string | null;
@@ -180,15 +182,99 @@ export type Preform = {
     deleted_at: string | null;
 };
 
+export type PaymentKind =
+    | 'first_payment'
+    | 'installment'
+    | 'refund'
+    | 'transfer_out'
+    | 'transfer_in';
+
 export type Payment = {
     id: number;
-    kind: 'first_payment' | 'installment';
+    kind: PaymentKind;
     amount: string;
-    method: PaymentMethod;
+    /** Null for a transfer between preforms. */
+    method: PaymentMethod | null;
     /** yyyy-MM-dd */
     paid_on: string;
     received_by?: Reference | null;
     note: string | null;
+    receipt_number: number | null;
+    has_receipt: boolean;
+    voided_at: string | null;
+    voided_by?: Reference | null;
+    void_reason: string | null;
+    preform_id: number;
+    preform_number?: number;
+    /** The other preform of a transfer. */
+    related_preform_number?: number | null;
+};
+
+/** One row of the customer accounts list. */
+export type CustomerAccountRow = {
+    id: number;
+    name: string;
+    phone: PhoneValue | null;
+    area?: string;
+    type: CustomerType;
+    archived: boolean;
+    ordered: string;
+    paid: string;
+    remaining: string;
+    held: string;
+    /** yyyy-MM-dd */
+    last_payment_on: string | null;
+};
+
+export type AccountPreform = {
+    id: number;
+    number: number;
+    status: PreformStatus;
+    /** yyyy-MM-dd */
+    order_date: string;
+    /** yyyy-MM-dd */
+    delivery_date: string;
+    total: string;
+    paid: string;
+    remaining: string;
+    held: string;
+    accepts_payments: boolean;
+};
+
+export type LedgerEntryType =
+    | 'preform_created'
+    | 'preform_cancelled'
+    | 'payment'
+    | 'refund'
+    | 'transfer';
+
+export type LedgerEntry = {
+    /** yyyy-MM-dd */
+    date: string;
+    type: LedgerEntryType;
+    preform_id: number;
+    preform_number: number;
+    other_number: number | null;
+    kind: PaymentKind | null;
+    method: PaymentMethod | null;
+    note: string | null;
+    amount: string | null;
+    /** Signed; null when the entry charges nothing. */
+    charge: string | null;
+    /** Signed (a refund is negative); null when nothing was paid. */
+    payment: string | null;
+    balance: string;
+    voided: boolean;
+    void_reason: string | null;
+    payment_id: number | null;
+    receipt_number: number | null;
+};
+
+export type CustomerAccount = {
+    summary: { ordered: string; paid: string; remaining: string; held: string };
+    preforms: AccountPreform[];
+    entries: LedgerEntry[];
+    payments: Payment[];
 };
 
 export type ProductionOrderType = 'living_room' | 'bedroom' | 'generic';

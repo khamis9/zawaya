@@ -1,5 +1,6 @@
 import { Deferred, Head, Link, router } from '@inertiajs/react';
 import {
+    ArrowRightLeft,
     Ban,
     CalendarDays,
     CircleDollarSign,
@@ -19,6 +20,12 @@ import {
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import {
+    RecordPaymentDialog,
+    RefundDialog,
+    TransferDialog,
+} from '@/components/customer-accounts/payment-dialogs';
+import { PaymentsList } from '@/components/customer-accounts/payments-list';
 import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
 import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
@@ -44,6 +51,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { formatMoney } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
 import { show as customerShow } from '@/routes/customers';
 import { destroy, edit, index, restore } from '@/routes/preforms';
@@ -71,6 +79,8 @@ import type {
 type PreformShowProps = {
     preform: Preform;
     payments: Payment[];
+    /** Where money held on this cancelled preform can be moved. */
+    transfer_targets: Preform[];
     production_orders?: ProductionOrder[];
     activity?: ActivityEntry[];
 };
@@ -290,57 +300,98 @@ function ProductionOrdersTab({
     );
 }
 
-function PaymentsTab({ payments }: { payments: Payment[] }) {
+/**
+ * The preform's payments, with recording a payment (customer_accounts.create)
+ * and, on a cancelled preform still holding money, refunding or moving it
+ * (customer_accounts.update).
+ */
+function PaymentsTab({
+    preform,
+    payments,
+    transferTargets,
+}: {
+    preform: Preform;
+    payments: Payment[];
+    transferTargets: Preform[];
+}) {
     const { t } = useTranslation();
-
-    if (payments.length === 0) {
-        return (
-            <EmptyState
-                icon={Wallet}
-                title={t('preforms.no_payments')}
-                className="py-12"
-            />
-        );
-    }
+    const { can } = useAuth();
+    const [recording, setRecording] = useState(false);
+    const [refunding, setRefunding] = useState(false);
+    const [moving, setMoving] = useState(false);
+    const live = preform.deleted_at === null && preform.status !== 'cancelled';
+    const canRecord =
+        live &&
+        can('customer_accounts.create') &&
+        toCents(preform.remaining) > 0;
+    const holds =
+        preform.deleted_at === null &&
+        toCents(preform.held) > 0 &&
+        can('customer_accounts.update');
+    const held = { id: preform.id, number: preform.number, held: preform.held };
 
     return (
-        <section className="rounded-xl border bg-card p-5 shadow-soft sm:p-6">
-            <ul className="divide-y">
-                {payments.map((payment) => (
-                    <li
-                        key={payment.id}
-                        className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                    >
-                        <div className="min-w-0">
-                            <p className="text-sm font-medium">
-                                {t(`preforms.payment_kinds.${payment.kind}`)}
-                                {' · '}
-                                {t(`preforms.methods.${payment.method}`)}
+        <section className="space-y-4 rounded-xl border bg-card p-5 shadow-soft sm:p-6">
+            {(canRecord || holds) && (
+                <div className="flex flex-wrap items-center gap-2">
+                    {canRecord && (
+                        <Button onClick={() => setRecording(true)}>
+                            <Plus aria-hidden="true" />
+                            {t('payments.record')}
+                        </Button>
+                    )}
+                    {holds && (
+                        <>
+                            <p className="w-full text-sm font-medium text-warning">
+                                {t('customer_accounts.paid_on_cancelled', {
+                                    amount: formatMoney(preform.held),
+                                })}
                             </p>
-                            <p className="text-xs text-muted-foreground">
-                                <DateDisplay value={payment.paid_on} />
-                                {payment.received_by && (
-                                    <>
-                                        {' · '}
-                                        {t('preforms.received_by', {
-                                            name: payment.received_by.name,
-                                        })}
-                                    </>
-                                )}
-                            </p>
-                            {payment.note && (
-                                <p className="text-sm">
-                                    <bdi>{payment.note}</bdi>
-                                </p>
-                            )}
-                        </div>
-                        <Money
-                            amount={payment.amount}
-                            className="font-semibold"
-                        />
-                    </li>
-                ))}
-            </ul>
+                            <Button
+                                variant="outline"
+                                onClick={() => setRefunding(true)}
+                            >
+                                <Undo2 aria-hidden="true" />
+                                {t('payments.refund')}
+                            </Button>
+                            <Button
+                                variant="outline"
+                                onClick={() => setMoving(true)}
+                            >
+                                <ArrowRightLeft aria-hidden="true" />
+                                {t('payments.move')}
+                            </Button>
+                        </>
+                    )}
+                </div>
+            )}
+
+            <PaymentsList payments={payments} />
+
+            <RecordPaymentDialog
+                open={recording}
+                onClose={() => setRecording(false)}
+                preforms={[
+                    {
+                        id: preform.id,
+                        number: preform.number,
+                        remaining: preform.remaining,
+                    },
+                ]}
+            />
+            <RefundDialog
+                preform={refunding ? held : null}
+                onClose={() => setRefunding(false)}
+            />
+            <TransferDialog
+                preform={moving ? held : null}
+                targets={transferTargets.map((target) => ({
+                    id: target.id,
+                    number: target.number,
+                    remaining: target.remaining,
+                }))}
+                onClose={() => setMoving(false)}
+            />
         </section>
     );
 }
@@ -348,6 +399,7 @@ function PaymentsTab({ payments }: { payments: Payment[] }) {
 export default function PreformShow({
     preform,
     payments,
+    transfer_targets: transferTargets,
     production_orders: productionOrders,
     activity,
 }: PreformShowProps) {
@@ -415,7 +467,13 @@ export default function PreformShow({
             value: 'payments',
             label: t('preforms.payments'),
             icon: Wallet,
-            content: <PaymentsTab payments={payments} />,
+            content: (
+                <PaymentsTab
+                    preform={preform}
+                    payments={payments}
+                    transferTargets={transferTargets}
+                />
+            ),
         },
         {
             value: 'activity',

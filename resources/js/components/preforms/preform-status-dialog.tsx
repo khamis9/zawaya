@@ -1,5 +1,11 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
+import * as z from 'zod';
+import {
+    CollectedFields,
+    collectedPayload,
+    collectedSchema,
+} from '@/components/customer-accounts/payment-fields';
 import { TextareaField } from '@/components/form/form-fields';
 import { Button } from '@/components/ui/button';
 import {
@@ -11,18 +17,18 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import * as z from 'zod';
+import { toCents } from '@/lib/preforms';
 import { status as statusRoute } from '@/routes/preforms';
 import type { Preform, PreformStatus } from '@/types';
 
 type TargetStatus = Exclude<PreformStatus, 'cancelled'>;
 
-const schema = z.object({ note: z.string().trim().max(2000) });
-
 /**
  * Move a preform to pending, active or archived, with an optional note.
+ * Marking it delivered can record what was collected in the same step.
  */
 export function PreformStatusDialog({
     preform,
@@ -61,8 +67,23 @@ function StatusForm({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const { can } = useAuth();
     const [submitting, setSubmitting] = useState(false);
-    const form = useZodForm({ schema, defaultValues: { note: '' } });
+    const collects =
+        target === 'archived' &&
+        can('customer_accounts.create') &&
+        toCents(preform.remaining) > 0;
+    const form = useZodForm({
+        schema: z.object({
+            note: z.string().trim().max(2000),
+            ...collectedSchema(t, preform.remaining),
+        }),
+        defaultValues: {
+            note: '',
+            collected_amount: collects ? preform.remaining : '',
+            collected_method: 'cash',
+        },
+    });
     const action =
         target === 'active' && preform.status === 'archived'
             ? 'reopen'
@@ -71,7 +92,11 @@ function StatusForm({
     const submit = form.handleSubmit((data) => {
         router.put(
             statusRoute.url(preform.id),
-            { status: target, note: data.note || null },
+            {
+                status: target,
+                note: data.note || null,
+                ...(collects ? collectedPayload(data) : {}),
+            },
             {
                 preserveScroll: true,
                 onStart: () => setSubmitting(true),
@@ -99,6 +124,12 @@ function StatusForm({
                 dir="auto"
                 rows={3}
             />
+            {collects && (
+                <CollectedFields
+                    control={form.control}
+                    remaining={preform.remaining}
+                />
+            )}
             <DialogFooter>
                 <Button
                     type="button"

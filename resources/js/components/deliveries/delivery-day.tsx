@@ -1,5 +1,4 @@
-import type { DragEvent } from 'react';
-import { useState } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { DateDisplay } from '@/components/date-display';
 import { StatusBadge } from '@/components/status-badge';
 import { useTranslation } from '@/hooks/use-translation';
@@ -8,59 +7,53 @@ import { cn } from '@/lib/utils';
 import type { Delivery, DeliveryDay } from '@/types';
 import { DeliveryCard } from './delivery-card';
 import type { DeliveryDialogKind } from './delivery-dialogs';
-
-/** The card being dragged, so only cards of the same day accept it. */
-export type DraggedDelivery = { date: string; id: number } | null;
+import type { DeliveryDragState, DropTarget } from './use-delivery-drag';
 
 type DeliveryDayColumnProps = {
     day: DeliveryDay;
     today: string;
     compact?: boolean;
-    dragged: DraggedDelivery;
-    onDragChange: (dragged: DraggedDelivery) => void;
+    /** The card being dragged, if any (it can come from another day). */
+    drag: DeliveryDragState | null;
+    onDragStart: (
+        event: ReactPointerEvent<HTMLElement>,
+        delivery: Delivery,
+    ) => void;
     /** The day's delivery ids in their new order. */
     onReorder: (day: DeliveryDay, ids: number[]) => void;
     onAction: (kind: DeliveryDialogKind, delivery: Delivery) => void;
 };
 
-/** `ids` with one id moved to the place just before or after another. */
-function moved(
-    ids: number[],
-    id: number,
-    target: number,
-    edge: 'before' | 'after',
-): number[] {
+/** `ids` with one id moved next to the drop target (or last). */
+export function moved(ids: number[], id: number, target: DropTarget): number[] {
     const without = ids.filter((value) => value !== id);
-    const at = without.indexOf(target) + (edge === 'after' ? 1 : 0);
+    const at =
+        target.id === null
+            ? without.length
+            : without.indexOf(target.id) + (target.edge === 'after' ? 1 : 0);
 
     return [...without.slice(0, at), id, ...without.slice(at)];
 }
 
 /**
  * One day of the schedule: its heading and its deliveries in route order.
+ * The whole column is a drop target (`data-delivery-day`): dropping a card
+ * from another day reschedules it to this one.
  */
 export function DeliveryDayColumn({
     day,
     today,
     compact = false,
-    dragged,
-    onDragChange,
+    drag,
+    onDragStart,
     onReorder,
     onAction,
 }: DeliveryDayColumnProps) {
     const { t, locale } = useTranslation();
-    const [over, setOver] = useState<{
-        id: number;
-        edge: 'before' | 'after';
-    } | null>(null);
     const ids = day.deliveries.map((delivery) => delivery.id);
     const isToday = day.date === today;
-    const accepts = dragged?.date === day.date;
-
-    const end = (): void => {
-        setOver(null);
-        onDragChange(null);
-    };
+    const target = drag?.target?.date === day.date ? drag.target : null;
+    const incoming = target !== null && drag?.from !== day.date;
 
     const step = (id: number, direction: -1 | 1): void => {
         const from = ids.indexOf(id);
@@ -75,7 +68,16 @@ export function DeliveryDayColumn({
     return (
         <section
             aria-labelledby={`day-${day.date}`}
-            className="min-w-0 space-y-3"
+            data-delivery-day={day.date}
+            className={cn(
+                'min-w-0 space-y-3 rounded-xl transition-[background-color,box-shadow] duration-150',
+                incoming &&
+                    target.allowed &&
+                    'bg-caramel-soft/60 ring-2 ring-primary ring-offset-4 ring-offset-background',
+                incoming &&
+                    !target.allowed &&
+                    'bg-danger-soft/60 ring-2 ring-danger/50 ring-offset-4 ring-offset-background',
+            )}
         >
             <header
                 className={cn(
@@ -100,6 +102,21 @@ export function DeliveryDayColumn({
                 </span>
             </header>
 
+            {incoming && (
+                <p
+                    className={cn(
+                        'rounded-lg px-3 py-2 text-center text-xs font-medium',
+                        target.allowed
+                            ? 'bg-card text-caramel-ink'
+                            : 'bg-card text-danger',
+                    )}
+                >
+                    {target.allowed
+                        ? t('deliveries.drop_here')
+                        : t('deliveries.errors.before_order_date')}
+                </p>
+            )}
+
             {day.deliveries.length === 0 ? (
                 <p className="rounded-xl border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
                     {t('deliveries.empty_day')}
@@ -110,91 +127,26 @@ export function DeliveryDayColumn({
                         <li key={delivery.id}>
                             <DeliveryCard
                                 delivery={delivery}
+                                day={day.date}
                                 place={index + 1}
                                 isFirst={index === 0}
                                 isLast={index === day.deliveries.length - 1}
                                 compact={compact}
-                                dragging={dragged?.id === delivery.id}
+                                dragging={drag?.delivery.id === delivery.id}
                                 dropEdge={
-                                    over?.id === delivery.id &&
-                                    dragged?.id !== delivery.id
-                                        ? over.edge
+                                    !incoming &&
+                                    target?.id === delivery.id &&
+                                    drag?.delivery.id !== delivery.id
+                                        ? target.edge
                                         : null
                                 }
                                 onMove={(direction) =>
                                     step(delivery.id, direction)
                                 }
                                 onAction={(kind) => onAction(kind, delivery)}
-                                onDragStart={(
-                                    event: DragEvent<HTMLElement>,
-                                ) => {
-                                    event.dataTransfer.effectAllowed = 'move';
-                                    event.dataTransfer.setData(
-                                        'text/plain',
-                                        String(delivery.id),
-                                    );
-
-                                    const card =
-                                        event.currentTarget.closest('article');
-
-                                    if (card) {
-                                        event.dataTransfer.setDragImage(
-                                            card,
-                                            16,
-                                            16,
-                                        );
-                                    }
-
-                                    onDragChange({
-                                        date: day.date,
-                                        id: delivery.id,
-                                    });
-                                }}
-                                onDragEnd={end}
-                                onDragOver={(event) => {
-                                    if (!accepts) {
-                                        return;
-                                    }
-
-                                    event.preventDefault();
-                                    event.dataTransfer.dropEffect = 'move';
-
-                                    const box =
-                                        event.currentTarget.getBoundingClientRect();
-
-                                    setOver({
-                                        id: delivery.id,
-                                        edge:
-                                            event.clientY <
-                                            box.top + box.height / 2
-                                                ? 'before'
-                                                : 'after',
-                                    });
-                                }}
-                                onDrop={(event) => {
-                                    if (
-                                        !accepts ||
-                                        dragged === null ||
-                                        over === null
-                                    ) {
-                                        return;
-                                    }
-
-                                    event.preventDefault();
-
-                                    const next = moved(
-                                        ids,
-                                        dragged.id,
-                                        over.id,
-                                        over.edge,
-                                    );
-
-                                    end();
-
-                                    if (next.join() !== ids.join()) {
-                                        onReorder(day, next);
-                                    }
-                                }}
+                                onDragStart={(event) =>
+                                    onDragStart(event, delivery)
+                                }
                             />
                         </li>
                     ))}

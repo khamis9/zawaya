@@ -595,3 +595,94 @@ table {
     margin-block-start: 2mm;
     break-inside: avoid;
 }
+
+/* Customer statement (A4): the paper ledger's columns, with a running balance. */
+.statement-head {
+    margin-block-end: 3mm;
+}
+
+.statement-summary {
+    margin-block-end: 4mm;
+}
+
+.statement-summary th,
+.ledger th {
+    text-align: center;
+}
+
+.statement-summary .price,
+.ledger .price,
+.ledger .num-cell {
+    text-align: center;
+}
+
+.ledger .line-sub {
+    font-size: 9pt;
+}
+
+/* A voided payment stays on the statement, struck through, and counts for nothing
+   (the running balance beside it is unchanged, so it isn't struck). */
+.ledger .voided .description,
+.ledger .voided .amount .num {
+    text-decoration: line-through;
+}
+
+/* Receipt (A5 portrait, 148 x 210mm). Less the 10mm margins that leaves 128 x
+   190mm; like the A4 budget, keep 19mm spare: the receipt stays under 171mm. */
+@media screen {
+    .sheet-a5 {
+        width: 148mm;
+        min-height: 210mm;
+    }
+}
+
+.receipt {
+    display: flex;
+    flex-direction: column;
+    gap: 3mm;
+    max-height: 171mm;
+}
+
+.receipt-head {
+    display: grid;
+    grid-template-columns: 30mm minmax(0, 1fr);
+    gap: 5mm;
+    align-items: center;
+    padding-block-end: 2mm;
+    border-block-end: var(--line-strong);
+}
+
+.receipt-head .brand {
+    grid-row: auto;
+    width: 30mm;
+}
+
+.receipt-head h1 {
+    margin-block-end: 2mm;
+    font-size: 14pt;
+    font-weight: 700;
+}
+
+.receipt-amount th {
+    width: 34%;
+}
+
+.receipt-amount td b {
+    font-size: 14pt;
+}
+
+.receipt-signatures th {
+    width: 50%;
+    text-align: center;
+}
+
+.receipt-signatures td {
+    height: 18mm;
+    text-align: center;
+    vertical-align: bottom;
+}
+
+.receipt .watermark,
+.sheet-a5 .watermark {
+    font-size: 48pt;
+}

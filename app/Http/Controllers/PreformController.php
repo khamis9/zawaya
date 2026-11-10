@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Payments\DeliverPreform;
 use App\Actions\Preforms\ChangePreformStatus;
 use App\Actions\Preforms\SavePreform;
 use App\Enums\PaymentKind;
@@ -43,7 +44,7 @@ class PreformController extends Controller
             $statuses[] = 'deleted';
         }
 
-        $table = TableQuery::for(Preform::query()->with(['customer.area', 'seller'])->withSum('payments', 'amount'), $request)
+        $table = TableQuery::for(Preform::query()->with(['customer.area', 'seller'])->withPaid(), $request)
             ->search(fn (Builder $query, string $term) => $query->matching($term))
             ->sortable([
                 'number' => 'number',
@@ -54,8 +55,9 @@ class PreformController extends Controller
                 'order_date' => 'order_date',
                 'delivery_date' => 'delivery_date',
                 'total' => 'total',
+                // Nothing is owed on a cancelled preform (Preform::owedCents()).
                 'remaining' => fn (Builder $query, string $direction) => $query->orderByRaw(
-                    'total - COALESCE((SELECT SUM(amount) FROM payments WHERE payments.preform_id = preforms.id), 0) '.($direction === 'desc' ? 'DESC' : 'ASC'),
+                    Preform::OWED_SQL.' '.($direction === 'desc' ? 'DESC' : 'ASC'),
                 ),
             ], default: 'number', direction: 'desc')
             ->filter('status', fn (Builder $query, string $status) => $status === 'deleted'
@@ -111,7 +113,11 @@ class PreformController extends Controller
 
         return Inertia::render('preforms/show', [
             'preform' => new PreformResource($preform),
-            'payments' => PaymentResource::collection($preform->payments()->with('receiver')->get()),
+            'payments' => PaymentResource::collection($preform->payments()->with(['receiver', 'voider', 'related.preform', 'preform'])->get()),
+            // Where money held on a cancelled preform can be moved.
+            'transfer_targets' => fn () => $preform->heldCents() > 0 && $user?->can(PermissionName::CustomerAccountsUpdate->value)
+                ? PreformResource::collection(Preform::query()->where('customer_id', $preform->customer_id)->whereKeyNot($preform->id)->where('status', '!=', PreformStatus::Cancelled)->withPaid()->orderBy('order_date')->get())
+                : [],
             'production_orders' => Inertia::defer(fn () => $user?->can(PermissionName::ProductionOrdersView->value)
                 ? ProductionOrderResource::collection($preform->productionOrders()->with(['items', 'line.pieces', 'preform.customer.area'])->latest('id')->get())
                 : []),
@@ -138,7 +144,7 @@ class PreformController extends Controller
 
         return Inertia::render('preforms/form', [
             'preform' => new PreformResource($preform),
-            'first_payment' => ($first = $preform->payments()->where('kind', PaymentKind::FirstPayment)->first()) === null ? null : new PaymentResource($first),
+            'first_payment' => ($first = $preform->payments()->counted()->where('kind', PaymentKind::FirstPayment)->first()) === null ? null : new PaymentResource($first),
             'line_models' => (object) $models->all(),
             'sellers' => $this->sellerOptions($preform->seller_id),
             'customer' => new CustomerResource($preform->customer),
@@ -173,7 +179,9 @@ class PreformController extends Controller
             return back();
         }
 
-        ChangePreformStatus::handle($preform, $target, $request->validated('note'));
+        $target === PreformStatus::Archived
+            ? DeliverPreform::handle($preform, $request->validated('note'), $request->collectedAmount(), $request->collectedMethod(), $request->user())
+            : ChangePreformStatus::handle($preform, $target, $request->validated('note'));
 
         Toast::success('preforms.toasts.status_'.$target->value, ['number' => $preform->displayNumber()]);
 

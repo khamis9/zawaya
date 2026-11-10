@@ -20,10 +20,19 @@ class PaymentResource extends JsonResource
             'id' => $this->id,
             'kind' => $this->kind->value,
             'amount' => $this->amount,
-            'method' => $this->method->value,
+            'method' => $this->method?->value,
             'paid_on' => $this->paid_on->toDateString(),
             'received_by' => $this->whenLoaded('receiver', fn () => $this->receiver === null ? null : ['id' => $this->receiver->id, 'name' => $this->receiver->name]),
             'note' => $this->note,
+            'receipt_number' => $this->receipt_number,
+            'has_receipt' => $this->hasPrintableReceipt(),
+            'voided_at' => $this->voided_at?->toIso8601String(),
+            'voided_by' => $this->whenLoaded('voider', fn () => $this->voider === null ? null : ['id' => $this->voider->id, 'name' => $this->voider->name]),
+            'void_reason' => $this->void_reason,
+            'preform_id' => $this->preform_id,
+            'preform_number' => $this->whenLoaded('preform', fn () => $this->preform->number),
+            // The other preform of a transfer.
+            'related_preform_number' => $this->whenLoaded('related', fn () => $this->related?->preform?->number),
         ];
     }
 }

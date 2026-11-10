@@ -5,7 +5,7 @@
 @use('App\Support\Phone')
 @use('App\Support\PrintFormat')
 @php
-    $firstPayment = $preform->payments->firstWhere('kind', PaymentKind::FirstPayment);
+    $firstPayment = $preform->payments->first(fn ($payment): bool => $payment->kind === PaymentKind::FirstPayment && ! $payment->isVoided());
     $hasDiscount = Money::toCents($preform->discount_amount) > 0;
 @endphp
 

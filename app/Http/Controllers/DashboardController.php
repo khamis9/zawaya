@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Enums\PermissionName;
 use App\Enums\PreformStatus;
 use App\Models\Preform;
+use App\Support\CustomerBalances;
 use App\Support\DeliverySchedule;
+use App\Support\Money;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -28,6 +30,12 @@ class DashboardController extends Controller
                 DeliverySchedule::weekStart(today()->toDateString()),
                 today()->startOfWeek(CarbonInterface::MONDAY)->addDays(6)->toDateString(),
             )->count();
+        }
+
+        // Money figures are strings like everywhere else ("1250.00").
+        if ($user?->can(PermissionName::CustomerAccountsView->value)) {
+            $stats['outstanding_balance'] = Money::fromCents(CustomerBalances::outstandingCents());
+            $stats['collected_this_month'] = Money::fromCents(CustomerBalances::collectedCents(today()->startOfMonth(), today()->endOfMonth()));
         }
 
         return Inertia::render('dashboard', ['stats' => (object) $stats]);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Deliveries\ReorderDeliveries;
 use App\Actions\Deliveries\RescheduleDelivery;
 use App\Actions\Deliveries\SaveDeliveryNote;
+use App\Actions\Payments\DeliverPreform;
 use App\Actions\Preforms\ChangePreformStatus;
 use App\Enums\PermissionName;
 use App\Enums\PreformStatus;
@@ -53,9 +54,19 @@ class DeliveryController extends Controller
             return $this->refuse();
         }
 
-        RescheduleDelivery::handle($preform, (string) $request->validated('delivery_date'));
+        $previousDate = $preform->delivery_date->toDateString();
+        $previousPlace = RescheduleDelivery::placeOf($preform);
+        $position = $request->validated('position');
 
-        Toast::success('deliveries.toasts.rescheduled', ['number' => $preform->displayNumber()]);
+        RescheduleDelivery::handle($preform, (string) $request->validated('delivery_date'), $position === null ? null : (int) $position);
+
+        // Undo puts the delivery back on its day, in its place.
+        Toast::success('deliveries.toasts.rescheduled', ['number' => $preform->displayNumber()], action: [
+            'label' => __('common.undo'),
+            'url' => route('deliveries.reschedule', $preform, absolute: false),
+            'method' => 'put',
+            'data' => ['delivery_date' => $previousDate, 'position' => $previousPlace],
+        ]);
 
         return back();
     }
@@ -93,7 +104,7 @@ class DeliveryController extends Controller
             return $this->refuse();
         }
 
-        ChangePreformStatus::handle($preform, PreformStatus::Archived, $request->note());
+        DeliverPreform::handle($preform, $request->note(), $request->collectedAmount(), $request->collectedMethod(), $request->user());
 
         Toast::success('deliveries.toasts.delivered', ['number' => $preform->displayNumber()]);
 

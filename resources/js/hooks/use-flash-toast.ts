@@ -13,7 +13,27 @@ export function useFlashToast(): void {
                 return;
             }
 
-            toast[data.type](data.message);
+            const { action } = data;
+
+            toast[data.type](
+                data.message,
+                action
+                    ? {
+                          // Long enough to notice and reach the button.
+                          duration: 8000,
+                          action: {
+                              label: action.label,
+                              onClick: () =>
+                                  router.visit(action.url, {
+                                      method: action.method,
+                                      data: action.data ?? {},
+                                      preserveScroll: true,
+                                      preserveState: true,
+                                  }),
+                          },
+                      }
+                    : {},
+            );
         });
     }, []);
 }

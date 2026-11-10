@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Enums\DisplayStatus;
 use App\Enums\PermissionName;
 use App\Enums\ProductCategory;
+use App\Models\Customer;
+use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\User;
+use App\Support\CustomerLedger;
 use App\Support\DeliverySchedule;
 use App\Support\PdfRenderer;
 use App\Support\PhpIni;
@@ -172,14 +175,47 @@ class PrintController extends Controller
     }
 
     /**
+     * A customer's statement (كشف حساب): the account's figures and its ledger
+     * with the running balance, like the paper ledger.
+     */
+    public function customerStatement(Customer $customer): View|Response
+    {
+        $customer->load('area');
+
+        return $this->job(__('print.statement_title').' · '.$customer->name, [
+            new PrintSheet('print.customer-statement', [
+                'customer' => $customer,
+                'account' => CustomerLedger::for($customer),
+                'date' => now(),
+            ]),
+        ], filename: 'statement-customer-'.$customer->id.'-'.today()->toDateString());
+    }
+
+    /**
+     * A receipt for money received or refunded, on A5. Transfers between
+     * preforms and $0 rows have none.
+     */
+    public function paymentReceipt(Payment $payment): View|Response
+    {
+        abort_unless($payment->hasPrintableReceipt(), 404);
+
+        $payment->load(['preform.customer.area', 'receiver', 'voider']);
+
+        return $this->job(__('print.receipt_title').' '.$payment->receipt_number, [
+            new PrintSheet('print.payment-receipt', ['payment' => $payment]),
+        ], filename: 'receipt-'.$payment->receipt_number, paper: 'a5');
+    }
+
+    /**
      * The print page, or its PDF when asked for. The action has already
      * checked permissions and that there is something to print by now, so the
      * PDF can't show anything the page would not.
      *
      * @param  list<PrintSheet>  $sheets
      * @param  string  $filename  The PDF's name without the extension.
+     * @param  'a4'|'a5'  $paper  A5 is always portrait (receipts).
      */
-    private function job(string $title, array $sheets, string $filename, bool $photosOption = false, string $orientation = 'portrait', bool $amountsOption = false): View|Response
+    private function job(string $title, array $sheets, string $filename, bool $photosOption = false, string $orientation = 'portrait', bool $amountsOption = false, string $paper = 'a4'): View|Response
     {
         if (request()->query('format') === 'pdf') {
             return $this->pdf(request(), $filename);
@@ -192,7 +228,8 @@ class PrintController extends Controller
             'withPhotos' => $this->withPhotos(request()),
             'amountsOption' => $amountsOption,
             'withAmounts' => request()->query('amounts') !== '0',
-            'orientation' => $orientation,
+            'orientation' => $paper === 'a5' ? 'portrait' : $orientation,
+            'paper' => $paper,
         ]);
     }
 

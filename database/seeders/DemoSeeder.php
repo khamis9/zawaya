@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Payments\RecordPayment;
+use App\Actions\Payments\VoidPayment;
 use App\Actions\Preforms\CancelPreform;
 use App\Actions\Preforms\ChangePreformStatus;
 use App\Actions\Preforms\PreparePreform;
@@ -10,6 +12,7 @@ use App\Actions\ProductionOrders\GenerateProductionOrders;
 use App\Enums\DiscountType;
 use App\Enums\DisplayStatus;
 use App\Enums\Locale;
+use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PreformStatus;
 use App\Enums\ProductCategory;
@@ -19,6 +22,7 @@ use App\Models\Area;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
 use App\Models\FurnitureModelPiece;
+use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
@@ -134,6 +138,57 @@ class DemoSeeder extends Seeder
 
         if (Preform::withTrashed()->doesntExist()) {
             Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedPreforms($users[RoleName::Sales->value]));
+        }
+
+        if (Payment::query()->where('kind', PaymentKind::Installment)->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedAccounts($users[RoleName::Accounting->value], $users[RoleName::Sales->value]));
+        }
+    }
+
+    /**
+     * Customer accounts: monthly instalments on a few open and delivered
+     * preforms, one instalment voided as a mistake, and money left on a
+     * cancelled preform for someone to refund or move.
+     */
+    private function seedAccounts(User $accounting, User $sales): void
+    {
+        $preforms = Preform::query()
+            ->whereIn('status', [PreformStatus::Active, PreformStatus::Archived])
+            ->orderBy('number')
+            ->get()
+            ->filter(fn (Preform $preform): bool => $preform->owedCents() > 0)
+            ->take(6);
+
+        foreach ($preforms->values() as $index => $preform) {
+            // A tenth of the total each month, in round tens.
+            $monthly = max(1000, intdiv(Money::toCents($preform->total), 1000) * 100);
+
+            for ($month = 1; $month <= 1 + $index % 3; $month++) {
+                $owed = $preform->fresh()?->owedCents() ?? 0;
+                $paidOn = $preform->order_date->copy()->addMonthsNoOverflow($month - 1)->addDays(3);
+
+                if ($owed <= 0 || $paidOn->isFuture()) {
+                    break;
+                }
+
+                RecordPayment::handle($preform, Money::fromCents(min($monthly, $owed)), $month % 2 === 0 ? PaymentMethod::Whish : PaymentMethod::Cash, $paidOn->toDateString(), null, $accounting);
+            }
+        }
+
+        $mistake = Payment::query()->where('kind', PaymentKind::Installment)->orderBy('id')->first();
+
+        if ($mistake !== null) {
+            VoidPayment::handle($mistake, 'Entered twice by mistake', $accounting);
+        }
+
+        $holdsMoney = Preform::query()->where('status', PreformStatus::Cancelled)->get()->contains(fn (Preform $preform): bool => $preform->heldCents() > 0);
+
+        if (! $holdsMoney) {
+            $paid = Preform::query()->where('status', PreformStatus::Active)->whereHas('payments')->orderByDesc('number')->first();
+
+            if ($paid !== null) {
+                CancelPreform::handle($paid, 'The customer chose another model', $sales);
+            }
         }
     }
 

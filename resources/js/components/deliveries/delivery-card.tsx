@@ -11,7 +11,7 @@ import {
     Pause,
     StickyNote,
 } from 'lucide-react';
-import type { DragEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import { LineSummaryList } from '@/components/line-summary';
 import { Money } from '@/components/money';
 import { PhoneLink } from '@/components/phone-link';
@@ -34,6 +34,8 @@ import type { DeliveryDialogKind } from './delivery-dialogs';
 
 type DeliveryCardProps = {
     delivery: Delivery;
+    /** The day the card is shown in (yyyy-MM-dd), for drag and drop. */
+    day: string;
     /** 1-based place in the day's route. */
     place: number;
     isFirst: boolean;
@@ -45,19 +47,19 @@ type DeliveryCardProps = {
     dragging?: boolean;
     onMove: (direction: -1 | 1) => void;
     onAction: (kind: DeliveryDialogKind) => void;
-    onDragStart: (event: DragEvent<HTMLElement>) => void;
-    onDragEnd: () => void;
-    onDragOver: (event: DragEvent<HTMLElement>) => void;
-    onDrop: (event: DragEvent<HTMLElement>) => void;
+    /** Pointer down on the drag handle. */
+    onDragStart: (event: ReactPointerEvent<HTMLElement>) => void;
 };
 
 /**
  * One delivery: who, where, what, and what to collect. The team can reorder
- * (drag handle with a mouse, arrows on touch screens, menu for the keyboard),
- * reschedule, add a note, mark it delivered or postpone it.
+ * or move it to another day (drag handle with a mouse, arrows on touch
+ * screens, menu for the keyboard), reschedule, add a note, mark it delivered
+ * or postpone it.
  */
 export function DeliveryCard({
     delivery,
+    day,
     place,
     isFirst,
     isLast,
@@ -67,9 +69,6 @@ export function DeliveryCard({
     onMove,
     onAction,
     onDragStart,
-    onDragEnd,
-    onDragOver,
-    onDrop,
 }: DeliveryCardProps) {
     const { t } = useTranslation();
     const { can } = useAuth();
@@ -80,8 +79,8 @@ export function DeliveryCard({
 
     return (
         <article
-            onDragOver={onDragOver}
-            onDrop={onDrop}
+            data-delivery-id={delivery.id}
+            data-delivery-date={day}
             aria-label={`${place_} · #${delivery.number} ${delivery.customer_name}`}
             className={cn(
                 'relative space-y-3 rounded-xl border bg-card p-3.5 shadow-soft transition-[opacity,box-shadow] duration-150 sm:p-4',
@@ -97,12 +96,10 @@ export function DeliveryCard({
                 {canEdit && (
                     <button
                         type="button"
-                        draggable
-                        onDragStart={onDragStart}
-                        onDragEnd={onDragEnd}
+                        onPointerDown={onDragStart}
                         aria-label={t('deliveries.drag')}
                         title={t('deliveries.drag')}
-                        className="-ms-1 hidden size-8 shrink-0 cursor-grab items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/45 active:cursor-grabbing pointer-fine:inline-flex"
+                        className="-ms-1 hidden size-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/45 active:cursor-grabbing pointer-fine:inline-flex"
                     >
                         <GripVertical aria-hidden="true" className="size-4" />
                     </button>

@@ -2,10 +2,14 @@
 
 namespace App\Models;
 
+use App\Actions\TakeDocumentNumber;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
+use App\Support\Money;
+use Carbon\CarbonInterface;
 use Database\Factories\PaymentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,26 +19,35 @@ use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
 /**
- * Money received against a preform. Only first payments exist for now;
- * instalments and refunds arrive with customer accounts (Phase 2).
+ * Money against a preform: received (first payment, instalment), given back
+ * (refund) or moved to another preform of the same customer (a transfer: two
+ * linked rows, out and in). `PaymentKind::sign()` says how each row counts.
  *
- * Payments are never hard-deleted. A corrected first payment keeps its row,
- * at $0 when it is taken back, and the change stays in the activity log.
+ * Payments are never deleted. A mistake is voided: the row stays, shown struck
+ * through, and no longer counts. A first payment edited from the preform form
+ * keeps its row (at $0 when taken back); the change stays in the activity log.
  *
  * @property int $id
  * @property int $preform_id
  * @property int $customer_id
  * @property PaymentKind $kind
  * @property string $amount
- * @property PaymentMethod $method
+ * @property PaymentMethod|null $method
  * @property Carbon $paid_on
  * @property int|null $received_by
  * @property string|null $note
+ * @property CarbonInterface|null $voided_at
+ * @property int|null $voided_by
+ * @property string|null $void_reason
+ * @property int|null $related_payment_id
+ * @property int|null $receipt_number
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Preform $preform
  * @property-read Customer $customer
  * @property-read User|null $receiver
+ * @property-read User|null $voider
+ * @property-read Payment|null $related
  */
 #[Fillable(['customer_id', 'kind', 'amount', 'method', 'paid_on', 'received_by', 'note'])]
 class Payment extends Model
@@ -46,6 +59,14 @@ class Payment extends Model
     {
         static::deleting(function (): never {
             throw new LogicException('Payments are never deleted.');
+        });
+
+        // Money that changed hands gets the next receipt number, inside the
+        // transaction that saves it (a rollback gives the number back).
+        static::saving(function (Payment $payment): void {
+            if ($payment->receipt_number === null && $payment->kind->hasReceipt() && Money::toCents($payment->amount) > 0) {
+                $payment->receipt_number = TakeDocumentNumber::handle('receipts');
+            }
         });
     }
 
@@ -61,6 +82,8 @@ class Payment extends Model
             'amount' => 'decimal:2',
             'method' => PaymentMethod::class,
             'paid_on' => 'date:Y-m-d',
+            'voided_at' => 'datetime',
+            'receipt_number' => 'integer',
         ];
     }
 
@@ -68,7 +91,7 @@ class Payment extends Model
     {
         return LogOptions::defaults()
             ->useLogName('payments')
-            ->logOnly(['customer_id', 'amount', 'method', 'paid_on', 'note'])
+            ->logOnly(['customer_id', 'kind', 'amount', 'method', 'paid_on', 'note'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }
@@ -95,5 +118,51 @@ class Payment extends Model
     public function receiver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'received_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function voider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by')->withTrashed();
+    }
+
+    /**
+     * The other half of a transfer.
+     *
+     * @return BelongsTo<Payment, $this>
+     */
+    public function related(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class, 'related_payment_id');
+    }
+
+    /**
+     * Payments that count (not voided).
+     *
+     * @param  Builder<Payment>  $query
+     */
+    public function scopeCounted(Builder $query): void
+    {
+        $query->whereNull('payments.voided_at');
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->voided_at !== null;
+    }
+
+    /**
+     * What this row adds to (or takes from) the preform's paid amount; 0 once voided.
+     */
+    public function signedCents(): int
+    {
+        return $this->isVoided() ? 0 : $this->kind->sign() * Money::toCents($this->amount);
+    }
+
+    public function hasPrintableReceipt(): bool
+    {
+        return $this->kind->hasReceipt() && $this->receipt_number !== null && Money::toCents($this->amount) > 0;
     }
 }

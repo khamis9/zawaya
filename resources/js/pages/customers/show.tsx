@@ -13,6 +13,7 @@ import {
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
 import { ArchivedNotice } from '@/components/archived-notice';
+import { AccountView } from '@/components/customer-accounts/account-view';
 import { CustomerSheet } from '@/components/customers/customer-sheet';
 import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
 import { DateDisplay } from '@/components/date-display';
@@ -36,12 +37,19 @@ import {
     create as createPreform,
     show as preformShow,
 } from '@/routes/preforms';
-import type { ActivityEntry, Customer, Preform } from '@/types';
+import type {
+    ActivityEntry,
+    Customer,
+    CustomerAccount,
+    Preform,
+} from '@/types';
 
 type CustomerShowProps = {
     customer: Customer;
     preforms?: Preform[];
     activity?: ActivityEntry[];
+    /** Only sent to people with customer_accounts.view. */
+    account?: CustomerAccount;
 };
 
 function CustomerPreforms({
@@ -120,6 +128,7 @@ export default function CustomerShow({
     customer,
     preforms,
     activity,
+    account,
 }: CustomerShowProps) {
     const { t } = useTranslation();
     const { can, hasRole } = useAuth();
@@ -260,12 +269,32 @@ export default function CustomerShow({
                                   },
                               ] satisfies RecordTab[])
                             : []),
-                        {
-                            value: 'account',
-                            label: t('customers.tabs.account'),
-                            icon: BookUser,
-                            comingWith: 'modules.customer_accounts.title',
-                        },
+                        ...(can('customer_accounts.view')
+                            ? ([
+                                  {
+                                      value: 'account',
+                                      label: t('customers.tabs.account'),
+                                      icon: BookUser,
+                                      content: (
+                                          <Deferred
+                                              data="account"
+                                              fallback={
+                                                  <Skeleton className="h-40 w-full rounded-xl" />
+                                              }
+                                          >
+                                              {account ? (
+                                                  <AccountView
+                                                      customerId={customer.id}
+                                                      account={account}
+                                                  />
+                                              ) : (
+                                                  <Skeleton className="h-40 w-full rounded-xl" />
+                                              )}
+                                          </Deferred>
+                                      ),
+                                  },
+                              ] satisfies RecordTab[])
+                            : []),
                         {
                             value: 'maintenance',
                             label: t('modules.maintenance.title'),

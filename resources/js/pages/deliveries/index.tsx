@@ -1,10 +1,12 @@
 import { Head, router } from '@inertiajs/react';
 import { ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react';
-import { useId, useState } from 'react';
-import { DeliveryDayColumn } from '@/components/deliveries/delivery-day';
-import type { DraggedDelivery } from '@/components/deliveries/delivery-day';
+import { useCallback, useId, useState } from 'react';
+import { toast } from 'sonner';
+import { DeliveryDayColumn, moved } from '@/components/deliveries/delivery-day';
 import { DeliveryDialog } from '@/components/deliveries/delivery-dialogs';
 import type { DeliveryDialogKind } from '@/components/deliveries/delivery-dialogs';
+import { useDeliveryDrag } from '@/components/deliveries/use-delivery-drag';
+import type { DropTarget } from '@/components/deliveries/use-delivery-drag';
 import { DateInput } from '@/components/form/date-field';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
@@ -14,7 +16,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useTranslation } from '@/hooks/use-translation';
 import { addDays, formatDate, startOfWeek } from '@/lib/format';
 import { deliverySheet } from '@/routes/print';
-import { index, reorder } from '@/routes/deliveries';
+import { index, reorder, reschedule } from '@/routes/deliveries';
 import type { Delivery, DeliveryDay } from '@/types';
 
 type DeliveriesIndexProps = {
@@ -39,7 +41,6 @@ export default function DeliveriesIndex({
 }: DeliveriesIndexProps) {
     const { t } = useTranslation();
     const dateId = useId();
-    const [dragged, setDragged] = useState<DraggedDelivery>(null);
     const [dialog, setDialog] = useState<{
         kind: DeliveryDialogKind;
         delivery: Delivery;
@@ -61,11 +62,11 @@ export default function DeliveriesIndex({
         );
     };
 
-    const reorderDay = (day: DeliveryDay, ids: number[]): void => {
+    const reorderDay = useCallback((date: string, ids: number[]): void => {
         router
             .optimistic<{ days: DeliveryDay[] }>((props) => ({
                 days: props.days.map((current) =>
-                    current.date === day.date
+                    current.date === date
                         ? {
                               ...current,
                               deliveries: ids.flatMap((id) =>
@@ -79,10 +80,70 @@ export default function DeliveriesIndex({
             }))
             .put(
                 reorder.url(),
-                { date: day.date, ids },
+                { date, ids },
                 { preserveScroll: true, preserveState: true, only: ['days'] },
             );
-    };
+    }, []);
+
+    // Same rules as the Reschedule dialog: the server refuses a day before the
+    // order date, puts the delivery last on its new day, logs it, and answers
+    // with a toast that has Undo.
+    const rescheduleTo = useCallback(
+        (delivery: Delivery, target: string): void => {
+            router
+                .optimistic<{ days: DeliveryDay[] }>((props) => ({
+                    days: props.days.map((current) => ({
+                        ...current,
+                        deliveries:
+                            current.date === target
+                                ? [
+                                      ...current.deliveries,
+                                      { ...delivery, delivery_date: target },
+                                  ]
+                                : current.deliveries.filter(
+                                      (other) => other.id !== delivery.id,
+                                  ),
+                    })),
+                }))
+                .put(
+                    reschedule.url(delivery.id),
+                    { delivery_date: target },
+                    {
+                        preserveScroll: true,
+                        preserveState: true,
+                        only: ['days', 'overdue'],
+                        onError: (errors) =>
+                            toast.error(
+                                errors.delivery_date ??
+                                    t('deliveries.errors.before_order_date'),
+                            ),
+                    },
+                );
+        },
+        [t],
+    );
+
+    const { drag, start } = useDeliveryDrag({
+        onReorder: useCallback(
+            (date: string, id: number, target: DropTarget) => {
+                const ids =
+                    days
+                        .find((day) => day.date === date)
+                        ?.deliveries.map((delivery) => delivery.id) ?? [];
+                const next = moved(ids, id, target);
+
+                if (next.join() !== ids.join()) {
+                    reorderDay(date, next);
+                }
+            },
+            [days, reorderDay],
+        ),
+        onReschedule: rescheduleTo,
+        onRefused: useCallback(
+            () => toast.error(t('deliveries.errors.before_order_date')),
+            [t],
+        ),
+    });
 
     return (
         <>
@@ -260,9 +321,13 @@ export default function DeliveriesIndex({
                             day={day}
                             today={today}
                             compact={view === 'week'}
-                            dragged={dragged}
-                            onDragChange={setDragged}
-                            onReorder={reorderDay}
+                            drag={drag}
+                            onDragStart={(event, delivery) =>
+                                start(event, delivery, day.date)
+                            }
+                            onReorder={(current, ids) =>
+                                reorderDay(current.date, ids)
+                            }
                             onAction={(kind, delivery) =>
                                 setDialog({ kind, delivery })
                             }
@@ -270,6 +335,18 @@ export default function DeliveriesIndex({
                     ))}
                 </div>
             </PageContainer>
+
+            {drag && (
+                <div
+                    aria-hidden="true"
+                    // Pointer coordinates are physical (from the left), in either direction.
+                    style={{ left: drag.x + 12, top: drag.y + 12 }}
+                    className="pointer-events-none fixed z-50 max-w-60 truncate rounded-lg border bg-popover px-3 py-2 text-sm font-medium shadow-lg"
+                >
+                    <span className="tabular">#{drag.delivery.number}</span>{' '}
+                    <bdi>{drag.delivery.customer_name}</bdi>
+                </div>
+            )}
 
             <DeliveryDialog
                 kind={dialog?.kind ?? null}

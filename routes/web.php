@@ -6,11 +6,13 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AreaController;
+use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\FurnitureModelController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PreformCancellationController;
 use App\Http\Controllers\PreformController;
 use App\Http\Controllers\PrintController;
@@ -85,6 +87,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('showroom-orders', 'showroomOrdersLog')->permission(PermissionName::ShowroomOrdersView)->name('showroom-orders-log');
         Route::get('deliveries', 'deliverySheet')->permission(PermissionName::DeliveriesView)->name('delivery-sheet');
         Route::get('showroom-price-list', 'showroomPriceList')->permission(PermissionName::ShowroomDisplayView)->name('showroom-price-list');
+        Route::get('customer-accounts/{customer}', 'customerStatement')->withTrashed()->permission(PermissionName::CustomerAccountsView)->name('customer-statement');
+        Route::get('payments/{payment}/receipt', 'paymentReceipt')->permission(PermissionName::CustomerAccountsView)->name('payment-receipt');
     });
 
     // Operations
@@ -112,10 +116,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->permission(PermissionName::MaintenanceView)
         ->name('maintenance.index');
 
-    // Finance
-    Route::inertia('customer-accounts', 'customer-accounts/index')
-        ->permission(PermissionName::CustomerAccountsView)
-        ->name('customer-accounts.index');
+    // Finance: customer accounts and payments. Payments are never deleted: a
+    // mistake is voided, money held on a cancelled preform is refunded or moved.
+    Route::controller(CustomerAccountController::class)->prefix('customer-accounts')->name('customer-accounts.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::CustomerAccountsView)->name('index');
+        Route::get('{customer}', 'show')->withTrashed()->permission(PermissionName::CustomerAccountsView)->name('show');
+    });
+    Route::controller(PaymentController::class)->group(function () {
+        Route::post('payments', 'store')->permission(PermissionName::CustomerAccountsCreate)->name('payments.store');
+        Route::post('payments/{payment}/void', 'void')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.void');
+        Route::post('preforms/{preform}/refunds', 'refund')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.refund');
+        Route::post('preforms/{preform}/transfers', 'transfer')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.transfer');
+    });
 
     // Models & prices. Cost prices are filtered by models.view_cost in the resources.
     Route::controller(FurnitureModelController::class)->prefix('models')->name('models.')->group(function () {

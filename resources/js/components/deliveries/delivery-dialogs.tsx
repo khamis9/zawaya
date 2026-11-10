@@ -1,6 +1,11 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import * as z from 'zod';
+import {
+    CollectedFields,
+    collectedPayload,
+    collectedSchema,
+} from '@/components/customer-accounts/payment-fields';
 import { DateField } from '@/components/form/date-field';
 import { TextareaField } from '@/components/form/form-fields';
 import { Button } from '@/components/ui/button';
@@ -13,8 +18,10 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
+import { toCents } from '@/lib/preforms';
 import { isoDate } from '@/lib/zod';
 import {
     delivered,
@@ -206,7 +213,14 @@ function FinishForm({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const { can } = useAuth();
     const [submitting, setSubmitting] = useState(false);
+    const remaining = delivery.remaining ?? '0';
+    // What was collected at the door, recorded in the same step.
+    const collects =
+        kind === 'delivered' &&
+        can('customer_accounts.create') &&
+        toCents(remaining) > 0;
     // Postponing needs a reason; marking delivered doesn't.
     const form = useZodForm({
         schema: z.object({
@@ -214,8 +228,13 @@ function FinishForm({
                 kind === 'postpone'
                     ? z.string().trim().min(1).max(2000)
                     : z.string().trim().max(2000),
+            ...collectedSchema(t, remaining),
         }),
-        defaultValues: { note: '' },
+        defaultValues: {
+            note: '',
+            collected_amount: collects ? remaining : '',
+            collected_method: 'cash',
+        },
     });
 
     const submit = form.handleSubmit((data) => {
@@ -223,7 +242,10 @@ function FinishForm({
 
         router.post(
             route.url(delivery.id),
-            { note: data.note || null },
+            {
+                note: data.note || null,
+                ...(collects ? collectedPayload(data) : {}),
+            },
             {
                 preserveScroll: true,
                 onStart: () => setSubmitting(true),
@@ -258,6 +280,9 @@ function FinishForm({
                 dir="auto"
                 rows={3}
             />
+            {collects && (
+                <CollectedFields control={form.control} remaining={remaining} />
+            )}
             <Footer submitting={submitting} onClose={onClose} />
         </form>
     );

@@ -87,11 +87,12 @@ class SavePreform
     }
 
     /**
-     * Payments are never deleted: a first payment taken back stays at $0.
+     * Payments are never deleted: a first payment taken back stays at $0. A
+     * voided one stays as it was, and a new first payment can be entered.
      */
     private static function syncFirstPayment(Preform $preform, PreformDraft $draft, User $actor): void
     {
-        $first = $preform->payments()->where('kind', PaymentKind::FirstPayment)->first();
+        $first = $preform->payments()->counted()->where('kind', PaymentKind::FirstPayment)->first();
         $hasAmount = $draft->firstPayment !== '0.00';
         $orderDate = $draft->attributes['order_date'];
 

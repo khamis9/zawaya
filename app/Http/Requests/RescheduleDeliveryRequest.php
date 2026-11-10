@@ -30,6 +30,8 @@ class RescheduleDeliveryRequest extends FormRequest
                 'date_format:Y-m-d',
                 ...($preform instanceof Preform ? ['after_or_equal:'.$preform->order_date->toDateString()] : []),
             ],
+            // A place in the new day (Undo); otherwise the delivery goes last.
+            'position' => ['nullable', 'integer', 'min:1', 'max:1000'],
         ];
     }
 

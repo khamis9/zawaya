@@ -2,23 +2,28 @@
 <html lang="{{ $locale }}" dir="{{ $direction }}">
     <head>
         <meta charset="utf-8">
-        {{-- A fixed layout viewport the size of the sheet (A4 at 96dpi: 794px, landscape 1123px), not the
-             device's width, so a phone lays the page out like the paper and the print matches the preview. --}}
-        <meta name="viewport" content="width={{ $orientation === 'landscape' ? 1123 : 794 }}">
+        {{-- A fixed layout viewport the size of the sheet (A4 at 96dpi: 794px, landscape 1123px; A5: 559px),
+             not the device's width, so a phone lays the page out like the paper and the print matches the preview. --}}
+        @php($paper ??= 'a4')
+        <meta name="viewport" content="width={{ $paper === 'a5' ? 559 : ($orientation === 'landscape' ? 1123 : 794) }}">
         <meta name="robots" content="noindex">
         <title>{{ $title }}</title>
         <link rel="icon" href="/brand/favicon.ico" sizes="any">
 
         @fonts
         @vite('resources/css/print.css')
-        @if ($orientation === 'landscape')
+        @if ($paper === 'a5')
+            <style>
+                @page { size: A5 portrait; }
+            </style>
+        @elseif ($orientation === 'landscape')
             <style>
                 @page { size: A4 landscape; }
             </style>
         @endif
     </head>
     <body>
-        <nav class="toolbar" style="--toolbar-zoom: {{ $orientation === 'landscape' ? 2.75 : 2 }}">
+        <nav class="toolbar" style="--toolbar-zoom: {{ $paper === 'a5' ? 1.5 : ($orientation === 'landscape' ? 2.75 : 2) }}">
             <button type="button" id="print-now">{{ __('print.action') }}</button>
             <a href="{{ request()->fullUrlWithQuery(['lang' => $locale === 'ar' ? 'en' : null]) }}">
                 {{ $locale === 'ar' ? __('print.language_en') : __('print.language_ar') }}
@@ -37,7 +42,7 @@
 
         <main>
             @foreach ($sheets as $sheet)
-                <section @class(['sheet', 'sheet-landscape' => $orientation === 'landscape']) data-sheet>
+                <section @class(['sheet', 'sheet-landscape' => $paper !== 'a5' && $orientation === 'landscape', 'sheet-a5' => $paper === 'a5']) data-sheet>
                     @include($sheet->view, $sheet->data)
                 </section>
             @endforeach
