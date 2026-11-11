@@ -8,6 +8,7 @@ use App\Models\Preform;
 use App\Support\CustomerBalances;
 use App\Support\DeliverySchedule;
 use App\Support\Money;
+use App\Support\SupplierBalances;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -36,6 +37,11 @@ class DashboardController extends Controller
         if ($user?->can(PermissionName::CustomerAccountsView->value)) {
             $stats['outstanding_balance'] = Money::fromCents(CustomerBalances::outstandingCents());
             $stats['collected_this_month'] = Money::fromCents(CustomerBalances::collectedCents(today()->startOfMonth(), today()->endOfMonth()));
+        }
+
+        if ($user?->can(PermissionName::SupplierOrdersView->value)) {
+            $stats['owed_to_suppliers'] = Money::fromCents(SupplierBalances::outstandingCents());
+            $stats['supplier_orders_awaiting'] = SupplierBalances::awaitingReceiptCount();
         }
 
         return Inertia::render('dashboard', ['stats' => (object) $stats]);

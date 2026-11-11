@@ -148,7 +148,7 @@ export const modules = {
         icon: PackageSearch,
         permission: 'supplier_orders.view',
         phase: 2,
-        available: false,
+        available: true,
     },
     maintenance: {
         key: 'maintenance',

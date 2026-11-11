@@ -62,7 +62,7 @@ export function useLedgerDescription(): (entry: LedgerEntry) => string {
     };
 }
 
-function Figure({
+export function Figure({
     label,
     amount,
     emphasis = false,
@@ -98,7 +98,7 @@ function Figure({
     );
 }
 
-function Section({
+export function Section({
     title,
     action,
     children,

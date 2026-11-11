@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Http\Resources\ActivityResource;
 use App\Models\Payment;
 use App\Models\Preform;
+use App\Models\Supplier;
+use App\Models\SupplierPayment;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -54,6 +56,29 @@ class ActivityHistory
                         ->whereIn('subject_id', $preform->payments()->select('id')->reorder()));
             })
             ->get(), $viewer);
+    }
+
+    /**
+     * A supplier's own history; with `$withMoney`, together with its payments'
+     * (the supplier's orders have their own pages and history).
+     *
+     * @return Collection<int, Activity>
+     */
+    public static function forSupplier(Supplier $supplier, bool $withMoney = false): Collection
+    {
+        return self::query()
+            ->where(function (Builder $query) use ($supplier, $withMoney): void {
+                $query->where(fn (Builder $query) => $query
+                    ->where('subject_type', $supplier->getMorphClass())
+                    ->where('subject_id', $supplier->getKey()));
+
+                if ($withMoney) {
+                    $query->orWhere(fn (Builder $query) => $query
+                        ->where('subject_type', (new SupplierPayment)->getMorphClass())
+                        ->whereIn('subject_id', $supplier->supplierPayments()->select('id')->reorder()));
+                }
+            })
+            ->get();
     }
 
     /**

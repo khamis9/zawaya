@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\PermissionName;
 use App\Enums\ProductCategory;
 use App\Models\Supplier;
+use App\Support\Money;
 use App\Support\Phone;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -35,6 +37,11 @@ class SupplierResource extends JsonResource
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
             'deleted_at' => $this->deleted_at?->toIso8601String(),
+            // What we owe this supplier (SupplierBalances), only for those who see supplier orders.
+            'balance' => $this->when(
+                (bool) $request->user()?->can(PermissionName::SupplierOrdersView->value) && array_key_exists('balance_total', $this->resource->getAttributes()),
+                fn (): string => Money::fromCents(Money::toCents((string) $this->resource->getAttribute('balance_total'))),
+            ),
         ];
     }
 }

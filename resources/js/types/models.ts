@@ -377,6 +377,8 @@ export type Supplier = {
     categories_note: string | null;
     notes: string | null;
     is_active: boolean;
+    /** What we owe them (only with supplier_orders.view). */
+    balance?: string;
     created_by?: Reference | null;
     created_at: string;
     updated_at: string;
@@ -427,6 +429,8 @@ export type ActivitySubjectType =
     | 'preform'
     | 'production_order'
     | 'payment'
+    | 'supplier_order'
+    | 'supplier_payment'
     | 'record';
 
 export type ActivityEntry = {
@@ -530,4 +534,123 @@ export type DeliveryDay = {
     /** yyyy-MM-dd */
     date: string;
     deliveries: Delivery[];
+};
+
+export type SupplierOrderStatus = 'ordered' | 'received' | 'cancelled';
+
+export type SupplierPaymentMethod = 'cash' | 'whish' | 'other';
+
+export type SupplierOrderLine = {
+    id: number;
+    description: string;
+    quantity: number;
+    unit_price: string;
+    line_total: string;
+};
+
+/** An order placed with an outside supplier, with its prices. */
+export type SupplierOrder = {
+    id: number;
+    /** "#12" */
+    number: string;
+    supplier?: Reference;
+    supplier_id: number;
+    customer?: Customer | null;
+    customer_id: number | null;
+    preform?: { id: number; number: number; customer_id: number } | null;
+    preform_id: number | null;
+    /** yyyy-MM-dd */
+    ordered_on: string;
+    expected_on: string | null;
+    received_on: string | null;
+    /** When it came, else when it is expected. */
+    receipt_date: string | null;
+    voucher_number: string | null;
+    notes: string | null;
+    total: string;
+    status: SupplierOrderStatus;
+    cancelled_at: string | null;
+    cancel_reason: string | null;
+    lines?: SupplierOrderLine[];
+    /** The lines and notes in a few words. */
+    details?: string;
+    editable: boolean;
+    can_receive: boolean;
+    can_cancel: boolean;
+    can_undo_receipt: boolean;
+    can_delete: boolean;
+    created_by?: Reference | null;
+    created_at: string;
+    deleted_at: string | null;
+};
+
+/** What the preform page shows of an order placed for it: no prices. */
+export type PreformSupplierOrder = {
+    id: number;
+    number: string;
+    supplier: string;
+    status: SupplierOrderStatus;
+    ordered_on: string;
+    expected_on: string | null;
+    received_on: string | null;
+    items: string[];
+};
+
+export type SupplierPayment = {
+    id: number;
+    amount: string;
+    method: SupplierPaymentMethod;
+    method_note: string | null;
+    /** yyyy-MM-dd */
+    paid_on: string;
+    note: string | null;
+    is_advance: boolean;
+    paid_by?: Reference | null;
+    voided_at: string | null;
+    voided_by?: Reference | null;
+    void_reason: string | null;
+};
+
+export type SupplierLedgerEntryType =
+    | 'order_placed'
+    | 'order_cancelled'
+    | 'payment';
+
+export type SupplierLedgerEntry = {
+    /** yyyy-MM-dd */
+    date: string;
+    type: SupplierLedgerEntryType;
+    order_id: number | null;
+    order_number: string | null;
+    voucher_number: string | null;
+    method: SupplierPaymentMethod | null;
+    method_note: string | null;
+    note: string | null;
+    is_advance: boolean;
+    amount: string;
+    /** Signed (a cancellation is negative); null for a payment. */
+    charge: string | null;
+    payment: string | null;
+    balance: string;
+    voided: boolean;
+    void_reason: string | null;
+    payment_id: number | null;
+};
+
+export type SupplierAccount = {
+    summary: { ordered: string; paid: string; balance: string };
+    orders: SupplierOrder[];
+    entries: SupplierLedgerEntry[];
+    payments: SupplierPayment[];
+};
+
+/** A preform as the preform picker lists it. */
+export type PreformOption = {
+    id: number;
+    number: number;
+    status?: PreformStatus;
+    customer_id: number;
+    customer_name: string;
+    /** yyyy-MM-dd; unknown when built from an existing order. */
+    delivery_date?: string;
 };

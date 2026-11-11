@@ -16,6 +16,7 @@ use App\Http\Resources\CustomerResource;
 use App\Http\Resources\FurnitureModelResource;
 use App\Http\Resources\PaymentResource;
 use App\Http\Resources\PreformResource;
+use App\Http\Resources\PreformSupplierOrderResource;
 use App\Http\Resources\ProductionOrderResource;
 use App\Models\Area;
 use App\Models\Customer;
@@ -75,6 +76,34 @@ class PreformController extends Controller
         ]);
     }
 
+    /**
+     * Live preforms matching a number or customer, for the preform picker (JSON).
+     *
+     * @return list<array{id: int, number: int, status: string, customer_id: int, customer_name: string, delivery_date: string}>
+     */
+    public function search(Request $request): array
+    {
+        $term = (string) $request->query('q', '');
+
+        $preforms = Preform::query()
+            ->with('customer')
+            ->where('status', '!=', PreformStatus::Cancelled)
+            ->when($term !== '', fn (Builder $query) => $query->matching($term))
+            ->latest('number')
+            ->limit(10)
+            ->get()
+            ->map(fn (Preform $preform): array => [
+                'id' => $preform->id,
+                'number' => $preform->number,
+                'status' => $preform->status->value,
+                'customer_id' => $preform->customer_id,
+                'customer_name' => $preform->customer->name,
+                'delivery_date' => $preform->delivery_date->toDateString(),
+            ]);
+
+        return array_values($preforms->all());
+    }
+
     public function create(Request $request): Response
     {
         $customer = $request->integer('customer') ? Customer::query()->with('area')->find($request->integer('customer')) : null;
@@ -121,6 +150,10 @@ class PreformController extends Controller
             'production_orders' => Inertia::defer(fn () => $user?->can(PermissionName::ProductionOrdersView->value)
                 ? ProductionOrderResource::collection($preform->productionOrders()->with(['items', 'line.pieces', 'preform.customer.area'])->latest('id')->get())
                 : []),
+            // Goods ordered from outside suppliers: status and dates only, never prices.
+            'supplier_orders' => Inertia::defer(fn () => PreformSupplierOrderResource::collection(
+                $preform->supplierOrders()->with(['supplier', 'lines'])->orderBy('ordered_on')->orderBy('id')->get(),
+            )),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forPreform($preform, $user))),
         ]);
     }

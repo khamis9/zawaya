@@ -10,6 +10,7 @@ import {
     History,
     KeyRound,
     Merge,
+    PackageCheck,
     Pencil,
     Plus,
     Send,
@@ -43,6 +44,7 @@ import { show as preformShow } from '@/routes/preforms';
 import { show as orderShow } from '@/routes/production-orders';
 import { show as displayShow } from '@/routes/showroom-display';
 import { show as supplierShow } from '@/routes/suppliers';
+import { show as supplierOrderShow } from '@/routes/supplier-orders';
 import type {
     ActivityChange,
     ActivityEntry,
@@ -68,6 +70,9 @@ const eventKeys: Record<string, TranslationKey> = {
     removed: 'activity.events.removed',
     sent: 'activity.events.sent',
     flagged_for_review: 'activity.events.flagged_for_review',
+    received: 'activity.events.received',
+    receipt_undone: 'activity.events.receipt_undone',
+    voided: 'activity.events.voided',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -83,6 +88,9 @@ const eventIcons: Record<string, LucideIcon> = {
     removed: Trash2,
     sent: Send,
     flagged_for_review: ClipboardCheck,
+    received: PackageCheck,
+    receipt_undone: Undo2,
+    voided: Ban,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -96,6 +104,8 @@ const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     preform: 'activity.subjects.preform',
     production_order: 'activity.subjects.production_order',
     payment: 'activity.subjects.payment',
+    supplier_order: 'activity.subjects.supplier_order',
+    supplier_payment: 'activity.subjects.supplier_payment',
     record: 'activity.subjects.record',
 };
 
@@ -161,6 +171,14 @@ const fieldLabels: Record<string, TranslationKey> = {
     line_color: 'fields.color',
     line_notes: 'fields.notes',
     line_line_total: 'fields.line_total',
+    supplier_id: 'fields.supplier',
+    preform_id: 'fields.preform',
+    ordered_on: 'fields.order_date',
+    expected_on: 'fields.expected_receipt_date',
+    received_on: 'fields.received_on',
+    voucher_number: 'fields.voucher_number',
+    method_note: 'fields.method_note',
+    is_advance: 'fields.advance_payment',
 };
 
 /** Full-set prices of a catalog model ("Full set · Retail price"). */
@@ -176,6 +194,9 @@ const dateFields = new Set([
     'order_date',
     'delivery_date',
     'paid_on',
+    'ordered_on',
+    'expected_on',
+    'received_on',
 ]);
 
 const moneyFields = new Set([
@@ -239,11 +260,19 @@ function presentValue(
                     : 'showroom_display.pieces',
             );
         case 'status':
-            return t(`showroom_display.statuses.${value as DisplayStatus}`);
+            return value === 'ordered' ||
+                value === 'received' ||
+                value === 'cancelled'
+                ? t(`supplier_orders.statuses.${value}`)
+                : t(`showroom_display.statuses.${value as DisplayStatus}`);
         case 'preform_status':
             return t(`status.${value as PreformStatus}`);
         case 'method':
-            return t(`preforms.methods.${value as PaymentMethod}`);
+            return value === 'other'
+                ? t('supplier_orders.methods.other')
+                : t(`preforms.methods.${value as PaymentMethod}`);
+        case 'is_advance':
+            return t(value ? 'common.yes' : 'common.no');
         case 'discount_type':
             return t(
                 value === 'percent'
@@ -483,6 +512,10 @@ function useSubjectHref(): (
             case 'production_order':
                 return can('production_orders.view')
                     ? orderShow.url(Number(subject.id))
+                    : null;
+            case 'supplier_order':
+                return can('supplier_orders.view')
+                    ? supplierOrderShow.url(Number(subject.id))
                     : null;
             default:
                 return null;

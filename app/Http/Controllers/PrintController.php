@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
+use App\Models\Supplier;
 use App\Models\User;
 use App\Support\CustomerLedger;
 use App\Support\DeliverySchedule;
@@ -18,6 +19,8 @@ use App\Support\PhpIni;
 use App\Support\PrintSheet;
 use App\Support\ProductionOrderSheets;
 use App\Support\ShowroomOrderLog;
+use App\Support\SupplierLedger;
+use App\Support\SupplierOrderLog;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -189,6 +192,40 @@ class PrintController extends Controller
                 'date' => now(),
             ]),
         ], filename: 'statement-customer-'.$customer->id.'-'.today()->toDateString());
+    }
+
+    /**
+     * The supplier orders list in the paper form's columns (landscape): exactly
+     * what the filters on screen select. Totals are left out when asked.
+     */
+    public function supplierOrdersLog(Request $request): View|Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $orders = SupplierOrderLog::table($request, $user->can(PermissionName::SupplierOrdersDelete->value))->rows(1000);
+
+        return $this->job(__('print.supplier_orders_title'), [
+            new PrintSheet('print.supplier-orders-log', [
+                'orders' => $orders,
+                'total' => $orders->count(),
+                'amounts' => $request->query('amounts') !== '0',
+                'date' => now(),
+            ]),
+        ], orientation: 'landscape', amountsOption: true, filename: 'supplier-orders-log-'.today()->toDateString());
+    }
+
+    /**
+     * What we owe a supplier, with the ledger and its running balance.
+     */
+    public function supplierStatement(Supplier $supplier): View|Response
+    {
+        return $this->job(__('print.supplier_statement_title').' · '.$supplier->name, [
+            new PrintSheet('print.supplier-statement', [
+                'supplier' => $supplier,
+                'account' => SupplierLedger::for($supplier),
+                'date' => now(),
+            ]),
+        ], filename: 'statement-supplier-'.$supplier->id.'-'.today()->toDateString());
     }
 
     /**

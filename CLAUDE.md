@@ -49,17 +49,22 @@ app/Actions/Deliveries/    RescheduleDelivery (last, or at a place for Undo), Re
                            (postpone reuses ChangePreformStatus; mark delivered goes through DeliverPreform)
 app/Actions/Payments/      RecordPayment, VoidPayment, RefundPayment, TransferPayment, DeliverPreform (delivered +
                            amount collected in one transaction)
+app/Actions/SupplierOrders/ SaveSupplierOrder (lines + totals in cents, locks the supplier), ChangeSupplierOrderStatus
+                           (receive, undo receipt, cancel, delete, restore)
+app/Actions/SupplierPayments/ RecordSupplierPayment (balance limit under lock, advance flag), VoidSupplierPayment
 app/Actions/               TakeDocumentNumber (gapless counters: preforms, receipts)
 app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo),
                            HasImages (several photos)
 app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory,
                            LivingRoomSize, SaleUnit (set | pieces), DisplayStatus, PreformStatus, DiscountType,
-                           PaymentMethod, PaymentKind, ProductionOrderType, ProductionOrderStatus
+                           PaymentMethod, PaymentKind, ProductionOrderType, ProductionOrderStatus,
+                           SupplierOrderStatus (ordered | received | cancelled), SupplierPaymentMethod
 app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInertiaRequests (shared props),
                            EnsureUserIsActive (signs out deactivated users), EnsureLocalEnvironment
 app/Http/Controllers/      CustomerController, SupplierController, AreaController, FurnitureModelController,
                            ShowroomDisplayController, PreformController, PreformCancellationController,
                            ProductionOrderController, CustomerAccountController, PaymentController,
+                           SupplierOrderController, SupplierPaymentController,
                            DashboardController, LocaleController,
                            Admin/{User,Role,Settings}Controller, Settings/*
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
@@ -68,7 +73,9 @@ app/Support/               TableQuery (server tables), Money (integer-cents arit
                            ProductionOrderSheets (two living-room orders per page), LineSummary (a line in a few
                            words), ShowroomOrderLog (the log's table definition), DeliverySchedule (day order, overdue),
                            PdfRenderer (Browsershot: a print page → PDF), CustomerBalances (account figures in SQL:
-                           list, summary, dashboard), CustomerLedger (a customer's ledger with running balance)
+                           list, summary, dashboard), CustomerLedger (a customer's ledger with running balance),
+                           SupplierBalances / SupplierLedger (what we owe suppliers: SQL and PHP), SupplierOrderLog
+                           (the supplier orders table definition, shared by the screen and the print)
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD), PDF rendering
                            (BROWSERSHOT_* env vars)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
@@ -88,8 +95,11 @@ resources/js/
   components/<module>/     Module pieces reused elsewhere: customers/ (CustomerSheet, CustomerPicker),
                            models/ (ModelSheet, ModelPicker, ModelCard, CardGrid, ModelPrice),
                            showroom-display/ (DisplayItemSheet, DisplayItemCard, status dialog),
-                           preforms/ (PreformLineCard, status + cancel dialogs, RemainingAmount),
-                           production-orders/ (ProductionOrderSheet, status badge), suppliers/, users/, areas/,
+                           preforms/ (PreformLineCard, status + cancel dialogs, RemainingAmount, PreformPicker),
+                           production-orders/ (ProductionOrderSheet, status badge), suppliers/ (SupplierSheet,
+                           SupplierPicker), users/, areas/,
+                           supplier-orders/ (SupplierOrderSheet, status badge, receive + cancel dialogs,
+                           SupplierAccountView, payment dialogs, SupplierOrdersTab, PreformSupplierOrders),
                            customer-accounts/ (AccountView, PaymentsList, payment dialogs, CollectedFields),
                            deliveries/ (DeliveryCard, DeliveryDayColumn, useDeliveryDrag, dialogs)
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
@@ -202,7 +212,7 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Same route, same everything.** Add `?format=pdf` to any `print.*` URL (`&download=1` for an attachment instead of inline). The action runs as usual (permission, 404 when there is nothing to print, the factory's sent-only rule), then `PrintController::job()` returns the PDF instead of the view. Chromium opens the same URL without `format`/`download`, carrying the visitor's session cookie, so it gets exactly what that person would see (no prices for the factory, no amounts without `preforms.view`) and every option (`lang`, `photos`, `amounts`, `cancelled`, `ids[]`, `date`). `@page` (A4 portrait or landscape, 10mm) is honoured through `preferCSSPageSize`. A new printable document needs nothing extra beyond a `filename:` for `job()`.
   - **Host.** Chromium goes to the host the request came in on (`$request->getSchemeAndHttpHost()`), so photos and fonts load from where the visitor got them. `BROWSERSHOT_BASE_URL` overrides it when the server can't reach itself by the public address (container, proxy). The session cookie only ever goes to that host, and the browser options go through a temp file (`writeOptionsToFile`), not the command line, so a failed render never logs the cookie.
   - **Ready flag.** `print/job.blade.php` sets `<html data-ready="1">` once fonts are in and short documents are stretched; `PdfRenderer` waits for it (and for `[data-sheet]`). The automatic `window.print()` is skipped when `navigator.webdriver` is true.
-  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`, `statement-customer-<id>-<date>.pdf`, `receipt-<number>.pdf`.
+  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`, `statement-customer-<id>-<date>.pdf`, `receipt-<number>.pdf`, `supplier-orders-log-<date>.pdf`, `statement-supplier-<id>-<date>.pdf`.
   - **Failure.** The render has a timeout (`BROWSERSHOT_TIMEOUT`, 60 s; PHP's time limit is raised to match, and `memory_limit` to at least `BROWSERSHOT_MEMORY_LIMIT`). Any failure is reported and answered with `print/pdf-failed.blade.php` (500, translated into the print language, with a button to the same document's print page).
   - **PrintMenu.** *Download PDF* (a submenu when the menu has several actions). On iOS/iPadOS (`useIsIos()`: iPhone/iPod/iPad user agents, or a touch "Mac" for iPadOS 13+) every print action opens the PDF instead of the print page; everywhere else they keep opening the print page. The first render is always non-iOS (SSR); the real answer arrives after hydration.
   - **Needs a server that answers two requests at once** (Chromium requests the page and its assets while the first request is still waiting): Herd, or nginx/Apache with PHP-FPM. PHP's built-in server (`php artisan serve`) on Windows has one worker and times out. To check PDFs there, run a second `php artisan serve --port=8001` and call it with the header `Host: localhost:8000`, so the first server answers Chromium.
@@ -234,6 +244,22 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Ledger** (`CustomerLedger::for`): preform created (charge +total, order date), preform cancelled (charge −total, cancellation date), payments, refunds (negative payment), transfers (one line, no effect), voided payments (struck, no effect); running balance in cents, sorted by date, then created → payments → cancelled → refunds. Entries are types + numbers, translated by `useLedgerDescription()` and `CustomerLedger::describe()` with the same `customer_accounts.ledger.*` keys.
   - **Receipts:** `receipt_number` from the `receipts` counter (`TakeDocumentNumber`), given in `Payment::saving` to money that changed hands (received or refunded, amount > 0). Transfers and $0 rows have none.
   - **Prints:** statement (`print.customer-statement`, A4) and receipt (`print.payment-receipt`, **A5**: `job(..., paper: 'a5')` sets `@page A5`, viewport 559 and `.sheet-a5`; keep it under 171mm).
+- **Supplier orders and balances** (`SupplierOrderController`, `SupplierPaymentController`, `app/Actions/SupplierOrders`, `app/Actions/SupplierPayments`, `SupplierBalances`, `SupplierLedger`, `SupplierOrderLog`, `pages/supplier-orders`, `components/supplier-orders`). Goods ordered from outside suppliers, often for a customer. Permissions are the existing `supplier_orders.*` (accounting and admin); paying and voiding use `supplier_orders.update`; there is no new permission.
+  - **Order** (`supplier_orders`, `supplier_order_lines`): supplier (active ones only for a new order), optional customer and/or preform (a preform brings its own customer), order date, expected receipt date, voucher number (رقم البون), notes, lines (description, integer quantity, unit price) and a `total`. Every figure is worked out in `SaveSupplierOrder` in integer cents (`App\Support\Money`); the browser's totals are never read, and the form's total is a preview. Orders are referred to as `#<id>` (no document counter). A model update is one activity entry with the changed fields and a `lines` map (like preforms).
+  - **Status** is stored (`SupplierOrderStatus`), changed only through `ChangeSupplierOrderStatus`, each change logged by hand: *ordered* → *received* (a date, not before the order date or in the future; **Undo receipt** goes back to ordered) and *ordered* → *cancelled* (reason required, final). Edit only while *ordered*. **Delete** hides an order entered by mistake (not once received), a user with `supplier_orders.delete` can restore it, and there is **no permanent delete**: orders are money.
+  - **Design rules that are ours, not the client's (flag them, confirm with the client):**
+    1. **What we owe counts from the order date**, for every order that isn't cancelled or deleted. Receiving the goods changes nothing. (The alternative is to count only received orders.)
+    2. **Balance = owed − payments that aren't voided**, and it can be negative (credit with the supplier). The suppliers list, the dashboard's "Owed to suppliers" and the ledger agree; "owed" in the totals only sums balances above 0.
+    3. **A payment can't exceed the balance** unless "Advance payment" is ticked (`is_advance`); with a balance of 0 or less every payment needs the tick. Checked in `RecordSupplierPayment` under `lockForUpdate` on the supplier (order actions lock it too).
+    4. Payments belong to the supplier, not to one order.
+  - **One calculation.** `SupplierBalances` (SQL: the suppliers list's `balance` column and sort, `outstandingCents()`, `awaitingReceiptCount()`, and `balanceCents()` for the limit) and `SupplierLedger::for()` (PHP: summary, orders, payments and the ledger) must always give the same figure; `SupplierBalancesTest` ("one calculation everywhere") keeps them equal. Ledger: order placed (+total, order date), cancelled (−total, cancellation date), payments (−), voided payments struck through with no effect; running balance in cents, sorted by date, then placed → payment → cancelled. Entries are types + numbers, translated by `useSupplierLedgerDescription()` and `SupplierLedger::describe()` with the same `supplier_orders.ledger.*` keys.
+  - **Supplier payments** (`supplier_payments`): amount, method (`SupplierPaymentMethod`: cash, Whish, other with `method_note`), date (not in the future), note, `paid_by`. **Never deleted**: a mistake is **voided** (`voided_at`, `voided_by`, `void_reason`, logged by hand as `voided`); it stays struck through and the balance goes back up.
+  - **List** (`SupplierOrderLog::table()`, shared with the print): columns like the paper form 08 (customer, order date, supplier, receipt date, voucher number, details) plus total and status. Search: supplier, customer, voucher number. Filters: status (default **ordered**; `all` is an explicit choice because a default can't be cleared, `deleted` only with the delete permission), supplier, and an order-date range (`from`/`to`). The receipt date shown is the received date, else the expected one.
+  - **Supplier page:** Orders and Balance tabs (only with `supplier_orders.view`; the page is also reachable with only `suppliers.view`, and then `account` is `null`). The suppliers list has a Balance column and sort for the same people (`SupplierResource` sends `balance` only then). `Supplier::hasLinkedData()` is true once it has orders or payments.
+  - **Sales sees no prices.** The preform page has a *Supplier orders* tab for anyone with `preforms.view`, fed by `PreformSupplierOrderResource`, a whitelist: supplier, status, order/expected/received dates and the items, never totals, prices, voucher or notes. Add to it with care. Rows link to the order only for people with `supplier_orders.view`.
+  - **Dashboard:** `owed_to_suppliers` and `supplier_orders_awaiting` for `supplier_orders.view`.
+  - **Prints:** `print.supplier-orders-log` (A4 **landscape**, the filtered list in form 08's columns; `?amounts=0` hides the total) and `print.supplier-statement` (A4, ledger with running balance). Both need `supplier_orders.view`; filenames `supplier-orders-log-<date>.pdf` and `statement-supplier-<id>-<date>.pdf`. A quantity is printed as one `<bdi>` ("4 × Brass legs", `SupplierOrderLine::summary()`): a separate `× 4` span lands on the wrong side in Arabic.
+  - **Pickers:** `SupplierPicker` (`suppliers.search`, active suppliers) and `PreformPicker` (`preforms.search`, live preforms), both registered before the `{id}` routes.
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -271,7 +297,7 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | showroom_orders | all | view, create, update | – | – |
 | deliveries | all | view, update | view | – |
 | warehouse | all | view | – | – |
-| supplier_orders | all | – | view, create, update | – |
+| supplier_orders (also supplier payments and balances) | all | – (sees status and dates on a preform, no prices) | view, create, update | – |
 | maintenance | all | view, create | – | – |
 | customer_accounts | all | – | view, create, update | – |
 | models | all (+ `view_cost`) | view | view | – |
@@ -305,7 +331,9 @@ npx puppeteer browsers install chrome-headless-shell  # once per machine: Chromi
 php artisan db:seed --class=DemoSeeder  # local only; fills each empty section: one user per role, sample areas,
                             # ~60 customers, 12 suppliers, 25 models with photos, 10 showroom display items,
                             # 15 preforms in every status with payments and production orders,
-                            # instalments, a voided payment and money held on a cancelled preform
+                            # instalments, a voided payment and money held on a cancelled preform,
+                            # 15 supplier orders (waiting, received, cancelled; some for preforms), supplier
+                            # payments, one paid ahead and one voided
                             # (admin.demo@, sales@, accounting@, factory@zawaya.test; password from DEMO_PASSWORD, default "password")
 php artisan test --compact  # Pest (PostgreSQL database zawaya_testing)
 vendor/bin/pint --format agent
@@ -320,7 +348,7 @@ php artisan wayfinder:generate --with-form
 
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
 - **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images, printing, showroom orders log, delivery schedule (all done).
-- **Phase 2:** customer accounts & payments (done, with the delivery drag between days), supplier orders, warehouse, maintenance, dashboard stats.
+- **Phase 2:** customer accounts & payments (done, with the delivery drag between days), supplier orders & supplier balances (done), warehouse, maintenance, dashboard stats.
 
 ===
 

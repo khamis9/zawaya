@@ -9,6 +9,7 @@ import {
     Hourglass,
     MapPin,
     PackageCheck,
+    PackageSearch,
     Pencil,
     Plus,
     RotateCcw,
@@ -44,6 +45,7 @@ import { ProductionOrderSheet } from '@/components/production-orders/production-
 import { ProductionOrderStatusBadge } from '@/components/production-orders/production-order-status-badge';
 import { RecordActions } from '@/components/record-actions';
 import { RecordTabs } from '@/components/record-tabs';
+import { PreformSupplierOrders } from '@/components/supplier-orders/preform-supplier-orders';
 import type { RecordTab } from '@/components/record-tabs';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -73,6 +75,7 @@ import type {
     Preform,
     PreformLine,
     PreformStatus,
+    PreformSupplierOrder,
     ProductionOrder,
 } from '@/types';
 
@@ -82,6 +85,8 @@ type PreformShowProps = {
     /** Where money held on this cancelled preform can be moved. */
     transfer_targets: Preform[];
     production_orders?: ProductionOrder[];
+    /** Goods ordered from outside suppliers: status and dates, no prices. */
+    supplier_orders?: PreformSupplierOrder[];
     activity?: ActivityEntry[];
 };
 
@@ -401,6 +406,7 @@ export default function PreformShow({
     payments,
     transfer_targets: transferTargets,
     production_orders: productionOrders,
+    supplier_orders: supplierOrders,
     activity,
 }: PreformShowProps) {
     const { t } = useTranslation();
@@ -463,6 +469,12 @@ export default function PreformShow({
                   },
               ]
             : []),
+        {
+            value: 'supplier_orders',
+            label: t('modules.supplier_orders.title'),
+            icon: PackageSearch,
+            content: <PreformSupplierOrders orders={supplierOrders} />,
+        },
         {
             value: 'payments',
             label: t('preforms.payments'),

@@ -9,6 +9,10 @@ use App\Actions\Preforms\ChangePreformStatus;
 use App\Actions\Preforms\PreparePreform;
 use App\Actions\Preforms\SavePreform;
 use App\Actions\ProductionOrders\GenerateProductionOrders;
+use App\Actions\SupplierOrders\ChangeSupplierOrderStatus;
+use App\Actions\SupplierOrders\SaveSupplierOrder;
+use App\Actions\SupplierPayments\RecordSupplierPayment;
+use App\Actions\SupplierPayments\VoidSupplierPayment;
 use App\Enums\DiscountType;
 use App\Enums\DisplayStatus;
 use App\Enums\Locale;
@@ -18,6 +22,7 @@ use App\Enums\PreformStatus;
 use App\Enums\ProductCategory;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
+use App\Enums\SupplierPaymentMethod;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
@@ -27,8 +32,11 @@ use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
+use App\Models\SupplierOrder;
+use App\Models\SupplierPayment;
 use App\Models\User;
 use App\Support\Money;
+use App\Support\SupplierBalances;
 use Database\Seeders\Support\DemoCatalog;
 use Database\Seeders\Support\DemoPhotos;
 use Illuminate\Database\Eloquent\Collection;
@@ -142,6 +150,87 @@ class DemoSeeder extends Seeder
 
         if (Payment::query()->where('kind', PaymentKind::Installment)->doesntExist()) {
             Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedAccounts($users[RoleName::Accounting->value], $users[RoleName::Sales->value]));
+        }
+
+        if (SupplierOrder::withTrashed()->doesntExist() && Supplier::query()->exists()) {
+            Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedSupplierOrders($users[RoleName::Accounting->value]));
+        }
+    }
+
+    /**
+     * Supplier orders: fifteen over the last weeks across the statuses (waiting,
+     * received, cancelled), some placed for a preform and its customer, with
+     * payments to a few suppliers, one paid ahead, and one payment voided.
+     */
+    private function seedSupplierOrders(User $accounting): void
+    {
+        $suppliers = Supplier::query()->where('is_active', true)->orderBy('id')->take(8)->get()->values();
+        $preforms = Preform::query()->whereIn('status', [PreformStatus::Active, PreformStatus::Pending])->orderBy('number')->take(5)->get()->values();
+
+        /** @var list<array{0: string, 1: string, 2: int}> $items */
+        $items = [
+            ['Marble tabletop 180×90', '320.00', 1],
+            ['Velvet fabric, per metre', '14.50', 24],
+            ['Brass table legs', '38.00', 4],
+            ['Glass top 10mm', '145.00', 1],
+            ['Curtain rails', '22.50', 6],
+            ['Foam sheets 40kg', '27.00', 10],
+            ['Drawer handles (box of 20)', '18.00', 5],
+            ['Lacquer, walnut, 20L', '96.00', 2],
+            ['Chandelier, 6 arms', '210.00', 1],
+            ['Kitchen marble worktop', '480.00', 1],
+        ];
+        $received = [1, 3, 6, 8, 11];
+        $cancelled = [4, 12];
+
+        foreach (range(0, 14) as $index) {
+            $supplier = $suppliers[$index % $suppliers->count()];
+            $preform = $index % 3 === 0 ? ($preforms[intdiv($index, 3)] ?? null) : null;
+            $orderedOn = now()->subDays(42 - $index * 2);
+
+            $lines = [];
+
+            foreach ([$items[$index % count($items)], ...($index % 4 === 0 ? [$items[($index + 3) % count($items)]] : [])] as $item) {
+                $lines[] = ['id' => null, 'description' => $item[0], 'quantity' => $item[2], 'unit_price' => $item[1]];
+            }
+
+            $order = SaveSupplierOrder::handle(null, [
+                'supplier_id' => $supplier->id,
+                'customer_id' => null,
+                'preform_id' => $preform?->id,
+                'ordered_on' => $orderedOn->toDateString(),
+                'expected_on' => $orderedOn->copy()->addDays(7)->toDateString(),
+                'voucher_number' => 'BN-'.(1000 + $index),
+                'notes' => $index % 2 === 0 ? 'Deliver to the factory side door' : null,
+            ], $lines, $accounting);
+
+            if (in_array($index, $received, true)) {
+                ChangeSupplierOrderStatus::receive($order, min($orderedOn->copy()->addDays(5), now())->toDateString());
+            } elseif (in_array($index, $cancelled, true)) {
+                ChangeSupplierOrderStatus::cancel($order, 'The supplier could not deliver in time', $accounting);
+            }
+        }
+
+        // Pay about half of what the first four suppliers are owed.
+        $voidable = null;
+
+        foreach ($suppliers->take(4) as $supplier) {
+            $balance = SupplierBalances::balanceCents($supplier);
+
+            if ($balance < 2000) {
+                continue;
+            }
+
+            $payment = RecordSupplierPayment::handle($supplier, Money::fromCents(intdiv($balance, 2000) * 1000), SupplierPaymentMethod::Cash, null, now()->subDays(6)->toDateString(), null, false, $accounting);
+            $voidable ??= $payment;
+        }
+
+        // One supplier is paid ahead of the next order.
+        $ahead = $suppliers[4];
+        RecordSupplierPayment::handle($ahead, '150.00', SupplierPaymentMethod::Whish, null, now()->subDays(3)->toDateString(), 'Deposit for the spring batch', SupplierBalances::balanceCents($ahead) < 15000, $accounting);
+
+        if ($voidable instanceof SupplierPayment) {
+            VoidSupplierPayment::handle($voidable, 'Entered twice by mistake', $accounting);
         }
     }
 

@@ -158,6 +158,16 @@ class Preform extends Model
     }
 
     /**
+     * Goods ordered from outside suppliers for this preform.
+     *
+     * @return HasMany<SupplierOrder, $this>
+     */
+    public function supplierOrders(): HasMany
+    {
+        return $this->hasMany(SupplierOrder::class);
+    }
+
+    /**
      * Preforms the delivery team has to bring: active and not deleted.
      *
      * @param  Builder<Preform>  $query

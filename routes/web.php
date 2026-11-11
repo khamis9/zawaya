@@ -20,6 +20,8 @@ use App\Http\Controllers\ProductionOrderController;
 use App\Http\Controllers\ShowroomDisplayController;
 use App\Http\Controllers\ShowroomOrdersController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierOrderController;
+use App\Http\Controllers\SupplierPaymentController;
 use App\Http\Middleware\EnsureLocalEnvironment;
 use App\Http\Middleware\UsePrintLanguage;
 use Illuminate\Http\RedirectResponse;
@@ -40,6 +42,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // permanent delete, because a preform number must never leave a gap.
     Route::controller(PreformController::class)->prefix('preforms')->name('preforms.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::PreformsView)->name('index');
+        // The preform picker (supplier orders can be placed for a preform).
+        Route::get('search', 'search')->permission(PermissionName::PreformsView)->name('search');
         Route::get('create', 'create')->permission(PermissionName::PreformsCreate)->name('create');
         Route::post('/', 'store')->permission(PermissionName::PreformsCreate)->name('store');
         Route::get('{preform}', 'show')->withTrashed()->permission(PermissionName::PreformsView)->name('show');
@@ -89,6 +93,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('showroom-price-list', 'showroomPriceList')->permission(PermissionName::ShowroomDisplayView)->name('showroom-price-list');
         Route::get('customer-accounts/{customer}', 'customerStatement')->withTrashed()->permission(PermissionName::CustomerAccountsView)->name('customer-statement');
         Route::get('payments/{payment}/receipt', 'paymentReceipt')->permission(PermissionName::CustomerAccountsView)->name('payment-receipt');
+        Route::get('supplier-orders', 'supplierOrdersLog')->permission(PermissionName::SupplierOrdersView)->name('supplier-orders-log');
+        Route::get('suppliers/{supplier}/statement', 'supplierStatement')->withTrashed()->permission(PermissionName::SupplierOrdersView)->name('supplier-statement');
     });
 
     // Operations
@@ -109,9 +115,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::inertia('warehouse', 'warehouse/index')
         ->permission(PermissionName::WarehouseView)
         ->name('warehouse.index');
-    Route::inertia('supplier-orders', 'supplier-orders/index')
-        ->permission(PermissionName::SupplierOrdersView)
-        ->name('supplier-orders.index');
+
+    // Supplier orders. Cancelling keeps an order on record; "Delete" hides one
+    // entered by mistake. There is no permanent delete, because orders are money.
+    Route::controller(SupplierOrderController::class)->prefix('supplier-orders')->name('supplier-orders.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::SupplierOrdersView)->name('index');
+        Route::post('/', 'store')->permission(PermissionName::SupplierOrdersCreate)->name('store');
+        Route::get('{order}', 'show')->withTrashed()->permission(PermissionName::SupplierOrdersView)->name('show');
+        Route::put('{order}', 'update')->permission(PermissionName::SupplierOrdersUpdate)->name('update');
+        Route::post('{order}/received', 'received')->permission(PermissionName::SupplierOrdersUpdate)->name('received');
+        Route::post('{order}/reopen', 'reopen')->permission(PermissionName::SupplierOrdersUpdate)->name('reopen');
+        Route::post('{order}/cancel', 'cancel')->permission(PermissionName::SupplierOrdersUpdate)->name('cancel');
+        Route::delete('{order}', 'destroy')->permission(PermissionName::SupplierOrdersDelete)->name('destroy');
+        Route::put('{order}/restore', 'restore')->withTrashed()->permission(PermissionName::SupplierOrdersDelete)->name('restore');
+    });
+
+    // Payments to suppliers are never deleted: a mistake is voided.
+    Route::controller(SupplierPaymentController::class)->group(function () {
+        Route::post('suppliers/{supplier}/payments', 'store')->withTrashed()->permission(PermissionName::SupplierOrdersUpdate)->name('supplier-payments.store');
+        Route::post('supplier-payments/{payment}/void', 'void')->permission(PermissionName::SupplierOrdersUpdate)->name('supplier-payments.void');
+    });
     Route::inertia('maintenance', 'maintenance/index')
         ->permission(PermissionName::MaintenanceView)
         ->name('maintenance.index');
@@ -172,6 +195,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Suppliers
     Route::controller(SupplierController::class)->prefix('suppliers')->name('suppliers.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::SuppliersView)->name('index');
+        // The supplier picker (supplier orders go to active suppliers).
+        Route::get('search', 'search')->permission([PermissionName::SuppliersView, PermissionName::SupplierOrdersCreate, PermissionName::SupplierOrdersUpdate])->name('search');
         Route::post('/', 'store')->permission(PermissionName::SuppliersCreate)->name('store');
         Route::get('{supplier}', 'show')->withTrashed()->permission(PermissionName::SuppliersView)->name('show');
         Route::put('{supplier}', 'update')->permission(PermissionName::SuppliersUpdate)->name('update');

@@ -110,6 +110,16 @@ class Customer extends Model
     }
 
     /**
+     * Goods ordered from outside suppliers for this customer.
+     *
+     * @return HasMany<SupplierOrder, $this>
+     */
+    public function supplierOrders(): HasMany
+    {
+        return $this->hasMany(SupplierOrder::class);
+    }
+
+    /**
      * Whether business records (preforms, payments…) point at this customer,
      * which rules out permanent deletion.
      */

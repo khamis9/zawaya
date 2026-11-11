@@ -12,6 +12,8 @@ use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
+use App\Models\SupplierOrder;
+use App\Models\SupplierPayment;
 use App\Models\User;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Model;
@@ -225,6 +227,8 @@ class ActivityResource extends JsonResource
             $subject instanceof Preform => 'preform',
             $subject instanceof ProductionOrder => 'production_order',
             $subject instanceof Payment => 'payment',
+            $subject instanceof SupplierOrder => 'supplier_order',
+            $subject instanceof SupplierPayment => 'supplier_payment',
             default => 'record',
         };
 
@@ -232,7 +236,8 @@ class ActivityResource extends JsonResource
             $subject instanceof ShowroomDisplayItem => $subject->furnitureModel->name,
             $subject instanceof Preform => $subject->displayNumber(),
             $subject instanceof ProductionOrder => $subject->model_name,
-            $subject instanceof Payment => $subject->amount,
+            $subject instanceof Payment, $subject instanceof SupplierPayment => $subject->amount,
+            $subject instanceof SupplierOrder => $subject->displayNumber(),
             default => (string) $subject->getAttribute('name'),
         };
 
@@ -262,6 +267,14 @@ class ActivityResource extends JsonResource
 
         if ($field === 'customer_id' && is_numeric($value)) {
             return Customer::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
+        }
+
+        if ($field === 'supplier_id' && is_numeric($value)) {
+            return Supplier::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
+        }
+
+        if ($field === 'preform_id' && is_numeric($value)) {
+            return '#'.(Preform::withTrashed()->whereKey((int) $value)->value('number') ?? $value);
         }
 
         if ($field === 'seller_id' && is_numeric($value)) {

@@ -22,19 +22,24 @@ import { StatusBadge } from '@/components/status-badge';
 import { CategoryList } from '@/components/suppliers/category-list';
 import { SupplierSheet } from '@/components/suppliers/supplier-sheet';
 import { SupplierStatusBadge } from '@/components/suppliers/supplier-status-badge';
+import { SupplierAccountView } from '@/components/supplier-orders/supplier-account-view';
+import { SupplierOrdersTab } from '@/components/supplier-orders/supplier-orders-tab';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { destroy, forceDelete, index, restore } from '@/routes/suppliers';
-import type { ActivityEntry, Supplier } from '@/types';
+import type { ActivityEntry, Supplier, SupplierAccount } from '@/types';
 
 type SupplierShowProps = {
     supplier: Supplier;
+    /** Orders, payments and the ledger; only sent with supplier_orders.view. */
+    account: SupplierAccount | null;
     activity?: ActivityEntry[];
 };
 
 export default function SupplierShow({
     supplier,
+    account,
     activity,
 }: SupplierShowProps) {
     const { t } = useTranslation();
@@ -158,18 +163,32 @@ export default function SupplierShow({
                 <RecordTabs
                     label={supplier.name}
                     tabs={[
-                        {
-                            value: 'orders',
-                            label: t('modules.supplier_orders.title'),
-                            icon: PackageSearch,
-                            comingWith: 'modules.supplier_orders.title',
-                        },
-                        {
-                            value: 'balance',
-                            label: t('suppliers.tabs.balance'),
-                            icon: Scale,
-                            comingWith: 'modules.supplier_orders.title',
-                        },
+                        ...(account
+                            ? [
+                                  {
+                                      value: 'orders',
+                                      label: t('modules.supplier_orders.title'),
+                                      icon: PackageSearch,
+                                      content: (
+                                          <SupplierOrdersTab
+                                              supplier={supplier}
+                                              orders={account.orders}
+                                          />
+                                      ),
+                                  },
+                                  {
+                                      value: 'balance',
+                                      label: t('suppliers.tabs.balance'),
+                                      icon: Scale,
+                                      content: (
+                                          <SupplierAccountView
+                                              supplierId={supplier.id}
+                                              account={account}
+                                          />
+                                      ),
+                                  },
+                              ]
+                            : []),
                         {
                             value: 'activity',
                             label: t('activity.title'),

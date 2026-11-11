@@ -6,14 +6,18 @@ use App\Enums\PermissionName;
 use App\Enums\ProductCategory;
 use App\Http\Requests\SaveSupplierRequest;
 use App\Http\Resources\ActivityResource;
+use App\Http\Resources\SupplierAccountResource;
 use App\Http\Resources\SupplierResource;
 use App\Models\Supplier;
 use App\Support\ActivityHistory;
+use App\Support\SupplierBalances;
+use App\Support\SupplierLedger;
 use App\Support\TableQuery;
 use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,13 +29,22 @@ class SupplierController extends Controller
             ? ['active', 'inactive', 'archived']
             : ['active', 'inactive'];
 
-        $table = TableQuery::for(Supplier::query()->with('area'), $request)
+        $withBalance = (bool) $request->user()?->can(PermissionName::SupplierOrdersView->value);
+        $query = Supplier::query()->with('area');
+
+        if ($withBalance) {
+            SupplierBalances::apply($query);
+        }
+
+        $table = TableQuery::for($query, $request)
             ->search(fn (Builder $query, string $term) => $query->search($term))
             ->sortable([
                 'name' => 'search_name',
                 'contact' => 'contact_person',
                 'status' => 'is_active',
                 'created' => 'created_at',
+                // Only offered with the column (an unknown sort key is ignored).
+                ...($withBalance ? ['balance' => fn (Builder $query, string $direction) => $query->orderByRaw(SupplierBalances::BALANCE.' '.($direction === 'desc' ? 'DESC' : 'ASC'))] : []),
             ], default: 'name')
             ->filter('category', fn (Builder $query, string $category) => $query->whereJsonContains('categories', $category), ProductCategory::values())
             ->filter('status', fn (Builder $query, string $status) => match ($status) {
@@ -50,10 +63,32 @@ class SupplierController extends Controller
     {
         abort_if($supplier->trashed() && ! $request->user()?->can(PermissionName::SuppliersDelete->value), 404);
 
+        $user = $request->user();
+        $seesOrders = (bool) $user?->can(PermissionName::SupplierOrdersView->value);
+
         return Inertia::render('suppliers/show', [
             'supplier' => new SupplierResource($supplier->load(['area', 'creator'])),
-            'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($supplier))),
+            // Orders, payments and the ledger (with prices): supplier_orders.view only.
+            'account' => $seesOrders ? new SupplierAccountResource(SupplierLedger::for($supplier)) : null,
+            'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSupplier($supplier, $seesOrders))),
         ]);
+    }
+
+    /**
+     * Active suppliers matching a name or phone, for the supplier picker (JSON).
+     */
+    public function search(Request $request): AnonymousResourceCollection
+    {
+        $term = (string) $request->query('q', '');
+
+        return SupplierResource::collection(
+            Supplier::query()
+                ->where('is_active', true)
+                ->search($term)
+                ->orderBy('search_name')
+                ->limit(10)
+                ->get(),
+        );
     }
 
     public function store(SaveSupplierRequest $request): RedirectResponse

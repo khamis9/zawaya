@@ -3,7 +3,9 @@ import type { LucideIcon } from 'lucide-react';
 import {
     ChevronRight,
     HandCoins,
+    Handshake,
     Hourglass,
+    PackageSearch,
     ReceiptText,
     Truck,
     Wallet,
@@ -66,6 +68,21 @@ const stats: DashboardStat[] = [
         icon: HandCoins,
         permission: 'customer_accounts.view',
         format: 'money',
+    },
+    {
+        key: 'owed_to_suppliers',
+        label: 'dashboard.stats.owed_to_suppliers',
+        hint: 'dashboard.stats.owed_to_suppliers_hint',
+        icon: Handshake,
+        permission: 'supplier_orders.view',
+        format: 'money',
+    },
+    {
+        key: 'supplier_orders_awaiting',
+        label: 'dashboard.stats.supplier_orders_awaiting',
+        hint: 'dashboard.stats.supplier_orders_awaiting_hint',
+        icon: PackageSearch,
+        permission: 'supplier_orders.view',
     },
     {
         key: 'open_maintenance',

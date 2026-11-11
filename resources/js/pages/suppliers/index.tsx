@@ -6,6 +6,7 @@ import { ServerDataTable } from '@/components/data-table/server-data-table';
 import type { ServerTableFilter } from '@/components/data-table/server-data-table';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
+import { Money } from '@/components/money';
 import { PhoneLink } from '@/components/phone-link';
 import { StatusBadge } from '@/components/status-badge';
 import { CategoryList } from '@/components/suppliers/category-list';
@@ -95,6 +96,23 @@ export default function SuppliersIndex({
                     ),
                     meta: { hideBelow: 'lg' },
                 }),
+                ...(can('supplier_orders.view')
+                    ? [
+                          column.accessor(
+                              (supplier) => supplier.balance ?? '',
+                              {
+                                  id: 'balance',
+                                  header: t('suppliers.balance'),
+                                  cell: ({ row }) => (
+                                      <Money
+                                          amount={row.original.balance}
+                                          className="font-medium"
+                                      />
+                                  ),
+                              },
+                          ),
+                      ]
+                    : []),
                 column.accessor('is_active', {
                     id: 'status',
                     header: t('fields.status'),
@@ -104,7 +122,7 @@ export default function SuppliersIndex({
                     meta: { hideBelow: 'sm' },
                 }),
             ]),
-        [t],
+        [t, can],
     );
 
     const filters: ServerTableFilter[] = [

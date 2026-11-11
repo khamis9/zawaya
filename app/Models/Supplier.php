@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -107,11 +108,35 @@ class Supplier extends Model
     }
 
     /**
-     * Whether business records (supplier orders, balances…) point at this supplier,
-     * which rules out permanent deletion. None exist until those modules ship.
+     * @return HasMany<SupplierOrder, $this>
+     */
+    public function orders(): HasMany
+    {
+        return $this->hasMany(SupplierOrder::class);
+    }
+
+    /**
+     * @return HasMany<SupplierPayment, $this>
+     */
+    public function supplierPayments(): HasMany
+    {
+        return $this->hasMany(SupplierPayment::class);
+    }
+
+    /**
+     * Whether business records (orders, payments) point at this supplier, which
+     * rules out permanent deletion.
      */
     public function hasLinkedData(): bool
     {
-        return false;
+        return $this->orders()->withTrashed()->exists() || $this->supplierPayments()->exists();
+    }
+
+    /**
+     * Whether the supplier can receive new orders and payments (not archived).
+     */
+    public function acceptsOrders(): bool
+    {
+        return ! $this->trashed() && $this->is_active;
     }
 }
