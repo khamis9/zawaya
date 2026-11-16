@@ -210,7 +210,7 @@ export default function Dashboard({
                                     isMoney={format === 'money'}
                                     value={
                                         figures[key] === undefined
-                                            ? '—'
+                                            ? null
                                             : format === 'money'
                                               ? formatMoney(figures[key])
                                               : figures[key]

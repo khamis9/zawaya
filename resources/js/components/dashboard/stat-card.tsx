@@ -1,11 +1,12 @@
 import type { LucideIcon } from 'lucide-react';
+import { NotSet } from '@/components/not-set';
 
 type StatCardProps = {
     label: string;
     hint: string;
     icon: LucideIcon;
-    /** The figure, already formatted. */
-    value: string | number;
+    /** The figure, already formatted; null when it isn't available. */
+    value: string | number | null;
     /** Money is Latin text and keeps its direction in Arabic. */
     isMoney?: boolean;
 };
@@ -36,7 +37,13 @@ export function StatCard({
                 </div>
                 <dd className="space-y-1">
                     <span className="block font-heading text-4xl leading-none font-semibold text-caramel-ink tabular">
-                        {isMoney ? <bdi dir="ltr">{value}</bdi> : value}
+                        {value === null ? (
+                            <NotSet className="text-xl font-medium text-muted-foreground" />
+                        ) : isMoney ? (
+                            <bdi dir="ltr">{value}</bdi>
+                        ) : (
+                            value
+                        )}
                     </span>
                     <span className="block text-xs text-muted-foreground">
                         {hint}

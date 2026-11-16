@@ -214,6 +214,55 @@ describe('editing', function () {
         expect(DeliverySchedule::onDay('2026-11-12')->pluck('id')->all())->toBe([$only->id, $moving->id]);
     });
 
+    test('a card dropped at a place on another day lands exactly there and the day is renumbered', function (int $position, array $expected) {
+        $thursday = deliveryPreform('2026-11-19', ['delivery_position' => 1]);
+        $one = deliveryPreform('2026-11-20', ['delivery_position' => 1]);
+        $two = deliveryPreform('2026-11-20', ['delivery_position' => 2]);
+        $sales = deliverySales();
+
+        $this->actingAs($sales)
+            ->put(route('deliveries.reschedule', $thursday), ['delivery_date' => '2026-11-20', 'position' => $position])
+            ->assertSessionHasNoErrors()
+            ->assertInertiaFlash('toast.action.data', ['delivery_date' => '2026-11-19', 'position' => 1]);
+
+        $names = [$thursday->id => 'moved', $one->id => 'one', $two->id => 'two'];
+        $order = DeliverySchedule::onDay('2026-11-20')->pluck('id')->map(fn (int $id): string => $names[$id])->all();
+
+        expect($order)->toBe($expected)
+            ->and(DeliverySchedule::onDay('2026-11-20')->pluck('delivery_position')->all())->toBe([1, 2, 3]);
+
+        // Undo sends it back to Thursday, first, and the Friday order is as it was.
+        $this->actingAs($sales)
+            ->put(route('deliveries.reschedule', $thursday), ['delivery_date' => '2026-11-19', 'position' => 1])
+            ->assertSessionHasNoErrors();
+
+        expect(DeliverySchedule::onDay('2026-11-19')->pluck('id')->all())->toBe([$thursday->id])
+            ->and(DeliverySchedule::onDay('2026-11-20')->pluck('id')->all())->toBe([$one->id, $two->id]);
+    })->with([
+        'before the first' => [1, ['moved', 'one', 'two']],
+        'between the two' => [2, ['one', 'moved', 'two']],
+        'after the last' => [3, ['one', 'two', 'moved']],
+    ]);
+
+    test('a drop on an empty day makes it the only delivery there', function () {
+        $moving = deliveryPreform('2026-11-19', ['delivery_position' => 1]);
+
+        $this->actingAs(deliverySales())
+            ->put(route('deliveries.reschedule', $moving), ['delivery_date' => '2026-11-21', 'position' => 1])
+            ->assertSessionHasNoErrors();
+
+        expect(DeliverySchedule::onDay('2026-11-21')->pluck('id')->all())->toBe([$moving->id])
+            ->and($moving->fresh()->delivery_position)->toBe(1);
+    });
+
+    test('a place must be a whole number from 1', function (mixed $position) {
+        $preform = deliveryPreform('2026-11-12');
+
+        $this->actingAs(deliverySales())
+            ->put(route('deliveries.reschedule', $preform), ['delivery_date' => '2026-11-14', 'position' => $position])
+            ->assertSessionHasErrors('position');
+    })->with([0, -1, 'first', 1.5]);
+
     test('only active preforms can be changed from the schedule', function (string $route, string $method, array $data) {
         $preform = deliveryPreform('2026-11-12', ['status' => PreformStatus::Archived]);
 

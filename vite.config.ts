@@ -44,6 +44,14 @@ export default defineConfig({
             formVariants: true,
         }),
     ]),
+    optimizeDeps: {
+        // Pages are loaded lazily, so Vite's first scan never sees what only
+        // they import (Radix popovers and selects, the date picker...). Finding
+        // those mid-session re-bundles the dependencies and reloads the page,
+        // and anything loaded just before gets 504 "Outdated Optimize Dep"
+        // until a manual reload: the first page after a fresh start looks dead.
+        entries: ['resources/js/app.tsx', 'resources/js/pages/**/*.tsx'],
+    },
     server: {
         watch: {
             ignored: [

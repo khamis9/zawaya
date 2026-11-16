@@ -23,7 +23,7 @@ function Change({ change }: { change: ReviewChange }) {
             ? t('showroom_display.full_set')
             : unit === 'pieces'
               ? t('showroom_display.pieces')
-              : '—';
+              : t('common.not_set');
 
     switch (change.kind) {
         case 'quantity':

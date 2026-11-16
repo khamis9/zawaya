@@ -69,7 +69,7 @@ export default function DisplayItemShow({
             ? [
                   {
                       image: item.photo,
-                      alt: item.color ? `${name} — ${item.color}` : name,
+                      alt: item.color ? `${name}, ${item.color}` : name,
                   },
               ]
             : []),

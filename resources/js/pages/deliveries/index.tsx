@@ -9,9 +9,10 @@ import {
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
-import { DeliveryDayColumn, moved } from '@/components/deliveries/delivery-day';
+import { moved, slotPosition } from '@/components/deliveries/delivery-day';
 import { DeliveryDialog } from '@/components/deliveries/delivery-dialogs';
 import type { DeliveryDialogKind } from '@/components/deliveries/delivery-dialogs';
+import { DeliveryRouteList } from '@/components/deliveries/delivery-route-list';
 import { DeliveryStrip } from '@/components/deliveries/delivery-strip';
 import type { DeliveryStripHandle } from '@/components/deliveries/delivery-strip';
 import { useDeliveryDrag } from '@/components/deliveries/use-delivery-drag';
@@ -187,28 +188,51 @@ export default function DeliveriesIndex({
     );
 
     // Same rules as the Reschedule dialog: the server refuses a day before the
-    // order date, puts the delivery last on its new day, logs it, and answers
-    // with a toast that has Undo.
+    // order date, logs it, and answers with a toast that has Undo. A drop puts
+    // the delivery where the caramel line was (`position`, 1-based) and the
+    // server renumbers that day.
     const rescheduleTo = useCallback(
-        (delivery: Delivery, target: string): void => {
+        (delivery: Delivery, date: string, slot: DropTarget): void => {
             router
                 .optimistic<{ days: DeliveryDay[] }>((props) => ({
-                    days: props.days.map((current) => ({
-                        ...current,
-                        deliveries:
-                            current.date === target
-                                ? [
-                                      ...current.deliveries,
-                                      { ...delivery, delivery_date: target },
-                                  ]
-                                : current.deliveries.filter(
-                                      (other) => other.id !== delivery.id,
-                                  ),
-                    })),
+                    days: props.days.map((current) => {
+                        if (current.date !== date) {
+                            return {
+                                ...current,
+                                deliveries: current.deliveries.filter(
+                                    (other) => other.id !== delivery.id,
+                                ),
+                            };
+                        }
+
+                        const ids = current.deliveries.map((other) => other.id);
+                        const position = slotPosition(ids, delivery.id, slot);
+                        const others = current.deliveries.filter(
+                            (other) => other.id !== delivery.id,
+                        );
+
+                        return {
+                            ...current,
+                            deliveries: [
+                                ...others.slice(0, position - 1),
+                                { ...delivery, delivery_date: date },
+                                ...others.slice(position - 1),
+                            ],
+                        };
+                    }),
                 }))
                 .put(
                     reschedule.url(delivery.id),
-                    { delivery_date: target },
+                    {
+                        delivery_date: date,
+                        position: slotPosition(
+                            days
+                                .find((day) => day.date === date)
+                                ?.deliveries.map((other) => other.id) ?? [],
+                            delivery.id,
+                            slot,
+                        ),
+                    },
                     {
                         preserveScroll: true,
                         preserveState: true,
@@ -222,7 +246,7 @@ export default function DeliveriesIndex({
                     },
                 );
         },
-        [t, trackEdit],
+        [days, t, trackEdit],
     );
 
     const { drag, start } = useDeliveryDrag({
@@ -452,9 +476,9 @@ export default function DeliveriesIndex({
                         }}
                     />
                 ) : (
-                    <div className="max-w-3xl">
+                    <div>
                         {days.map((day) => (
-                            <DeliveryDayColumn
+                            <DeliveryRouteList
                                 key={day.date}
                                 day={day}
                                 today={today}

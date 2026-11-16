@@ -133,7 +133,7 @@ export function StockItemCard({ item }: { item: StockItem }) {
         <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-soft transition-[box-shadow,translate] duration-200 ease-out hover:shadow-raised has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/45 motion-safe:hover:-translate-y-0.5">
             <CatalogImage
                 image={item.image}
-                alt={item.color ? `${item.name} — ${item.color}` : item.name}
+                alt={item.color ? `${item.name}, ${item.color}` : item.name}
                 className="aspect-[4/3]"
             />
 

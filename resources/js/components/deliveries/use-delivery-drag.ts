@@ -7,7 +7,7 @@ import type { Delivery } from '@/types';
 export type DropTarget = {
     /** yyyy-MM-dd */
     date: string;
-    /** The card it lands next to, or null for the end of the day. */
+    /** The card it lands next to, or null on a day with no other card. */
     id: number | null;
     edge: 'before' | 'after';
     /** False when the day is before the order date (not allowed). */
@@ -26,8 +26,12 @@ export type DeliveryDragState = {
 type DropHandlers = {
     /** Dropped on its own day: the card moves next to `target`, or last. */
     onReorder: (date: string, id: number, target: DropTarget) => void;
-    /** Dropped on another day: rescheduled to it, placed last. */
-    onReschedule: (delivery: Delivery, date: string) => void;
+    /** Dropped on another day: rescheduled to it, placed at `target`. */
+    onReschedule: (
+        delivery: Delivery,
+        date: string,
+        target: DropTarget,
+    ) => void;
     /** Dropped on a day it can't go to. */
     onRefused: () => void;
     /**
@@ -99,20 +103,37 @@ export function useDeliveryDrag({
 
         // ISO dates compare as strings.
         const allowed = date >= delivery.order_date;
-        const cardId = Number(card?.dataset.deliveryId);
 
-        if (card && cardId !== delivery.id) {
-            const box = card.getBoundingClientRect();
+        // The slot is read from where the pointer is among the day's other
+        // cards, wherever it is over the column (a card, a gap, the heading):
+        // before the first card whose middle is below it, else after the last.
+        const others = Array.from(
+            column?.querySelectorAll<HTMLElement>('[data-delivery-id]') ?? [],
+        ).filter((other) => Number(other.dataset.deliveryId) !== delivery.id);
 
-            return {
-                date,
-                id: cardId,
-                edge: y < box.top + box.height / 2 ? 'before' : 'after',
-                allowed,
-            };
+        for (const other of others) {
+            const box = other.getBoundingClientRect();
+
+            if (y < box.top + box.height / 2) {
+                return {
+                    date,
+                    id: Number(other.dataset.deliveryId),
+                    edge: 'before',
+                    allowed,
+                };
+            }
         }
 
-        return { date, id: null, edge: 'after', allowed };
+        const last = others.at(-1);
+
+        return last
+            ? {
+                  date,
+                  id: Number(last.dataset.deliveryId),
+                  edge: 'after',
+                  allowed,
+              }
+            : { date, id: null, edge: 'after', allowed };
     };
 
     const start = useCallback(
@@ -241,7 +262,11 @@ export function useDeliveryDrag({
                 } else if (target.date === from) {
                     handlers.current.onReorder(from, delivery.id, target);
                 } else {
-                    handlers.current.onReschedule(delivery, target.date);
+                    handlers.current.onReschedule(
+                        delivery,
+                        target.date,
+                        target,
+                    );
                 }
             };
 

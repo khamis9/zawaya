@@ -108,7 +108,8 @@ resources/js/
                            supplier-orders/ (SupplierOrderSheet, status badge, receive + cancel dialogs,
                            SupplierAccountView, payment dialogs, SupplierOrdersTab, PreformSupplierOrders),
                            customer-accounts/ (AccountView, PaymentsList, payment dialogs, CollectedFields),
-                           deliveries/ (DeliveryCard, DeliveryDayColumn, useDeliveryDrag, dialogs),
+                           deliveries/ (DeliveryRouteList + DeliveryRow for the Day view, DeliveryDayColumn + DeliveryCard for
+                           the strip, delivery-parts shared by both, useDeliveryDrag, dialogs),
                            warehouse/ (WarehouseTabs, ReceiveDialog, StockItemSheet/Card, stock status dialog + badge),
                            maintenance/ (MaintenanceSheet, status dialog + badge, MaintenanceRequestsTab)
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
@@ -133,6 +134,7 @@ public/brand/              Logos, marks, wordmarks, favicons
 - **Locale.** `users.locale` (`en`/`ar`) wins, then the session (guests), then `APP_LOCALE`. `<html lang dir>` is rendered server-side; `RootLayout` keeps it in sync after a switch. Latin-only data (emails, phone numbers, codes, IDs) uses `dir="ltr"` inputs.
   - **One language everywhere:** `HandleLocale` resolves it on every request, keeps a signed-in user's session in step with their saved language, and sends `Content-Language`. The translations are an Inertia `once` prop keyed per language (`translations.ar`), so a client holding the other language's key is still sent the right one.
   - **Prefetch cache is keyed by language.** Inertia caches hover-prefetched pages for 30 s by URL and request parameters only, so a page prefetched in English was served after switching to Arabic (English text, `ltr`, even English translations rewritten into it). `app.tsx` therefore adds an `X-App-Locale` header to every visit and prefetch (`defaults.visitOptions`), which makes the language part of the cache key, and `LanguageToggle` calls `router.flushAll()` after a switch. Any new global request header that changes what the server renders needs the same treatment.
+- **No em or en dashes anywhere** (product, print views, lang files, seeded data, comments, this guide): write commas, colons and periods, and ranges as "to" / "إلى" (`common.date_range`). An empty value is a muted translated "Not set" / "غير محدد" in detail views (`<InfoItem>` provides it to `<Money>` and `<DateDisplay>` through `EmptyValueProvider` in `components/not-set.tsx`; use `<NotSet />` directly elsewhere) and a visually empty cell in tables. `NoDashesTest` fails the build otherwise. The minus sign U+2212 before negative money is not a dash.
 - **Numbers and dates.** Western digits (0-9) in both languages. Money is shown as `$1,250.00` via `<Money>` / `formatMoney()`; dates as `dd/MM/yyyy` via `<DateDisplay>` / `formatDate()`. Tables and figures use the `tabular` utility.
 - **Entering dates:** always `<DateField>` (`components/form/date-field.tsx`), never `<input type="date">`, whose format follows the device locale (a US tablet would show 11/07/2026 for 7 November). It shows and accepts dd/mm/yyyy (7/11/2026, 07-11-2026, 07.11.26) and has a calendar with Levantine month names in Arabic, Western digits, Monday first and mirrored navigation in RTL, plus Today and Clear. The value is an ISO `yyyy-MM-dd` string: validate with `isoDate()` from `@/lib/zod` and `date_format:Y-m-d` on the server.
 - **Entering money:** `<MoneyField>` with `moneyString(t('zod.money'), { required })` from `@/lib/zod`; amounts stay strings end to end. Server rule: `numeric|decimal:0,2|min:0|max:9999999.99`.
@@ -244,11 +246,13 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Order within a day:** `preforms.delivery_position` (null sorts last, then preform number). Reordering sends the day's full ordered id list and is refused if it doesn't match the day exactly (`ReorderDeliveries`); each delivery that moved gets an activity entry (`delivery_position`). Rescheduling changes `delivery_date` (logged by the model) and puts the delivery last on its new day. `delivery_note` is logged like any preform field.
   - **Permissions:** `deliveries.view` to see, `deliveries.update` for every edit; neither needs `preforms.update`. Money (`remaining`, the printed amounts) is only sent to people with `preforms.view`. The migration that introduced the schedule grants `deliveries.update` to an existing sales role once; the seeder won't override later matrix edits.
   - **Delivered / Postpone** reuse `ChangePreformStatus` (active → archived / pending) and are refused for any other status. Postponing requires a note.
-  - **UI:** Day and Week. The card menu always has Move up/down for keyboard users; the arrows show on `pointer-coarse:`. An overdue notice (active preforms with a past delivery date) links to the oldest.
+  - **UI:** Day and Week. The Day view is a **full-width route list** (`DeliveryRouteList`, one `DeliveryRow` per stop in route order, aligned with the header and the overdue banner); the Week view is the strip below. The menu always has Move up/down for keyboard users; the arrows show on `pointer-coarse:`. An overdue notice (active preforms with a past delivery date) links to the oldest.
   - **The Week view is a strip of days that slides** (`components/deliveries/delivery-strip.tsx`), not a Monday-to-Sunday week: `?view=week&date=` is the day the strip *starts on*, and the server sends a window of 42 consecutive days (`DeliverySchedule::window()`: 14 before, 27 after) so it can slide without a request. The strip is a horizontal scroll box (`scroll-snap`, `motion-safe:scroll-smooth`, hidden scrollbar); how many days show at once (1 to 7, at least 10.5rem each) is a **container query** (`@min-[…]` on the columns), so the server-rendered page is already right and no JS measures widths. Arrows slide one day, the double arrows a week (`rtl:-scale-x-100`), Today and the date picker slide too; `scrollToDay()` is the strip's handle, and a day the loaded window can't show first (or beyond its end) is loaded as a new window instead (pushed to history). Direction needs no mirroring: "start" is the inline-start edge, and `scrollIntoView`-style alignment is computed from `getBoundingClientRect` against it.
   - **Keeping the URL and the window in step.** When scrolling rests (debounced, snapped to a day) the strip tells the page which day it starts on (`onSettled`); the page replaces the URL (`?date=`, `replace: true`, `preserveState`, partial `only`) and the server returns a window around the new start. A layout effect then puts the *wanted* start day back at the edge before paint (`wanted` ref in the strip), so new days arriving never flicker or jump. Pitfalls handled on purpose: quick clicks accumulate in the page's `asked` ref; a slide the page asked for survives pauses on the way (`goalUntil`); a far jump ignores settles until its window arrives (`jumping`); the URL visit waits for reorder/reschedule requests in flight (`editing`), because a new visit cancels them. Back/Forward moves the strip (the `start` prop changes by itself).
-  - **Compact card** (`DeliveryCard compact`, used in the strip; Day view keeps the full card): header (handle, place, number, menu), badges under it, then name, phone, area, address and floor muted, goods one line each, the amount to collect on its own row, all single lines cut with an ellipsis and their full text as the tooltip (`<Clip>`: `dir="auto"`, so an English address in the Arabic UI is cut at its end). `LineSummaryList` and every inline list use `listSeparator(locale)` (Arabic comma in Arabic, Latin comma otherwise), never a hardcoded one.
-  - **Drag** (`useDeliveryDrag`, `pointer-fine:` handle) uses **pointer events**, not native HTML5 drag (which synthetic mouse input, and so headless Chrome, can't drive). The pointer is hit-tested with `elementFromPoint` against `[data-delivery-id]`/`[data-delivery-date]` cards and `[data-delivery-day]` columns. Dropping on the same day reorders; dropping on another day's column reschedules (same request and rules as the Reschedule dialog: not before the order date, last on the new day, logged). Both use `router.optimistic`. Escape cancels; a day before the order date shows as not allowed. **Holding a card near the left or right edge of the strip slides it** (`scrollerRef`; a `requestAnimationFrame` loop at a speed in pixels per *second*, so it doesn't depend on the refresh rate, and the direction is physical in both languages), re-hit-testing each frame, so a card can be dropped on a day that was out of view; the strip asks for more days (`onNearEdge`) before the loaded ones run out, and snapping and smooth scrolling are off while dragging. Check drags with Puppeteer's `page.mouse` (down, move in steps, hold near the edge until the target day is under the pointer, up), in English and Arabic.
+  - **Day view rows** (`DeliveryRow`): inline-start zone (drag handle, place, `#number`), middle zone (name, phone with call/WhatsApp, `area · address · floor`, goods one line per item, text wraps rather than being cut), inline-end zone (In warehouse badge, amount to collect, note or Add note) and the actions menu at the corner. The zones are a grid that answers to the **list's width** (`@container` on the `<ul>`, `@3xl`), not the window: side by side when wide, stacked under the header row when narrow, so tablets and phones need no JS. The menu, badges, handle, amount and note live in `delivery-parts.tsx`, shared with the strip's card. An empty day is a centered `EmptyState`.
+  - **Compact card** (`DeliveryCard`, used in the strip; the Day view uses rows): header (handle, place, number, menu), badges under it, then name, phone, area, address and floor muted, goods one line each, the amount to collect on its own row, all single lines cut with an ellipsis and their full text as the tooltip (`<Clip>`: `dir="auto"`, so an English address in the Arabic UI is cut at its end). `LineSummaryList` and every inline list use `listSeparator(locale)` (Arabic comma in Arabic, Latin comma otherwise), never a hardcoded one.
+  - **Drag** (`useDeliveryDrag`, `pointer-fine:` handle) uses **pointer events**, not native HTML5 drag (which synthetic mouse input, and so headless Chrome, can't drive). The pointer is hit-tested with `elementFromPoint` against `[data-delivery-id]`/`[data-delivery-date]` cards and `[data-delivery-day]` columns. Dropping on the same day reorders; dropping on another day reschedules (same rules as the Reschedule dialog: not before the order date, logged). Both use `router.optimistic`. **A drop lands where the caramel line is.** `targetAt` reads the slot from the pointer's height against the middles of the day's *other* cards (over a card, a gap or the heading alike; an empty day gives `id: null`), `slotPosition()` turns it into the 1-based `position` the reschedule endpoint takes (`RescheduleDelivery` shifts the others and renumbers the day), and the optimistic update splices the card in at that place. The line is the dragged card's `before`/`after` marker on the neighbour (`dropEdgeOf`), or a line at the top of an empty day; the not-allowed message overlays the column so cards never shift while dragging. Escape cancels; a day before the order date shows as not allowed. **Holding a card near the left or right edge of the strip slides it** (`scrollerRef`; a `requestAnimationFrame` loop at a speed in pixels per *second*, so it doesn't depend on the refresh rate, and the direction is physical in both languages), re-hit-testing each frame, so a card can be dropped on a day that was out of view; the strip asks for more days (`onNearEdge`) before the loaded ones run out, and snapping and smooth scrolling are off while dragging. Check drags with Puppeteer's `page.mouse` (down, move in steps, hold near the edge until the target day is under the pointer, up), in English and Arabic.
+  - **Strip columns carry their own padding** (`p-2.5`, transparent border), and the drop highlight is a tint plus an inset ring on the whole column (header and cards). Text therefore never touches the ring or the scroller's edge, so the first and last visible columns are never cut in either direction. Don't pad the scroller itself: `offsetOf`, `measure().count` and the `settle` check would have to subtract it.
   - **Undo.** Every reschedule answers with a toast whose Undo button (`Toast::success(..., action: [...])`) sends the delivery back to its old date and place (`position`). A toast `action` is `{label, url, method, data}`; `useFlashToast` turns it into an Inertia visit.
   - **Dashboard** "Deliveries this week" counts active preforms due Monday to Sunday of the current week, for anyone with `deliveries.view`.
   - **Print** (`print.delivery-sheet`, A4 portrait): the day in route order; `?amounts=0` hides the amount column (and it is never sent without `preforms.view`).
@@ -294,7 +298,7 @@ Users, customers and suppliers set the patterns every later module follows.
 
 ## Design system: warm minimalism / quiet luxury
 
-Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners (`--radius` 0.75rem); short ease-out motion (150–250ms, `motion-safe`). No neumorphism, no heavy glass (light blur only on the sticky top bar and overlays), no gradients. Brand detail: caramel **corner marks** (`corner-frame` utility, "zawaya" = corners) on the auth card and empty states. Use them sparingly.
+Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners (`--radius` 0.75rem); short ease-out motion (150 to 250ms, `motion-safe`). No neumorphism, no heavy glass (light blur only on the sticky top bar and overlays), no gradients. Brand detail: caramel **corner marks** (`corner-frame` utility, "zawaya" = corners) on the auth card and empty states. Use them sparingly.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -313,6 +317,8 @@ Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners
 - Logos: `<BrandLogo variant="logo" | "mark" | "wordmark">` swaps the color and white artwork with the theme.
 - Touch: interactive controls are ≥44px on touch devices (`pointer-coarse:` sizes are built into Button, Input, Select, Tabs, table sort headers, dialog and sheet close buttons, and nav). Fine-pointer-only extras (such as the `Ctrl K` hint) use `pointer-fine:`.
 - Responsive: phones (<768px) get the sidebar as a start-side sheet and search as an icon button that opens a dialog. Wide tables scroll horizontally, with a fade on the edge that hides more columns. Check every page at 375, 768 and 1024px in both directions.
+- **Sidebar peek.** Collapsed to the icon rail on a device that can hover (`useCanHover()`, fine pointer) and not on a phone, the rail opens as an **overlay on top of the page** after a 150ms rest and closes 120ms after the pointer leaves, on any click inside it, on Esc, or when focus leaves; keyboard focus (`:focus-visible`) on a rail item opens it at once. State is `peek`/`requestPeek` in `SidebarProvider`; it never touches `open` or the cookie, so nothing is remembered and the page does not move: while peeking the root's `data-collapsible` is blanked (every `group-data-[collapsible=icon]:` rule flips to the expanded look) and `data-peek=true` keeps the gap spacer at icon width. The panel is `z-40` (above the `z-20` top bar, below the `z-50` portals), a floating rounded card; a pointer-less `z-30` sibling dims and softly blurs everything behind (`backdrop-blur-[2px]`). Rail tooltips are forced closed while peeking (`open={false}`). Clicking the logo mark in the collapsed rail (a real click, not the keyboard) pins it open the normal way via `setOpen(true)`; the top bar toggle and Ctrl/Cmd+B still pin and unpin. Touch devices keep today's behaviour. Transitions are 150 to 200ms and `motion-reduce:transition-none`.
+- **First page after login must respond.** Check it with `node tests/Browser/post-login.mjs` (needs the app on `APP_URL`, default http://localhost:8000, and the demo users; Puppeteer's headless shell): clean browser context per run, logs in, acts at once, and fails on an inert body (`pointer-events: none`), an open modal layer, a covered sidebar link, a page error or hydration warning. Two causes were found: (1) on phones the sidebar sheet is part of the layout, which survives page visits, so a nav tap left its modal layer open over the new page (`SidebarProvider` now closes it on every `navigate`), and `RootLayout` lifts a stale `pointer-events: none` from the body once no modal layer is open; (2) in `vp dev`, the dependency scan never saw what only lazily loaded pages import (Radix popover and select, the date picker), so the first visit re-bundled, reloaded the page and served old chunk URLs as 504 "Outdated Optimize Dep" until a manual reload: `optimizeDeps.entries` in `vite.config.ts` now covers every page. A stale `bootstrap/ssr` bundle (rebuild with `npm run build:ssr`) would give the same symptom through a hydration mismatch.
 - Statuses: `active` → success, `pending` (معلقة) → warning, `archived` → neutral.
 - Building blocks: `PageHeader`, `DataTable`, `ServerDataTable` (table or cards), `StatusBadge`, `EmptyState`, `ConfirmDialog`, form fields, `DateField`, `ImageField`, `CatalogImage`, `ImageLightbox`, `Money`, `DateDisplay`, `PhoneLink`, `InfoCard`, `CustomerPicker`, `ModelPicker`, `AreaCombobox`, sonner toasts. Review them all at **`/styleguide`** (admin, local env only).
 
@@ -322,21 +328,21 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 
 | Module | admin | sales | accounting | factory |
 |---|---|---|---|---|
-| preforms | all | view, create, update, cancel | view | – |
-| production_orders | all | view, create, update, send | – | view (sent only) |
-| showroom_orders | all | view, create, update | – | – |
-| deliveries | all | view, update | view | – |
+| preforms | all | view, create, update, cancel | view | none |
+| production_orders | all | view, create, update, send | none | view (sent only) |
+| showroom_orders | all | view, create, update | none | none |
+| deliveries | all | view, update | view | none |
 | warehouse | all | view, create, update | view | view (designed by us: it may need to see what is finished) |
-| supplier_orders (also supplier payments and balances) | all | – (sees status and dates on a preform, no prices) | view, create, update | – |
-| maintenance | all | view, create | – | – |
-| customer_accounts | all | – | view, create, update | – |
-| models | all (+ `view_cost`) | view | view | – |
-| showroom_display | all | view, create, update | view | – |
-| customers | all | view, create, update | view | – |
-| suppliers | all | – | view | – |
-| users (users & roles) | all | – | – | – |
-| areas.create | ✓ | ✓ | – | – |
-| settings.manage | ✓ | – | – | – |
+| supplier_orders (also supplier payments and balances) | all | none (sees status and dates on a preform, no prices) | view, create, update | none |
+| maintenance | all | view, create | none | none |
+| customer_accounts | all | none | view, create, update | none |
+| models | all (+ `view_cost`) | view | view | none |
+| showroom_display | all | view, create, update | view | none |
+| customers | all | view, create, update | view | none |
+| suppliers | all | none | view | none |
+| users (users & roles) | all | none | none | none |
+| areas.create | ✓ | ✓ | none | none |
+| settings.manage | ✓ | none | none | none |
 
 ## Deployment
 
@@ -389,7 +395,7 @@ php artisan wayfinder:generate --with-form
 
 ## Foundational Context
 
-This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package — do not assume a version.
+This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package, and do not assume a version.
 
 Before relying on a package's API, confirm its installed version:
 - PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
@@ -397,7 +403,7 @@ Before relying on a package's API, confirm its installed version:
 
 ## Skills Activation
 
-This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain—don't wait until you're stuck.
+This project has domain-specific skills available in `**/skills/**`. You MUST activate the relevant skill whenever you work in that domain, and don't wait until you're stuck.
 
 ## Conventions
 

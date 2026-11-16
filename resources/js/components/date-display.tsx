@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+import { EmptyValue } from '@/components/not-set';
 import { formatDate, formatDateTime, parseDate, toIsoDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -6,7 +8,8 @@ type DateDisplayProps = {
     /** Show the time (HH:mm) after the date. */
     withTime?: boolean;
     className?: string;
-    fallback?: string;
+    /** Rendered when the date is missing (default: Not set / blank). */
+    fallback?: ReactNode;
 };
 
 /**
@@ -17,12 +20,16 @@ export function DateDisplay({
     value,
     withTime = false,
     className,
-    fallback = '—',
+    fallback,
 }: DateDisplayProps) {
     const date = parseDate(value);
 
     if (date === null) {
-        return <span className={className}>{fallback}</span>;
+        return fallback === undefined ? (
+            <EmptyValue className={className} />
+        ) : (
+            <span className={className}>{fallback}</span>
+        );
     }
 
     return (

@@ -14,6 +14,7 @@ import {
     TextField,
 } from '@/components/form/form-fields';
 import { Money } from '@/components/money';
+import { NotSet } from '@/components/not-set';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PhoneLink } from '@/components/phone-link';
@@ -541,7 +542,9 @@ export default function PreformForm({
                                                 {t('fields.area')}
                                             </dt>
                                             <dd>
-                                                {customer.area?.name ?? '—'}
+                                                {customer.area?.name ?? (
+                                                    <NotSet />
+                                                )}
                                             </dd>
                                         </div>
                                         <div>
@@ -550,7 +553,9 @@ export default function PreformForm({
                                             </dt>
                                             <dd>
                                                 <bdi>
-                                                    {customer.address ?? '—'}
+                                                    {customer.address ?? (
+                                                        <NotSet />
+                                                    )}
                                                 </bdi>
                                             </dd>
                                         </div>
@@ -558,7 +563,9 @@ export default function PreformForm({
                                             <dt className="text-xs text-muted-foreground">
                                                 {t('fields.floor')}
                                             </dt>
-                                            <dd>{customer.floor ?? '—'}</dd>
+                                            <dd>
+                                                {customer.floor ?? <NotSet />}
+                                            </dd>
                                         </div>
                                     </dl>
                                 )}

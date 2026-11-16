@@ -45,7 +45,7 @@ class SearchText
 
         $text = mb_strtolower(trim(self::asciiDigits($text)));
 
-        // Harakat (U+064B–U+065F), superscript alef (U+0670) and tatweel (U+0640).
+        // Harakat (U+064B to U+065F), superscript alef (U+0670) and tatweel (U+0640).
         $text = (string) preg_replace('/[\x{064B}-\x{065F}\x{0670}\x{0640}]/u', '', $text);
         $text = strtr($text, self::FOLD);
 

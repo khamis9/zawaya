@@ -350,7 +350,6 @@ export function DeliveryStrip({
                         key={day.date}
                         day={day}
                         today={today}
-                        compact
                         className={cn(
                             'shrink-0 grow-0 snap-start',
                             COLUMN_WIDTH,

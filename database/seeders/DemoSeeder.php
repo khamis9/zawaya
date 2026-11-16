@@ -578,7 +578,7 @@ class DemoSeeder extends Seeder
 
             if ($entry['photo'] !== null) {
                 $item->addMedia(DemoPhotos::make($model->category, $entry['photo'], $index + 3))
-                    ->usingName($model->name.' — '.$entry['color'])
+                    ->usingName($model->name.', '.$entry['color'])
                     ->usingFileName('demo-display-'.$item->id.'.jpg')
                     ->toMediaCollection('photo');
             }

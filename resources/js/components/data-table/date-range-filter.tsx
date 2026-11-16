@@ -31,9 +31,12 @@ export function DateRangeFilter({
     const id = useId();
     const chosen = from !== null || to !== null;
     const summary = chosen
-        ? [from && formatDate(from), to && formatDate(to)]
-              .filter(Boolean)
-              .join(' – ')
+        ? from && to
+            ? t('common.date_range', {
+                  from: formatDate(from),
+                  to: formatDate(to),
+              })
+            : formatDate((from ?? to) as string)
         : label;
 
     return (
@@ -48,9 +51,7 @@ export function DateRangeFilter({
                     )}
                 >
                     <CalendarRange aria-hidden="true" />
-                    <span dir={chosen ? 'ltr' : undefined} className="tabular">
-                        {summary}
-                    </span>
+                    <span className="tabular">{summary}</span>
                 </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="grid w-72 gap-3">

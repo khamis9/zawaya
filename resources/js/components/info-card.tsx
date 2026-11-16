@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { EmptyValueProvider, NotSet } from '@/components/not-set';
 import { cn } from '@/lib/utils';
 
 /**
@@ -55,7 +56,8 @@ export function InfoCard({
 }
 
 /**
- * One label/value pair. Empty values show a muted dash.
+ * One label/value pair. Empty values show a muted "Not set"; so do
+ * `<Money>` and `<DateDisplay>` placed inside.
  */
 export function InfoItem({
     label,
@@ -77,11 +79,11 @@ export function InfoItem({
             </dt>
             <dd className="text-sm break-words whitespace-pre-line text-foreground">
                 {isEmpty ? (
-                    <span aria-hidden="true" className="text-muted-foreground">
-                        —
-                    </span>
+                    <NotSet />
                 ) : (
-                    children
+                    <EmptyValueProvider style="not_set">
+                        {children}
+                    </EmptyValueProvider>
                 )}
             </dd>
         </div>

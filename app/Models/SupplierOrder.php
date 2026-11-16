@@ -196,7 +196,7 @@ class SupplierOrder extends Model
     {
         $lines = $this->lines->map(fn (SupplierOrderLine $line): string => $line->summary())->implode('، ');
 
-        return trim($lines.($lines !== '' && filled($this->notes) ? ' — ' : '').(string) $this->notes);
+        return trim($lines.($lines !== '' && filled($this->notes) ? ' · ' : '').(string) $this->notes);
     }
 
     public function displayNumber(): string

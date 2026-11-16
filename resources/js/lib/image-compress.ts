@@ -1,6 +1,6 @@
 /**
  * Client-side preparation of photos before upload. Camera photos are often
- * 4–12 MB; resizing them in the browser keeps uploads fast on the showroom's
+ * 4 to 12 MB; resizing them in the browser keeps uploads fast on the showroom's
  * connection and under the server's limit.
  */
 

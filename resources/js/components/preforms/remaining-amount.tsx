@@ -8,7 +8,7 @@ import type { Preform } from '@/types';
  */
 export function RemainingAmount({ preform }: { preform: Preform }) {
     if (preform.status === 'cancelled') {
-        return <span className="text-muted-foreground">—</span>;
+        return <span aria-hidden="true" className="text-muted-foreground" />;
     }
 
     return (
