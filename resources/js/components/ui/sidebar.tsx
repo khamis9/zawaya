@@ -22,7 +22,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { useCanHover } from "@/hooks/use-can-hover"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useTranslation } from "@/hooks/use-translation"
 import { cn } from "@/lib/utils"
@@ -33,9 +32,6 @@ const SIDEBAR_WIDTH = "16.5rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3.5rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
-/** How long the pointer rests on the rail before it peeks open, and how long it may stray before it closes. */
-const PEEK_OPEN_DELAY = 150
-const PEEK_CLOSE_DELAY = 120
 
 type SidebarContext = {
   state: "expanded" | "collapsed"
@@ -45,12 +41,6 @@ type SidebarContext = {
   setOpenMobile: (open: boolean) => void
   isMobile: boolean
   toggleSidebar: () => void
-  /** The collapsed rail is open as an overlay (hover or keyboard focus), without pinning. */
-  peek: boolean
-  /** A mouse user can make the collapsed rail peek open. */
-  canPeek: boolean
-  /** Open or close the peek, after `delay` ms. A later call replaces a pending one. */
-  requestPeek: (open: boolean, delay?: number) => void
 }
 
 const SidebarContext = React.createContext<SidebarContext | null>(null)
@@ -104,35 +94,6 @@ function SidebarProvider({
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
   }, [isMobile, setOpen, setOpenMobile])
 
-  // Peek: on a device with a hovering pointer, the collapsed icon rail opens as
-  // an overlay on top of the page, without pinning (no cookie, no layout shift).
-  const canHover = useCanHover()
-  const canPeek = !isMobile && canHover && !open
-  const [peekOpen, setPeekOpen] = React.useState(false)
-  const peekTimer = React.useRef<number | undefined>(undefined)
-  const requestPeek = React.useCallback(
-    (next: boolean, delay = 0) => {
-      window.clearTimeout(peekTimer.current)
-      if (next && !canPeek) {
-        return
-      }
-      if (delay === 0) {
-        setPeekOpen(next)
-      } else {
-        peekTimer.current = window.setTimeout(() => setPeekOpen(next), delay)
-      }
-    },
-    [canPeek]
-  )
-  React.useEffect(() => {
-    if (!canPeek) {
-      window.clearTimeout(peekTimer.current)
-      setPeekOpen(false)
-    }
-  }, [canPeek])
-  React.useEffect(() => () => window.clearTimeout(peekTimer.current), [])
-  const peek = canPeek && peekOpen
-
   // The phone sheet lives in the layout, which survives page visits: close it
   // when a visit lands, or its modal layer keeps the new page from reacting.
   React.useEffect(() => router.on("navigate", () => setOpenMobile(false)), [])
@@ -166,22 +127,8 @@ function SidebarProvider({
       openMobile,
       setOpenMobile,
       toggleSidebar,
-      peek,
-      canPeek,
-      requestPeek,
     }),
-    [
-      state,
-      open,
-      setOpen,
-      isMobile,
-      openMobile,
-      setOpenMobile,
-      toggleSidebar,
-      peek,
-      canPeek,
-      requestPeek,
-    ]
+    [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
   )
 
   return (
@@ -222,8 +169,7 @@ function Sidebar({
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
-  const { isMobile, state, openMobile, setOpenMobile, peek, requestPeek } =
-    useSidebar()
+  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   const { t } = useTranslation()
 
   if (collapsible === "none") {
@@ -270,10 +216,7 @@ function Sidebar({
     <div
       className="group peer hidden text-sidebar-foreground md:block"
       data-state={state}
-      // While peeking, the rail reads as expanded (so every collapsed-only
-      // rule lets go) but the gap below keeps its icon width: the page stays put.
-      data-collapsible={state === "collapsed" && !peek ? collapsible : ""}
-      data-peek={peek}
+      data-collapsible={state === "collapsed" ? collapsible : ""}
       data-variant={variant}
       data-side={side}
       data-slot="sidebar"
@@ -285,42 +228,13 @@ function Sidebar({
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=end]:rotate-180",
           variant === "floating" || variant === "inset"
-            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))] group-data-[peek=true]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[peek=true]:w-(--sidebar-width-icon)"
+            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
+            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
         )}
       />
-      {/* Peek: what is behind the open rail is dimmed and softly blurred. It
-          takes no pointer, so leaving the rail for the page still closes it. */}
       <div
-        aria-hidden="true"
-        className="pointer-events-none invisible fixed inset-0 z-30 bg-background/25 opacity-0 backdrop-blur-[2px] transition-[opacity,visibility] duration-200 ease-out group-data-[peek=true]:visible group-data-[peek=true]:opacity-100 motion-reduce:transition-none"
-      />
-      <div
-        onPointerEnter={(event) =>
-          event.pointerType === "mouse" && requestPeek(true, PEEK_OPEN_DELAY)
-        }
-        onPointerLeave={(event) =>
-          event.pointerType === "mouse" && requestPeek(false, PEEK_CLOSE_DELAY)
-        }
-        onFocus={(event) =>
-          event.target.matches(":focus-visible") && requestPeek(true)
-        }
-        onBlur={(event) =>
-          !event.currentTarget.contains(event.relatedTarget) &&
-          requestPeek(false)
-        }
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && peek) {
-            event.stopPropagation()
-            requestPeek(false)
-          }
-        }}
-        onClickCapture={(event) =>
-          (event.target as HTMLElement).closest("a, button") &&
-          requestPeek(false)
-        }
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[inset-inline-start,inset-inline-end,width] duration-200 ease-out group-data-[peek=true]:z-40 md:flex",
+          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[inset-inline-start,inset-inline-end,width] duration-200 ease-out md:flex",
           side === "start"
             ? "start-0 group-data-[collapsible=offcanvas]:start-[calc(var(--sidebar-width)*-1)]"
             : "end-0 group-data-[collapsible=offcanvas]:end-[calc(var(--sidebar-width)*-1)]",
@@ -334,7 +248,7 @@ function Sidebar({
       >
         <div
           data-sidebar="sidebar"
-          className="flex h-full w-full flex-col bg-sidebar group-data-[peek=true]:overflow-hidden group-data-[peek=true]:rounded-xl group-data-[peek=true]:border group-data-[peek=true]:border-sidebar-border group-data-[peek=true]:shadow-raised motion-reduce:transition-none group-data-[variant=floating]:rounded-xl group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-soft"
+          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-xl group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-soft"
         >
           {children}
         </div>
@@ -607,7 +521,7 @@ function SidebarMenuButton({
   tooltip?: string | React.ComponentProps<typeof TooltipContent>
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot : "button"
-  const { isMobile, state, peek } = useSidebar()
+  const { isMobile, state } = useSidebar()
   const direction = useDirection()
 
   const button = (
@@ -633,12 +547,12 @@ function SidebarMenuButton({
   }
 
   return (
-    <Tooltip open={peek ? false : undefined}>
+    <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent
         side={direction === "rtl" ? "left" : "right"}
         align="center"
-        hidden={state !== "collapsed" || isMobile || peek}
+        hidden={state !== "collapsed" || isMobile}
         {...tooltip}
       />
     </Tooltip>

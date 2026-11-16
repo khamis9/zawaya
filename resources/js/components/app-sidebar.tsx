@@ -81,7 +81,7 @@ function ScrollingNav({ children }: { children: ReactNode }) {
 export function AppSidebar() {
     const { t } = useTranslation();
     const { can } = useAuth();
-    const { canPeek, setOpen } = useSidebar();
+    const { state, isMobile, setOpen } = useSidebar();
 
     const visibleGroups = navGroups
         .map((group) => ({
@@ -97,10 +97,14 @@ export function AppSidebar() {
                     href={dashboard()}
                     prefetch
                     aria-label={t('nav.home')}
-                    // In the collapsed rail a click on the mark pins the sidebar
-                    // open; the keyboard (detail 0) and a touch screen still go home.
+                    // In the collapsed rail a click on the mark expands the
+                    // sidebar; the keyboard (detail 0) still goes home.
                     onClick={(event) => {
-                        if (canPeek && event.detail > 0) {
+                        if (
+                            state === 'collapsed' &&
+                            !isMobile &&
+                            event.detail > 0
+                        ) {
                             event.preventDefault();
                             setOpen(true);
                         }
