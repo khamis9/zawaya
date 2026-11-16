@@ -74,14 +74,17 @@ export function DeliveryDayColumn({
             aria-labelledby={`day-${day.date}`}
             data-delivery-day={day.date}
             className={cn(
-                'flex min-w-0 flex-col gap-3 rounded-xl transition-[background-color,box-shadow] duration-150',
-                // Inset, so the strip's scroll box never clips the highlight.
+                'relative flex min-w-0 flex-col gap-3 rounded-xl transition-[background-color] duration-150',
+                // The ring is an overlay inside the column: the strip's scroll
+                // box never clips it and the header border can't cover it.
+                incoming &&
+                    'after:pointer-events-none after:absolute after:inset-0 after:rounded-xl after:ring-2 after:ring-inset',
                 incoming &&
                     target.allowed &&
-                    'bg-caramel-soft/60 ring-2 ring-primary ring-inset',
+                    'bg-caramel-soft/60 after:ring-primary',
                 incoming &&
                     !target.allowed &&
-                    'bg-danger-soft/60 ring-2 ring-danger/50 ring-inset',
+                    'bg-danger-soft/60 after:ring-danger/50',
                 className,
             )}
         >
@@ -91,7 +94,6 @@ export function DeliveryDayColumn({
                     compact
                         ? 'space-y-1'
                         : 'flex flex-wrap items-baseline gap-x-2 gap-y-1',
-                    isToday && 'border-primary',
                 )}
             >
                 <div className="flex min-h-6 min-w-0 items-center gap-2">
@@ -140,7 +142,7 @@ export function DeliveryDayColumn({
             {incoming && (
                 <p
                     className={cn(
-                        'rounded-lg px-3 py-2 text-center text-xs font-medium',
+                        'mx-2 min-w-0 rounded-lg px-3 py-2 text-center text-xs font-medium text-balance break-words',
                         target.allowed
                             ? 'bg-card text-caramel-ink'
                             : 'bg-card text-danger',
