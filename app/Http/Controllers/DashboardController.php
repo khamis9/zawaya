@@ -7,8 +7,10 @@ use App\Enums\PreformStatus;
 use App\Models\Preform;
 use App\Support\CustomerBalances;
 use App\Support\DeliverySchedule;
+use App\Support\MaintenanceLog;
 use App\Support\Money;
 use App\Support\SupplierBalances;
+use App\Support\WarehouseOrderLog;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -42,6 +44,15 @@ class DashboardController extends Controller
         if ($user?->can(PermissionName::SupplierOrdersView->value)) {
             $stats['owed_to_suppliers'] = Money::fromCents(SupplierBalances::outstandingCents());
             $stats['supplier_orders_awaiting'] = SupplierBalances::awaitingReceiptCount();
+        }
+
+        if ($user?->can(PermissionName::WarehouseView->value)) {
+            $stats['orders_in_warehouse'] = WarehouseOrderLog::inWarehouseCount();
+        }
+
+        // The same scope as the maintenance list's default view (open and scheduled).
+        if ($user?->can(PermissionName::MaintenanceView->value)) {
+            $stats['open_maintenance'] = MaintenanceLog::unfinishedCount();
         }
 
         return Inertia::render('dashboard', ['stats' => (object) $stats]);

@@ -14,13 +14,16 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Support\CustomerLedger;
 use App\Support\DeliverySchedule;
+use App\Support\MaintenanceLog;
 use App\Support\PdfRenderer;
 use App\Support\PhpIni;
 use App\Support\PrintSheet;
 use App\Support\ProductionOrderSheets;
 use App\Support\ShowroomOrderLog;
+use App\Support\StockLog;
 use App\Support\SupplierLedger;
 use App\Support\SupplierOrderLog;
+use App\Support\WarehouseOrderLog;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -226,6 +229,61 @@ class PrintController extends Controller
                 'date' => now(),
             ]),
         ], filename: 'statement-supplier-'.$supplier->id.'-'.today()->toDateString());
+    }
+
+    /**
+     * Customer orders in the warehouse in form 07's columns (landscape): exactly
+     * what the filters on screen select. No prices, payments or phone numbers.
+     */
+    public function warehouseOrders(Request $request): View|Response
+    {
+        $orders = WarehouseOrderLog::table($request)->rows(1000);
+
+        return $this->job(__('print.warehouse_orders_title'), [
+            new PrintSheet('print.warehouse-orders', [
+                'orders' => $orders,
+                'total' => $orders->count(),
+                'date' => now(),
+            ]),
+        ], orientation: 'landscape', filename: 'warehouse-orders-'.today()->toDateString());
+    }
+
+    /**
+     * The ready stock list as filtered on screen (landscape).
+     */
+    public function stockList(Request $request): View|Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $items = StockLog::table($request, $user->can(PermissionName::WarehouseDelete->value))->rows(1000);
+
+        return $this->job(__('print.stock_title'), [
+            new PrintSheet('print.stock-list', [
+                'items' => $items,
+                'total' => $items->count(),
+                'units' => $items->sum('quantity'),
+                'date' => now(),
+            ]),
+        ], orientation: 'landscape', filename: 'warehouse-stock-'.today()->toDateString());
+    }
+
+    /**
+     * The maintenance list in form 06's columns (landscape): exactly what the
+     * filters on screen select.
+     */
+    public function maintenanceList(Request $request): View|Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $requests = MaintenanceLog::table($request, $user->can(PermissionName::MaintenanceDelete->value))->rows(1000);
+
+        return $this->job(__('print.maintenance_title'), [
+            new PrintSheet('print.maintenance-list', [
+                'requests' => $requests,
+                'total' => $requests->count(),
+                'date' => now(),
+            ]),
+        ], orientation: 'landscape', filename: 'maintenance-schedule-'.today()->toDateString());
     }
 
     /**

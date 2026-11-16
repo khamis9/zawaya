@@ -19,6 +19,7 @@ import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
 import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
 import { InfoCard, InfoItem } from '@/components/info-card';
+import { MaintenanceRequestsTab } from '@/components/maintenance/maintenance-requests-tab';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
@@ -41,12 +42,15 @@ import type {
     ActivityEntry,
     Customer,
     CustomerAccount,
+    MaintenanceRequest,
     Preform,
 } from '@/types';
 
 type CustomerShowProps = {
     customer: Customer;
     preforms?: Preform[];
+    /** After-sales requests; sent to people with maintenance.view. */
+    maintenance?: MaintenanceRequest[];
     activity?: ActivityEntry[];
     /** Only sent to people with customer_accounts.view. */
     account?: CustomerAccount;
@@ -127,6 +131,7 @@ function CustomerPreforms({
 export default function CustomerShow({
     customer,
     preforms,
+    maintenance,
     activity,
     account,
 }: CustomerShowProps) {
@@ -295,12 +300,22 @@ export default function CustomerShow({
                                   },
                               ] satisfies RecordTab[])
                             : []),
-                        {
-                            value: 'maintenance',
-                            label: t('modules.maintenance.title'),
-                            icon: Wrench,
-                            comingWith: 'modules.maintenance.title',
-                        },
+                        ...(can('maintenance.view')
+                            ? ([
+                                  {
+                                      value: 'maintenance',
+                                      label: t('modules.maintenance.title'),
+                                      icon: Wrench,
+                                      content: (
+                                          <MaintenanceRequestsTab
+                                              requests={maintenance}
+                                              customer={customer}
+                                              canAdd={!archived}
+                                          />
+                                      ),
+                                  },
+                              ] satisfies RecordTab[])
+                            : []),
                         {
                             value: 'activity',
                             label: t('activity.title'),

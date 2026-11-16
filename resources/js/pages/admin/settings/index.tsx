@@ -1,7 +1,5 @@
 import { Head, router } from '@inertiajs/react';
 import {
-    Building2,
-    Hash,
     MapPin,
     Merge,
     MoreHorizontal,
@@ -17,7 +15,6 @@ import {
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DataTable } from '@/components/data-table/data-table';
 import { createDataTableColumnHelper } from '@/components/data-table/features';
-import { EmptyState } from '@/components/empty-state';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
@@ -28,7 +25,6 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber } from '@/lib/format';
 import { destroy } from '@/routes/areas';
@@ -158,67 +154,36 @@ export default function SettingsIndex({ areas }: SettingsIndexProps) {
                     description={t('modules.settings.description')}
                 />
 
-                <Tabs defaultValue="areas" className="gap-6">
-                    <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                        <TabsList>
-                            <TabsTrigger
-                                value="areas"
-                                className="flex-none px-3.5"
-                            >
-                                <MapPin aria-hidden="true" />
-                                {t('modules.areas.title')}
-                            </TabsTrigger>
-                            <TabsTrigger
-                                value="business"
-                                className="flex-none px-3.5"
-                            >
-                                <Building2 aria-hidden="true" />
-                                {t('system_settings.business')}
-                            </TabsTrigger>
-                            <TabsTrigger
-                                value="numbering"
-                                className="flex-none px-3.5"
-                            >
-                                <Hash aria-hidden="true" />
-                                {t('system_settings.numbering')}
-                            </TabsTrigger>
-                        </TabsList>
-                    </div>
-
-                    <TabsContent value="areas" className="space-y-4">
-                        <p className="max-w-2xl text-sm text-muted-foreground">
-                            {t('areas.description')}
-                        </p>
-                        <DataTable
-                            columns={columns}
-                            data={areas}
-                            label={t('modules.areas.title')}
-                            searchPlaceholder={t('areas.search_placeholder')}
-                            pageSize={25}
-                            getRowId={(area) => String(area.id)}
-                            emptyIcon={MapPin}
-                            toolbar={
-                                <Button onClick={() => setAdding(true)}>
-                                    <Plus aria-hidden="true" />
-                                    {t('areas.new')}
-                                </Button>
-                            }
+                <section aria-labelledby="settings-areas" className="space-y-4">
+                    <h2
+                        id="settings-areas"
+                        className="flex items-center gap-2 text-base font-semibold"
+                    >
+                        <MapPin
+                            aria-hidden="true"
+                            className="size-4 text-caramel-ink"
                         />
-                    </TabsContent>
-
-                    {(['business', 'numbering'] as const).map((section) => (
-                        <TabsContent key={section} value={section}>
-                            <EmptyState
-                                icon={section === 'business' ? Building2 : Hash}
-                                title={t('modules.coming_soon')}
-                                description={t(
-                                    'system_settings.section_coming_soon',
-                                )}
-                                className="py-12"
-                            />
-                        </TabsContent>
-                    ))}
-                </Tabs>
+                        {t('modules.areas.title')}
+                    </h2>
+                    <p className="max-w-2xl text-sm text-muted-foreground">
+                        {t('areas.description')}
+                    </p>
+                    <DataTable
+                        columns={columns}
+                        data={areas}
+                        label={t('modules.areas.title')}
+                        searchPlaceholder={t('areas.search_placeholder')}
+                        pageSize={25}
+                        getRowId={(area) => String(area.id)}
+                        emptyIcon={MapPin}
+                        toolbar={
+                            <Button onClick={() => setAdding(true)}>
+                                <Plus aria-hidden="true" />
+                                {t('areas.new')}
+                            </Button>
+                        }
+                    />
+                </section>
             </PageContainer>
 
             <AreaNameDialog open={adding} onOpenChange={setAdding} />

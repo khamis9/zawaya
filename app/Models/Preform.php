@@ -38,6 +38,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $notes
  * @property int|null $delivery_position
  * @property string|null $delivery_note
+ * @property Carbon|null $warehouse_received_on
+ * @property string|null $warehouse_note
+ * @property int|null $warehouse_received_by
  * @property string $subtotal
  * @property DiscountType|null $discount_type
  * @property string|null $discount_value
@@ -54,6 +57,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property-read User $seller
  * @property-read User|null $creator
  * @property-read User|null $canceller
+ * @property-read User|null $warehouseReceiver
  * @property-read Collection<int, PreformLine> $lines
  * @property-read Collection<int, Payment> $payments
  * @property-read Collection<int, ProductionOrder> $productionOrders
@@ -83,6 +87,7 @@ class Preform extends Model
             'status' => PreformStatus::class,
             'order_date' => 'date:Y-m-d',
             'delivery_date' => 'date:Y-m-d',
+            'warehouse_received_on' => 'date:Y-m-d',
             'subtotal' => 'decimal:2',
             'discount_type' => DiscountType::class,
             'discount_value' => 'decimal:2',
@@ -134,6 +139,16 @@ class Preform extends Model
     }
 
     /**
+     * Who recorded the goods as received in the warehouse.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function warehouseReceiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'warehouse_received_by')->withTrashed();
+    }
+
+    /**
      * @return HasMany<PreformLine, $this>
      */
     public function lines(): HasMany
@@ -158,6 +173,16 @@ class Preform extends Model
     }
 
     /**
+     * After-sales requests linked to this preform.
+     *
+     * @return HasMany<MaintenanceRequest, $this>
+     */
+    public function maintenanceRequests(): HasMany
+    {
+        return $this->hasMany(MaintenanceRequest::class);
+    }
+
+    /**
      * Goods ordered from outside suppliers for this preform.
      *
      * @return HasMany<SupplierOrder, $this>
@@ -175,6 +200,25 @@ class Preform extends Model
     public function scopeDeliverable(Builder $query): void
     {
         $query->where('status', PreformStatus::Active);
+    }
+
+    /**
+     * Preforms whose goods have arrived in the warehouse (the warehouse's
+     * "in warehouse" list and the dashboard count both come from here).
+     *
+     * @param  Builder<Preform>  $query
+     */
+    public function scopeInWarehouse(Builder $query): void
+    {
+        $query->whereNotNull('preforms.warehouse_received_on');
+    }
+
+    /**
+     * @param  Builder<Preform>  $query
+     */
+    public function scopeNotInWarehouse(Builder $query): void
+    {
+        $query->whereNull('preforms.warehouse_received_on');
     }
 
     /**
@@ -198,6 +242,20 @@ class Preform extends Model
     public function isEditable(): bool
     {
         return ! $this->trashed() && $this->status->isEditable();
+    }
+
+    public function isInWarehouse(): bool
+    {
+        return $this->warehouse_received_on !== null;
+    }
+
+    /**
+     * Goods can be received in the warehouse while the preform is waiting
+     * for its delivery: active and not deleted.
+     */
+    public function acceptsWarehouseReceipt(): bool
+    {
+        return ! $this->trashed() && $this->status === PreformStatus::Active;
     }
 
     public function displayNumber(): string

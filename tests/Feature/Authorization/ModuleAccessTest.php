@@ -56,6 +56,12 @@ test('roles can open the modules they are granted', function (RoleName $role, st
     'sales on the showroom orders log' => [RoleName::Sales, 'showroom-orders.index'],
     'sales on the delivery schedule' => [RoleName::Sales, 'deliveries.index'],
     'accounting on the delivery schedule' => [RoleName::Accounting, 'deliveries.index'],
+    'sales on the warehouse' => [RoleName::Sales, 'warehouse.index'],
+    'accounting on the warehouse' => [RoleName::Accounting, 'warehouse.index'],
+    'the factory on the warehouse' => [RoleName::Factory, 'warehouse.index'],
+    'sales on ready stock' => [RoleName::Sales, 'warehouse.stock.index'],
+    'the factory on ready stock' => [RoleName::Factory, 'warehouse.stock.index'],
+    'sales on maintenance' => [RoleName::Sales, 'maintenance.index'],
 ]);
 
 test('non-admin roles cannot reach admin-only pages', function (RoleName $role, string $route) {
@@ -78,6 +84,8 @@ test('roles cannot reach modules outside their permissions', function (RoleName 
     'sales on customer accounts' => [RoleName::Sales, 'customer-accounts.index'],
     'accounting on production orders' => [RoleName::Accounting, 'production-orders.index'],
     'factory on showroom display' => [RoleName::Factory, 'showroom-display.index'],
+    'accounting on maintenance' => [RoleName::Accounting, 'maintenance.index'],
+    'factory on maintenance' => [RoleName::Factory, 'maintenance.index'],
     'factory on models & prices' => [RoleName::Factory, 'models.index'],
     'factory on the delivery schedule' => [RoleName::Factory, 'deliveries.index'],
     'accounting on the showroom orders log' => [RoleName::Accounting, 'showroom-orders.index'],
@@ -88,6 +96,6 @@ test('the navigation only lists permissions the user holds', function () {
         ->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
             ->where('auth.roles', ['factory'])
-            ->where('auth.permissions', ['production_orders.view']),
+            ->where('auth.permissions', ['production_orders.view', 'warehouse.view']),
         );
 });

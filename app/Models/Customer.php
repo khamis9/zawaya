@@ -120,12 +120,23 @@ class Customer extends Model
     }
 
     /**
+     * After-sales requests from this customer.
+     *
+     * @return HasMany<MaintenanceRequest, $this>
+     */
+    public function maintenanceRequests(): HasMany
+    {
+        return $this->hasMany(MaintenanceRequest::class);
+    }
+
+    /**
      * Whether business records (preforms, payments…) point at this customer,
      * which rules out permanent deletion.
      */
     public function hasLinkedData(): bool
     {
         return $this->preforms()->withTrashed()->exists()
-            || $this->payments()->exists();
+            || $this->payments()->exists()
+            || $this->maintenanceRequests()->withTrashed()->exists();
     }
 }

@@ -17,6 +17,8 @@ import {
     Sparkles,
     Undo2,
     Wallet,
+    Warehouse,
+    Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
@@ -32,6 +34,7 @@ import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
 import { CatalogImage } from '@/components/images/catalog-image';
 import { InfoCard, InfoItem } from '@/components/info-card';
+import { MaintenanceRequestsTab } from '@/components/maintenance/maintenance-requests-tab';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
@@ -51,12 +54,14 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ReceiveDialog } from '@/components/warehouse/receive-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatMoney } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
 import { show as customerShow } from '@/routes/customers';
 import { destroy, edit, index, restore } from '@/routes/preforms';
+import { undo as undoReceipt } from '@/routes/warehouse/receipt';
 import { destroy as reinstate } from '@/routes/preforms/cancellation';
 import {
     preform as printPreform,
@@ -71,9 +76,11 @@ import {
 } from '@/routes/production-orders';
 import type {
     ActivityEntry,
+    MaintenanceRequest,
     Payment,
     Preform,
     PreformLine,
+    PreformOption,
     PreformStatus,
     PreformSupplierOrder,
     ProductionOrder,
@@ -87,6 +94,8 @@ type PreformShowProps = {
     production_orders?: ProductionOrder[];
     /** Goods ordered from outside suppliers: status and dates, no prices. */
     supplier_orders?: PreformSupplierOrder[];
+    /** After-sales requests for this sale (maintenance.view). */
+    maintenance?: MaintenanceRequest[];
     activity?: ActivityEntry[];
 };
 
@@ -407,10 +416,12 @@ export default function PreformShow({
     transfer_targets: transferTargets,
     production_orders: productionOrders,
     supplier_orders: supplierOrders,
+    maintenance,
     activity,
 }: PreformShowProps) {
     const { t } = useTranslation();
     const { can, hasRole } = useAuth();
+    const [receiving, setReceiving] = useState(false);
     const [target, setTarget] = useState<Exclude<
         PreformStatus,
         'cancelled'
@@ -423,6 +434,16 @@ export default function PreformShow({
     const canUpdate = can('preforms.update') && !deleted;
     const { customer } = preform;
     const hasDiscount = toCents(preform.discount_amount) > 0;
+    // The warehouse stamp: the goods are in, waiting for the delivery.
+    const inWarehouse = preform.warehouse_received_on !== null;
+    const canReceive =
+        can('warehouse.update') && !deleted && preform.status === 'active';
+    const preformOption: PreformOption = {
+        id: preform.id,
+        number: preform.number,
+        customer_id: preform.customer_id,
+        customer_name: customer?.name ?? '',
+    };
     // "Print all" leaves cancelled orders out unless asked; with only
     // cancelled ones there is nothing to batch.
     const hasOrdersToPrint =
@@ -475,6 +496,27 @@ export default function PreformShow({
             icon: PackageSearch,
             content: <PreformSupplierOrders orders={supplierOrders} />,
         },
+        ...(can('maintenance.view') && customer
+            ? [
+                  {
+                      value: 'maintenance',
+                      label: t('modules.maintenance.title'),
+                      icon: Wrench,
+                      content: (
+                          <MaintenanceRequestsTab
+                              requests={maintenance}
+                              customer={customer}
+                              preform={preformOption}
+                              canAdd={
+                                  !deleted &&
+                                  preform.status !== 'cancelled' &&
+                                  customer.deleted_at === null
+                              }
+                          />
+                      ),
+                  },
+              ]
+            : []),
         {
             value: 'payments',
             label: t('preforms.payments'),
@@ -531,6 +573,15 @@ export default function PreformShow({
                                         hasOrdersToPrint && hasCancelledOrders
                                     }
                                 />
+                            )}
+                            {canReceive && !inWarehouse && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setReceiving(true)}
+                                >
+                                    <Warehouse aria-hidden="true" />
+                                    {t('warehouse.receive.action')}
+                                </Button>
                             )}
                             {canUpdate && preform.editable && (
                                 <>
@@ -589,6 +640,27 @@ export default function PreformShow({
                                         : undefined
                                 }
                             >
+                                {canReceive && inWarehouse && (
+                                    <>
+                                        <DropdownMenuItem
+                                            onSelect={() => setReceiving(true)}
+                                        >
+                                            <Pencil aria-hidden="true" />
+                                            {t('warehouse.receive.change')}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                            onSelect={() =>
+                                                router.delete(
+                                                    undoReceipt.url(preform.id),
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                        >
+                                            <Undo2 aria-hidden="true" />
+                                            {t('warehouse.receive.undo')}
+                                        </DropdownMenuItem>
+                                    </>
+                                )}
                                 {canUpdate && preform.status === 'active' && (
                                     <DropdownMenuItem
                                         onSelect={() => setTarget('pending')}
@@ -712,6 +784,27 @@ export default function PreformShow({
                                 className="font-semibold"
                             />
                         </InfoItem>
+                        <InfoItem label={t('warehouse.in_warehouse')}>
+                            {inWarehouse && preform.warehouse_received_on ? (
+                                <span className="inline-flex flex-wrap items-center gap-x-2">
+                                    <StatusBadge variant="success">
+                                        {t('common.yes')}
+                                    </StatusBadge>
+                                    <DateDisplay
+                                        value={preform.warehouse_received_on}
+                                    />
+                                </span>
+                            ) : (
+                                <span className="text-muted-foreground">
+                                    {t('warehouse.not_received')}
+                                </span>
+                            )}
+                        </InfoItem>
+                        {preform.warehouse_note && (
+                            <InfoItem label={t('warehouse.receipt_note')}>
+                                <bdi>{preform.warehouse_note}</bdi>
+                            </InfoItem>
+                        )}
                         <InfoItem label={t('fields.seller')}>
                             {preform.seller?.name}
                         </InfoItem>
@@ -820,6 +913,22 @@ export default function PreformShow({
                 open={cancelling}
                 onClose={() => setCancelling(false)}
             />
+            {canReceive && (
+                <ReceiveDialog
+                    order={
+                        receiving
+                            ? {
+                                  id: preform.id,
+                                  number: preform.number,
+                                  order_date: preform.order_date,
+                                  received_on: preform.warehouse_received_on,
+                                  note: preform.warehouse_note,
+                              }
+                            : null
+                    }
+                    onClose={() => setReceiving(false)}
+                />
+            )}
             {hasRole('admin') && (
                 <ConfirmDialog
                     open={reinstating}

@@ -52,19 +52,24 @@ app/Actions/Payments/      RecordPayment, VoidPayment, RefundPayment, TransferPa
 app/Actions/SupplierOrders/ SaveSupplierOrder (lines + totals in cents, locks the supplier), ChangeSupplierOrderStatus
                            (receive, undo receipt, cancel, delete, restore)
 app/Actions/SupplierPayments/ RecordSupplierPayment (balance limit under lock, advance flag), VoidSupplierPayment
+app/Actions/Warehouse/     ReceiveInWarehouse (handle = receive or change, undo), SaveStockItem, ChangeStockStatus
+app/Actions/Maintenance/   SaveMaintenanceRequest (photos, auto open/scheduled), ChangeMaintenanceStatus
 app/Actions/               TakeDocumentNumber (gapless counters: preforms, receipts)
 app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo),
                            HasImages (several photos)
 app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, ProductCategory,
                            LivingRoomSize, SaleUnit (set | pieces), DisplayStatus, PreformStatus, DiscountType,
                            PaymentMethod, PaymentKind, ProductionOrderType, ProductionOrderStatus,
-                           SupplierOrderStatus (ordered | received | cancelled), SupplierPaymentMethod
+                           SupplierOrderStatus (ordered | received | cancelled), SupplierPaymentMethod,
+                           StockStatus (in_stock | sold | removed),
+                           MaintenanceStatus (open | scheduled | done | cancelled)
 app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInertiaRequests (shared props),
                            EnsureUserIsActive (signs out deactivated users), EnsureLocalEnvironment
 app/Http/Controllers/      CustomerController, SupplierController, AreaController, FurnitureModelController,
                            ShowroomDisplayController, PreformController, PreformCancellationController,
                            ProductionOrderController, CustomerAccountController, PaymentController,
                            SupplierOrderController, SupplierPaymentController,
+                           WarehouseController (receipts), StockItemController (ready stock), MaintenanceController,
                            DashboardController, LocaleController,
                            Admin/{User,Role,Settings}Controller, Settings/*
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
@@ -75,7 +80,9 @@ app/Support/               TableQuery (server tables), Money (integer-cents arit
                            PdfRenderer (Browsershot: a print page → PDF), CustomerBalances (account figures in SQL:
                            list, summary, dashboard), CustomerLedger (a customer's ledger with running balance),
                            SupplierBalances / SupplierLedger (what we owe suppliers: SQL and PHP), SupplierOrderLog
-                           (the supplier orders table definition, shared by the screen and the print)
+                           (the supplier orders table definition, shared by the screen and the print),
+                           WarehouseOrderLog (form 07's table + the dashboard count), StockLog (ready stock list),
+                           MaintenanceLog (form 06's table + the dashboard count)
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD), PDF rendering
                            (BROWSERSHOT_* env vars)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
@@ -101,7 +108,9 @@ resources/js/
                            supplier-orders/ (SupplierOrderSheet, status badge, receive + cancel dialogs,
                            SupplierAccountView, payment dialogs, SupplierOrdersTab, PreformSupplierOrders),
                            customer-accounts/ (AccountView, PaymentsList, payment dialogs, CollectedFields),
-                           deliveries/ (DeliveryCard, DeliveryDayColumn, useDeliveryDrag, dialogs)
+                           deliveries/ (DeliveryCard, DeliveryDayColumn, useDeliveryDrag, dialogs),
+                           warehouse/ (WarehouseTabs, ReceiveDialog, StockItemSheet/Card, stock status dialog + badge),
+                           maintenance/ (MaintenanceSheet, status dialog + badge, MaintenanceRequestsTab)
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
   components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField, AreaField,
                            SwitchField, ChoiceField, MultiChoiceField; date-field.tsx (DateField, DateInput)
@@ -134,8 +143,8 @@ public/brand/              Logos, marks, wordmarks, favicons
 - **Validation:** Form Requests on the server (translated through `lang/ar/validation.php`; add field names to its `attributes`). On the client, `useZodForm({ schema, defaultValues })`: zod messages follow the UI language automatically, and `form.setServerErrors` maps Inertia `onError` onto fields.
 - **Typed Inertia props.** Shared props are typed in `resources/js/types/global.d.ts`; type every page's props.
 - **Routes:** named routes + Wayfinder (`@/routes/...`, `@/actions/...`). Never hardcode URLs.
-- **Adding a module page:** route in `routes/web.php` with its permission → page in `resources/js/pages/<module>/` → entry in `lib/navigation.ts` (title/description keys, icon, permission, phase) → translations in both JSON files. When the module ships, set `available: true` in `lib/navigation.ts`; that removes its "Coming soon" badge.
-- **Roadmap phases are internal.** `phase` lives only in `lib/navigation.ts` and this file; never render it. Users only see "Coming soon" on modules that aren't built yet.
+- **Adding a module page:** route in `routes/web.php` with its permission → page in `resources/js/pages/<module>/` → entry in `lib/navigation.ts` (title/description keys, icon, permission, phase) → translations in both JSON files. When the module ships, set `available: true` in `lib/navigation.ts`. Every module is built today, so no "Coming soon" badge shows; the flag stays for any future module.
+- **Roadmap phases are internal.** `phase` lives only in `lib/navigation.ts` and this file; never render it. Users would only see "Coming soon" on a module that isn't built yet (there is none now; the global search box is the one remaining stub).
 - **Error pages.** 403, 404, 419, 500 and 503 render the branded Inertia page `pages/errors/error.tsx` (auth-layout look, translated, button to the dashboard or to login) for full page loads and Inertia visits alike. The logic is in `app/Http/Responses/ErrorPage.php`, registered in `bootstrap/app.php`. A `Route::fallback` keeps unknown URLs inside the `web` middleware so 404s know the visitor's language and session. JSON clients still get JSON, and 500s keep Laravel's detailed page while `APP_DEBUG=true`. Note: Laravel 13 accepts same-origin browser requests without a token (`Sec-Fetch-Site`), so 419 mostly appears for cross-site posts and expired tokens on clients that don't send that header.
 - **SSR-safe rendering.** Pages are server-rendered, and the server cannot know the visitor's theme, viewport or pointer. Express those differences with CSS (`dark:`, breakpoints, `pointer-coarse:`) rather than JS branches; for example, the theme toggle renders both icons and lets `dark:` pick.
 - **Logical positioning gotcha:** `start-*`/`end-*` resolve against the element's *own* direction. Don't put `dir="ltr"` on an absolutely positioned element; wrap its text in an inner `<span dir="ltr">` instead.
@@ -147,7 +156,7 @@ Users, customers and suppliers set the patterns every later module follows.
 
 - **Server tables.** Lists that grow use `App\Support\TableQuery` on the server and `<ServerDataTable>` on the client. The controller declares a search closure, a sortable whitelist (`key => column` or closure) with a default, and filters (`key => closure`, with allowed values); unknown sort/filter keys and page sizes are ignored. It returns `paginate()` (through an API resource) and `state()` as the `table` prop. The query string holds the state (`search`, `sort`, `direction`, `filter[key]`, `per_page`, `page`), so URLs are shareable and Back works; search replaces the history entry, everything else pushes. Column ids must equal the sort keys. Make rows clickable with `rowHref` and keep a real `<Link>` in the name cell. Short lists already on the page use the client `<DataTable>`.
 - **Sheet forms.** Create and edit happen in a sheet from the inline end: `<ResourceSheet>` + `<ResourceSheetForm>` (header, scrolling body, sticky Cancel/Save). The form remounts each time the sheet opens. Submit with `router.post/put` + `preserveState`, map `onError` through `form.setServerErrors`, and rename server keys when the field differs (`area_id` → `area`). Controllers answer with `back()`, a toast (`App\Support\Toast::success('…')`) and the saved record as flash (`Inertia::flash('saved', ['customer' => …])`), read in `onFlash`; that is how `<CustomerPicker>` selects a customer it just created. Keep module sheets in `components/<module>/` so other modules can reuse them.
-- **Detail pages.** `PageHeader` (breadcrumbs, badges, Edit + `<RecordActions>` menu) → `<ArchivedNotice>` when archived → `<InfoCard>`/`<InfoItem>` cards → `<RecordTabs>`. A tab whose module isn't built sets `comingWith: 'modules.x.title'` and shows "Coming soon"; the Activity tab renders `<ActivityTimeline>` from a deferred `activity` prop (`ActivityHistory::forSubject($model)` through `ActivityResource`).
+- **Detail pages.** `PageHeader` (breadcrumbs, badges, Edit + `<RecordActions>` menu) → `<ArchivedNotice>` when archived → `<InfoCard>`/`<InfoItem>` cards → `<RecordTabs>`. Every module is built, so no tab shows "Coming soon"; the Activity tab renders `<ActivityTimeline>` from a deferred `activity` prop (`ActivityHistory::forSubject($model)` through `ActivityResource`).
 - **Activity.** Business models use `LogsActivity` with `useLogName('<module>')->logOnly([...business fields])->logOnlyDirty()->dontLogEmptyChanges()`; never log passwords, tokens, `search_name` or `last_login_at`. Changes that aren't attribute updates are logged by hand with `activity('<log>')->performedOn()->event()->withChanges([...])` (role change, permission matrix, password reset, area merge). `ActivityResource` turns area ids into names and phones into display form; the timeline translates field labels, enum values and booleans (add new fields to its `fieldLabels`).
 - **Phones.** Validate with `new PhoneNumber`, store `Phone::normalize()` (Lebanese numbers as 8 digits `03123456`, foreign as `+` digits), send `Phone::present()` (`value`, `display` "03 123 456", `tel`, `whatsapp`), and show with `<PhoneLink phone={…} actions? />` (always `dir="ltr"`). Phone inputs are `type="tel" dir="ltr"`.
 - **Search.** Names are matched through a hidden `search_name` column (`SearchText::normalize`: lowercase, Arabic letter variants folded, diacritics stripped) set in the model's `saving` hook; phones by their digits. Both are trigram-indexed (`pg_trgm`). Escape user input in LIKE with `SearchText::escapeLike()`.
@@ -212,7 +221,7 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Same route, same everything.** Add `?format=pdf` to any `print.*` URL (`&download=1` for an attachment instead of inline). The action runs as usual (permission, 404 when there is nothing to print, the factory's sent-only rule), then `PrintController::job()` returns the PDF instead of the view. Chromium opens the same URL without `format`/`download`, carrying the visitor's session cookie, so it gets exactly what that person would see (no prices for the factory, no amounts without `preforms.view`) and every option (`lang`, `photos`, `amounts`, `cancelled`, `ids[]`, `date`). `@page` (A4 portrait or landscape, 10mm) is honoured through `preferCSSPageSize`. A new printable document needs nothing extra beyond a `filename:` for `job()`.
   - **Host.** Chromium goes to the host the request came in on (`$request->getSchemeAndHttpHost()`), so photos and fonts load from where the visitor got them. `BROWSERSHOT_BASE_URL` overrides it when the server can't reach itself by the public address (container, proxy). The session cookie only ever goes to that host, and the browser options go through a temp file (`writeOptionsToFile`), not the command line, so a failed render never logs the cookie.
   - **Ready flag.** `print/job.blade.php` sets `<html data-ready="1">` once fonts are in and short documents are stretched; `PdfRenderer` waits for it (and for `[data-sheet]`). The automatic `window.print()` is skipped when `navigator.webdriver` is true.
-  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`, `statement-customer-<id>-<date>.pdf`, `receipt-<number>.pdf`, `supplier-orders-log-<date>.pdf`, `statement-supplier-<id>-<date>.pdf`.
+  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`, `statement-customer-<id>-<date>.pdf`, `receipt-<number>.pdf`, `supplier-orders-log-<date>.pdf`, `statement-supplier-<id>-<date>.pdf`, `warehouse-orders-<date>.pdf`, `warehouse-stock-<date>.pdf`, `maintenance-schedule-<date>.pdf`.
   - **Failure.** The render has a timeout (`BROWSERSHOT_TIMEOUT`, 60 s; PHP's time limit is raised to match, and `memory_limit` to at least `BROWSERSHOT_MEMORY_LIMIT`). Any failure is reported and answered with `print/pdf-failed.blade.php` (500, translated into the print language, with a button to the same document's print page).
   - **PrintMenu.** *Download PDF* (a submenu when the menu has several actions). On iOS/iPadOS (`useIsIos()`: iPhone/iPod/iPad user agents, or a touch "Mac" for iPadOS 13+) every print action opens the PDF instead of the print page; everywhere else they keep opening the print page. The first render is always non-iOS (SSR); the real answer arrives after hydration.
   - **Needs a server that answers two requests at once** (Chromium requests the page and its assets while the first request is still waiting): Herd, or nginx/Apache with PHP-FPM. PHP's built-in server (`php artisan serve`) on Windows has one worker and times out. To check PDFs there, run a second `php artisan serve --port=8001` and call it with the header `Host: localhost:8000`, so the first server answers Chromium.
@@ -260,6 +269,18 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Dashboard:** `owed_to_suppliers` and `supplier_orders_awaiting` for `supplier_orders.view`.
   - **Prints:** `print.supplier-orders-log` (A4 **landscape**, the filtered list in form 08's columns; `?amounts=0` hides the total) and `print.supplier-statement` (A4, ledger with running balance). Both need `supplier_orders.view`; filenames `supplier-orders-log-<date>.pdf` and `statement-supplier-<id>-<date>.pdf`. A quantity is printed as one `<bdi>` ("4 × Brass legs", `SupplierOrderLine::summary()`): a separate `× 4` span lands on the wrong side in Arabic.
   - **Pickers:** `SupplierPicker` (`suppliers.search`, active suppliers) and `PreformPicker` (`preforms.search`, live preforms), both registered before the `{id}` routes.
+- **Warehouse** (`WarehouseController`, `StockItemController`, `app/Actions/Warehouse`, `WarehouseOrderLog`, `StockLog`, `pages/warehouse`). Two tabs. Permissions are `warehouse.view/create/update/delete`.
+  - **Customer orders (form 07).** The receipt is a **stamp on the preform** (`warehouse_received_on`, `warehouse_note`, `warehouse_received_by`), not a table of its own, so a preform has at most one. `ReceiveInWarehouse::handle` records or changes it (date not before the order date, only on an active, live preform) and `::undo` clears it; both lock the preform and are logged by hand (`warehouse_received`, `warehouse_receipt_updated`, `warehouse_receipt_undone` on the preform's activity). The route needs `warehouse.update`, not `preforms.update`.
+  - **List.** `WarehouseOrderLog::table()` lists active preforms. `filter[stage]` is `in_warehouse` (default), `waiting` (not received yet, which is the "what's late" view) or `all` (explicit choice: a default can't be cleared); also an area filter, a delivery-date range and search by number, name or phone. Sorted by delivery date by default. Scopes `Preform::deliverable()`, `inWarehouse()` and `notInWarehouse()` are the single definition: the screen, the print and the dashboard's "Orders in warehouse" read them. The delivery schedule card shows an "In warehouse" badge.
+  - **Ready stock** (`stock_items`): goods kept in stock for no customer. A catalog model (optional; the name is always stored, so a removed model changes nothing) or free text, a quantity, what it is made of (`contents`, free text), colour, date in, location and notes. Status `in_stock` / `sold` / `removed` (`StockStatus`) changes only through `ChangeStockStatus` (a date not before the date in, an optional note; *sold* may point to a live preform). Moving between sold and removed goes back through *in stock* first. Each change is logged by hand (log `stock`). Card or table view with the model photo (`<CatalogImage>`). "Delete" archives, `warehouse.delete` restores, only an admin deletes for good.
+  - **Permissions that are ours, not the client's (flag them):** sales sees, records receipts and keeps stock (`view`, `create`, `update`); accounting and the **factory** can view (the factory may need to know what is already finished). The migration grants these once to existing roles; the seeder won't override later matrix edits.
+  - **Prints** (`print.warehouse-orders`, A4 landscape, form 07's columns, honours the filters; `print.stock-list`, the filtered stock). No money anywhere.
+- **Maintenance** (`MaintenanceController`, `app/Actions/Maintenance`, `MaintenanceLog`, `pages/maintenance`): after-sales requests, **no cost** (repairs are on us). Permissions `maintenance.*`; sales has view and create.
+  - **Fields:** customer (picker; phone and area shown), optional original preform (only that customer's), request date (default today), visit date (the paper form's receipt date), details, photos (`HasImages`, the shared pipeline), `handled_by` (free text: the team aren't system users), status.
+  - **Status** (`MaintenanceStatus`) is stored and changes only through `ChangeMaintenanceStatus`, logged by hand: open → scheduled (visit date) → done (completion date, not before the request, and what was done), cancelled from open or scheduled (reason), and back to open to correct a mistake (clears the visit, completion and notes; the activity log keeps them). Saving a visit date on an open request makes it scheduled.
+  - **List (form 06):** customer, phone, request date, visit date, area, details and status. `filter[status]` defaults to `unfinished` (open + scheduled), with each status, `all` (explicit) and `archived` (with the delete permission); an area filter, a request-date range, search by customer name/phone or details. `MaintenanceLog::table()` is shared with the print (`print.maintenance-list`, A4 landscape, file `maintenance-schedule-<date>.pdf`) and the dashboard's "Open maintenance" (`unfinishedCount()`).
+  - **Where it shows:** a *Maintenance* tab on the customer and the preform pages (`MaintenanceRequestsTab`). "Delete" archives a mistaken request, `maintenance.delete` restores it, admin deletes for good.
+- **Dashboard** (`DashboardController`, `pages/dashboard.tsx`): each card is gated by the permission of its module and computed by that module's own class (`CustomerBalances`, `SupplierBalances`, `DeliverySchedule`, `WarehouseOrderLog::inWarehouseCount()`, `MaintenanceLog::unfinishedCount()`), never a second query; `DashboardTest` checks the figures against the modules.
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -296,7 +317,7 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | production_orders | all | view, create, update, send | – | view (sent only) |
 | showroom_orders | all | view, create, update | – | – |
 | deliveries | all | view, update | view | – |
-| warehouse | all | view | – | – |
+| warehouse | all | view, create, update | view | view (designed by us: it may need to see what is finished) |
 | supplier_orders (also supplier payments and balances) | all | – (sees status and dates on a preform, no prices) | view, create, update | – |
 | maintenance | all | view, create | – | – |
 | customer_accounts | all | – | view, create, update | – |
@@ -348,7 +369,7 @@ php artisan wayfinder:generate --with-form
 
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
 - **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images, printing, showroom orders log, delivery schedule (all done).
-- **Phase 2:** customer accounts & payments (done, with the delivery drag between days), supplier orders & supplier balances (done), warehouse, maintenance, dashboard stats.
+- **Phase 2 (all done):** customer accounts & payments (with the delivery drag between days), supplier orders & supplier balances, warehouse, maintenance, dashboard stats.
 
 ===
 

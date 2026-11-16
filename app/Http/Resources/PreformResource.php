@@ -37,6 +37,10 @@ class PreformResource extends JsonResource
             'remaining' => $this->remainingAmount(),
             // Paid on a cancelled preform and not yet refunded or moved.
             'held' => $this->heldAmount(),
+            // Goods received in the warehouse (a stamp the warehouse team sets).
+            'warehouse_received_on' => $this->warehouse_received_on?->toDateString(),
+            'warehouse_note' => $this->warehouse_note,
+            'warehouse_received_by' => $this->whenLoaded('warehouseReceiver', fn () => $this->warehouseReceiver === null ? null : ['id' => $this->warehouseReceiver->id, 'name' => $this->warehouseReceiver->name]),
             'lines' => PreformLineResource::collection($this->whenLoaded('lines')),
             'cancel_reason' => $this->cancel_reason,
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),

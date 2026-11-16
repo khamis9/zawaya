@@ -33,6 +33,8 @@ enum RoleName: string
                 PermissionName::DeliveriesView,
                 PermissionName::DeliveriesUpdate,
                 PermissionName::WarehouseView,
+                PermissionName::WarehouseCreate,
+                PermissionName::WarehouseUpdate,
                 PermissionName::MaintenanceView,
                 PermissionName::MaintenanceCreate,
                 PermissionName::ModelsView,
@@ -47,6 +49,7 @@ enum RoleName: string
             self::Accounting => [
                 PermissionName::PreformsView,
                 PermissionName::DeliveriesView,
+                PermissionName::WarehouseView,
                 PermissionName::SupplierOrdersView,
                 PermissionName::SupplierOrdersCreate,
                 PermissionName::SupplierOrdersUpdate,
@@ -58,8 +61,10 @@ enum RoleName: string
                 PermissionName::CustomersView,
                 PermissionName::SuppliersView,
             ],
+            // The factory also sees the warehouse: it may need to know what is already finished.
             self::Factory => [
                 PermissionName::ProductionOrdersView,
+                PermissionName::WarehouseView,
             ],
         };
     }

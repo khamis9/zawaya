@@ -1,26 +1,18 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { EmptyState } from '@/components/empty-state';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useTranslation } from '@/hooks/use-translation';
-import type { TranslationKey } from '@/lib/i18n';
 
 export type RecordTab = {
     value: string;
     label: string;
     icon?: LucideIcon;
-    /**
-     * The module (its title key) that will fill this tab. Set while that module
-     * isn't built: the tab then explains it is coming soon.
-     */
-    comingWith?: TranslationKey;
     content?: ReactNode;
 };
 
 /**
  * The tabs under a record's details (its preforms, account, activity…).
- * Opens on the first tab that has content. On phones the tab row scrolls
+ * Opens on the first tab. On phones the tab row scrolls
  * sideways and keeps the selected tab in view.
  */
 export function RecordTabs({
@@ -30,9 +22,7 @@ export function RecordTabs({
     tabs: RecordTab[];
     label: string;
 }) {
-    const { t } = useTranslation();
-    const initial = tabs.find((tab) => !tab.comingWith) ?? tabs[0];
-    const [value, setValue] = useState(initial.value);
+    const [value, setValue] = useState(tabs[0].value);
     const scroller = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -74,30 +64,13 @@ export function RecordTabs({
                                 />
                             )}
                             {tab.label}
-                            {tab.comingWith && (
-                                <span
-                                    aria-hidden="true"
-                                    className="size-1.5 rounded-full bg-muted-foreground/40"
-                                />
-                            )}
                         </TabsTrigger>
                     ))}
                 </TabsList>
             </div>
             {tabs.map((tab) => (
                 <TabsContent key={tab.value} value={tab.value}>
-                    {tab.comingWith ? (
-                        <EmptyState
-                            icon={tab.icon}
-                            title={t('modules.coming_soon')}
-                            description={t('record.coming_soon', {
-                                module: t(tab.comingWith),
-                            })}
-                            className="py-12"
-                        />
-                    ) : (
-                        tab.content
-                    )}
+                    {tab.content}
                 </TabsContent>
             ))}
         </Tabs>

@@ -110,6 +110,14 @@ class FurnitureModel extends Model implements HasMedia
     }
 
     /**
+     * @return HasMany<StockItem, $this>
+     */
+    public function stockItems(): HasMany
+    {
+        return $this->hasMany(StockItem::class);
+    }
+
+    /**
      * @return HasMany<PreformLine, $this>
      */
     public function preformLines(): HasMany
@@ -171,6 +179,7 @@ class FurnitureModel extends Model implements HasMedia
     public function hasLinkedData(): bool
     {
         return $this->displayItems()->withTrashed()->exists()
+            || $this->stockItems()->withTrashed()->exists()
             || $this->preformLines()->exists();
     }
 }

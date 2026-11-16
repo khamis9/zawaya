@@ -12,6 +12,8 @@ type PreformPickerProps = {
     describedBy?: string;
     onBlur?: () => void;
     disabled?: boolean;
+    /** Only this customer's preforms (a maintenance request's original sale). */
+    customerId?: number;
 };
 
 /**
@@ -20,6 +22,7 @@ type PreformPickerProps = {
 export function PreformPicker({
     value,
     onChange,
+    customerId,
     ...props
 }: PreformPickerProps) {
     const { t } = useTranslation();
@@ -32,7 +35,12 @@ export function PreformPicker({
             clearable
             load={(query, signal) =>
                 getJson<PreformOption[]>(
-                    search.url({ query: { q: query } }),
+                    search.url({
+                        query: {
+                            q: query,
+                            ...(customerId ? { customer: customerId } : {}),
+                        },
+                    }),
                     signal,
                 )
             }

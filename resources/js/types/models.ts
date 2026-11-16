@@ -172,6 +172,10 @@ export type Preform = {
     remaining: string;
     /** Paid on a cancelled preform, not yet refunded or moved. */
     held: string;
+    /** yyyy-MM-dd: when the goods arrived in the warehouse, if they did. */
+    warehouse_received_on: string | null;
+    warehouse_note: string | null;
+    warehouse_received_by?: Reference | null;
     lines?: PreformLine[];
     cancel_reason: string | null;
     cancelled_at: string | null;
@@ -431,6 +435,8 @@ export type ActivitySubjectType =
     | 'payment'
     | 'supplier_order'
     | 'supplier_payment'
+    | 'stock_item'
+    | 'maintenance'
     | 'record';
 
 export type ActivityEntry = {
@@ -527,6 +533,9 @@ export type Delivery = {
     delivery_date: string;
     lines: LineSummary[];
     note: string | null;
+    /** The goods are in the warehouse, ready to load. */
+    in_warehouse: boolean;
+    warehouse_received_on: string | null;
     remaining?: string;
 };
 
@@ -653,4 +662,95 @@ export type PreformOption = {
     customer_name: string;
     /** yyyy-MM-dd; unknown when built from an existing order. */
     delivery_date?: string;
+};
+
+/**
+ * One customer order on the warehouse list (form 07). No prices, payments or
+ * phone numbers: the factory can see the warehouse too.
+ */
+export type WarehouseOrder = {
+    id: number;
+    number: number;
+    customer_name: string;
+    area: string;
+    /** yyyy-MM-dd */
+    order_date: string;
+    /** yyyy-MM-dd */
+    delivery_date: string;
+    lines: LineSummary[];
+    in_warehouse: boolean;
+    /** yyyy-MM-dd */
+    received_on: string | null;
+    received_by?: string | null;
+    note: string | null;
+    /** The delivery date has passed. */
+    overdue: boolean;
+};
+
+export type WarehouseSummary = {
+    in_warehouse: number;
+    count: number;
+    late: number;
+};
+
+export type StockStatus = 'in_stock' | 'sold' | 'removed';
+
+/** A piece of ready stock: finished goods that belong to no customer. */
+export type StockItem = {
+    id: number;
+    furniture_model_id: number | null;
+    model?: { id: number; name: string; archived: boolean } | null;
+    name: string;
+    quantity: number;
+    contents: string | null;
+    color: string | null;
+    /** yyyy-MM-dd */
+    stocked_on: string;
+    location: string | null;
+    notes: string | null;
+    status: StockStatus;
+    status_changed_on: string | null;
+    status_note: string | null;
+    sold_preform?: { id: number; number: number } | null;
+    photo: ImageValue | null;
+    /** The item's own photo, else its model's. */
+    image: ImageValue | null;
+    image_source: 'item' | 'model' | null;
+    created_by?: Reference | null;
+    created_at: string;
+    deleted_at: string | null;
+};
+
+export type MaintenanceStatus = 'open' | 'scheduled' | 'done' | 'cancelled';
+
+/** An after-sales request. There is no cost: repairs are on the business. */
+export type MaintenanceRequest = {
+    id: number;
+    customer_id: number;
+    customer?: {
+        id: number;
+        name: string;
+        phone: PhoneValue | null;
+        area: string | null;
+        address: string | null;
+        floor: string | null;
+        archived: boolean;
+    };
+    preform_id: number | null;
+    preform?: { id: number; number: number; customer_id: number } | null;
+    /** yyyy-MM-dd */
+    requested_on: string;
+    /** yyyy-MM-dd: the day the team goes to the customer. */
+    visit_on: string | null;
+    details: string;
+    handled_by: string | null;
+    status: MaintenanceStatus;
+    completed_on: string | null;
+    resolution_note: string | null;
+    cancel_reason: string | null;
+    images?: ImageValue[];
+    editable: boolean;
+    created_by?: Reference | null;
+    created_at: string;
+    deleted_at: string | null;
 };

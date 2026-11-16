@@ -568,6 +568,18 @@ table {
     vertical-align: top;
 }
 
+/* Warehouse, stock and maintenance lists (forms 06 and 07, landscape). */
+.warehouse-log th,
+.stock-log th,
+.maintenance-log th,
+.log .center {
+    text-align: center;
+}
+
+.log td > .line-sub {
+    font-size: 9pt;
+}
+
 .goods + .goods {
     margin-block-start: 0.5mm;
 }

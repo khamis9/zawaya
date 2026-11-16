@@ -122,6 +122,14 @@ export function DeliveryCard({
                         #{delivery.number}
                     </span>
                 )}
+                {delivery.in_warehouse && (
+                    <StatusBadge
+                        variant="success"
+                        className="px-2 py-0 text-[0.6875rem]"
+                    >
+                        {t('warehouse.in_warehouse')}
+                    </StatusBadge>
+                )}
 
                 {canEdit && (
                     <div className="ms-auto flex items-center gap-0.5">

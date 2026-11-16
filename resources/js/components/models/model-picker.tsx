@@ -16,6 +16,8 @@ type ModelPickerProps = {
     onBlur?: () => void;
     disabled?: boolean;
     defaultOpen?: boolean;
+    /** Let the user clear the choice (a model is optional). */
+    clearable?: boolean;
 };
 
 /**

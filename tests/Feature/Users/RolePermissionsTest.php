@@ -23,7 +23,7 @@ test('lists every role with its permissions, the admin role locked', function ()
             ->where('roles.0.locked', true)
             ->where('roles.0.permissions', PermissionName::values())
             ->where('roles.3.name', 'factory')
-            ->where('roles.3.permissions', ['production_orders.view'])
+            ->where('roles.3.permissions', ['production_orders.view', 'warehouse.view'])
             ->where('permissions', PermissionName::values()));
 });
 
@@ -55,7 +55,7 @@ test('a permission change is recorded with the old and new lists', function () {
     expect($entry->subject_id)->toBe($role->id)
         ->and($entry->attribute_changes->toArray())->toBe([
             'attributes' => ['permissions' => ['customers.view', 'production_orders.view']],
-            'old' => ['permissions' => ['production_orders.view']],
+            'old' => ['permissions' => ['production_orders.view', 'warehouse.view']],
         ]);
 });
 

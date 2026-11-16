@@ -7,10 +7,12 @@ use App\Enums\PermissionName;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
+use App\Models\MaintenanceRequest;
 use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
+use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use App\Models\SupplierPayment;
@@ -229,6 +231,8 @@ class ActivityResource extends JsonResource
             $subject instanceof Payment => 'payment',
             $subject instanceof SupplierOrder => 'supplier_order',
             $subject instanceof SupplierPayment => 'supplier_payment',
+            $subject instanceof StockItem => 'stock_item',
+            $subject instanceof MaintenanceRequest => 'maintenance',
             default => 'record',
         };
 
@@ -238,6 +242,8 @@ class ActivityResource extends JsonResource
             $subject instanceof ProductionOrder => $subject->model_name,
             $subject instanceof Payment, $subject instanceof SupplierPayment => $subject->amount,
             $subject instanceof SupplierOrder => $subject->displayNumber(),
+            $subject instanceof StockItem => $subject->name,
+            $subject instanceof MaintenanceRequest => $subject->customer->name,
             default => (string) $subject->getAttribute('name'),
         };
 

@@ -14,6 +14,7 @@ use App\Http\Resources\ActivityResource;
 use App\Http\Resources\AreaResource;
 use App\Http\Resources\CustomerResource;
 use App\Http\Resources\FurnitureModelResource;
+use App\Http\Resources\MaintenanceRequestResource;
 use App\Http\Resources\PaymentResource;
 use App\Http\Resources\PreformResource;
 use App\Http\Resources\PreformSupplierOrderResource;
@@ -88,6 +89,8 @@ class PreformController extends Controller
         $preforms = Preform::query()
             ->with('customer')
             ->where('status', '!=', PreformStatus::Cancelled)
+            // A maintenance request points at one of its own customer's preforms.
+            ->when($request->integer('customer') > 0, fn (Builder $query) => $query->where('customer_id', $request->integer('customer')))
             ->when($term !== '', fn (Builder $query) => $query->matching($term))
             ->latest('number')
             ->limit(10)
@@ -137,6 +140,7 @@ class PreformController extends Controller
             'seller',
             'creator',
             'canceller',
+            'warehouseReceiver',
             'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media']),
         ]);
 
@@ -154,6 +158,10 @@ class PreformController extends Controller
             'supplier_orders' => Inertia::defer(fn () => PreformSupplierOrderResource::collection(
                 $preform->supplierOrders()->with(['supplier', 'lines'])->orderBy('ordered_on')->orderBy('id')->get(),
             )),
+            // After-sales requests for this sale.
+            'maintenance' => Inertia::defer(fn () => $user?->can(PermissionName::MaintenanceView->value)
+                ? MaintenanceRequestResource::collection($preform->maintenanceRequests()->with(['customer.area', 'preform', 'media'])->latest('requested_on')->latest('id')->get())
+                : []),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forPreform($preform, $user))),
         ]);
     }

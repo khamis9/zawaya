@@ -37,6 +37,8 @@ class DeliveryResource extends JsonResource
             'delivery_date' => $this->delivery_date->toDateString(),
             'lines' => LineSummary::all($this->lines),
             'note' => $this->delivery_note,
+            'in_warehouse' => $this->isInWarehouse(),
+            'warehouse_received_on' => $this->warehouse_received_on?->toDateString(),
             'remaining' => $this->when($seesMoney, fn (): string => $this->remainingAmount()),
         ];
     }

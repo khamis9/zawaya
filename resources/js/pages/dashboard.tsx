@@ -9,11 +9,11 @@ import {
     ReceiptText,
     Truck,
     Wallet,
+    Warehouse,
     Wrench,
 } from 'lucide-react';
 import { formatMoney } from '@/lib/format';
 import { BrandLogo } from '@/components/brand-logo';
-import { StatusBadge } from '@/components/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { useAuth, useAuthenticatedUser } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
@@ -85,6 +85,13 @@ const stats: DashboardStat[] = [
         permission: 'supplier_orders.view',
     },
     {
+        key: 'orders_in_warehouse',
+        label: 'dashboard.stats.orders_in_warehouse',
+        hint: 'dashboard.stats.orders_in_warehouse_hint',
+        icon: Warehouse,
+        permission: 'warehouse.view',
+    },
+    {
         key: 'open_maintenance',
         label: 'dashboard.stats.open_maintenance',
         hint: 'dashboard.stats.open_maintenance_hint',
@@ -141,17 +148,12 @@ export default function Dashboard({
                         aria-labelledby="dashboard-overview"
                         className="space-y-4"
                     >
-                        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-                            <h2
-                                id="dashboard-overview"
-                                className="text-base font-semibold"
-                            >
-                                {t('dashboard.overview')}
-                            </h2>
-                            <p className="text-xs text-muted-foreground">
-                                {t('dashboard.stats_coming')}
-                            </p>
-                        </div>
+                        <h2
+                            id="dashboard-overview"
+                            className="text-base font-semibold"
+                        >
+                            {t('dashboard.overview')}
+                        </h2>
                         <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border bg-border shadow-soft sm:grid-cols-2 xl:grid-cols-4">
                             {visibleStats.map(
                                 ({ key, label, hint, icon: Icon, format }) => (
@@ -226,18 +228,6 @@ export default function Dashboard({
                                             <span className="line-clamp-2 block text-sm leading-snug font-medium">
                                                 {t(module.title)}
                                             </span>
-                                            {!module.available && (
-                                                <span className="mt-0.5 block">
-                                                    <StatusBadge
-                                                        variant="neutral"
-                                                        className="px-2 py-0 text-[0.6875rem]"
-                                                    >
-                                                        {t(
-                                                            'modules.coming_soon',
-                                                        )}
-                                                    </StatusBadge>
-                                                </span>
-                                            )}
                                         </span>
                                         <ChevronRight
                                             aria-hidden="true"

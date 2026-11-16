@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Maintenance\ChangeMaintenanceStatus;
+use App\Actions\Maintenance\SaveMaintenanceRequest;
 use App\Actions\Payments\RecordPayment;
 use App\Actions\Payments\VoidPayment;
 use App\Actions\Preforms\CancelPreform;
@@ -13,24 +15,31 @@ use App\Actions\SupplierOrders\ChangeSupplierOrderStatus;
 use App\Actions\SupplierOrders\SaveSupplierOrder;
 use App\Actions\SupplierPayments\RecordSupplierPayment;
 use App\Actions\SupplierPayments\VoidSupplierPayment;
+use App\Actions\Warehouse\ChangeStockStatus;
+use App\Actions\Warehouse\ReceiveInWarehouse;
+use App\Actions\Warehouse\SaveStockItem;
 use App\Enums\DiscountType;
 use App\Enums\DisplayStatus;
 use App\Enums\Locale;
+use App\Enums\MaintenanceStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PreformStatus;
 use App\Enums\ProductCategory;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
+use App\Enums\StockStatus;
 use App\Enums\SupplierPaymentMethod;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
 use App\Models\FurnitureModelPiece;
+use App\Models\MaintenanceRequest;
 use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
+use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use App\Models\SupplierPayment;
@@ -154,6 +163,133 @@ class DemoSeeder extends Seeder
 
         if (SupplierOrder::withTrashed()->doesntExist() && Supplier::query()->exists()) {
             Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedSupplierOrders($users[RoleName::Accounting->value]));
+        }
+
+        if (Preform::query()->whereNotNull('warehouse_received_on')->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedWarehouseReceipts($users[RoleName::Sales->value]));
+        }
+
+        if (StockItem::withTrashed()->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedStock($users[RoleName::Sales->value]));
+        }
+
+        if (MaintenanceRequest::withTrashed()->doesntExist() && Customer::query()->exists()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedMaintenance($users[RoleName::Sales->value]));
+        }
+    }
+
+    /**
+     * The goods have arrived in the warehouse for every other active preform
+     * (the rest are still missing, some of them late).
+     */
+    private function seedWarehouseReceipts(User $sales): void
+    {
+        $preforms = Preform::query()->where('status', PreformStatus::Active)->orderBy('delivery_date')->orderBy('number')->get();
+
+        foreach ($preforms->values() as $index => $preform) {
+            if ($index % 2 !== 0) {
+                continue;
+            }
+
+            $arrived = min(now(), max($preform->order_date, now()->subDays(2 + $index)));
+
+            ReceiveInWarehouse::handle($preform, $arrived->toDateString(), $index % 4 === 0 ? 'Boxed and labelled, shelf '.(1 + $index) : null, $sales);
+        }
+    }
+
+    /**
+     * Ready stock: ten items, some of a catalogue model (which brings its
+     * photo), some free text; most in stock, two sold (one to a preform) and
+     * one taken out.
+     */
+    private function seedStock(User $sales): void
+    {
+        $models = FurnitureModel::query()->where('is_active', true)->orderBy('id')->take(5)->get()->values();
+        $preform = Preform::query()->where('status', PreformStatus::Active)->orderBy('number')->first();
+
+        /** @var list<array{model: int|null, name: string|null, quantity: int, contents: string|null, color: string, days: int, location: string|null, notes: string|null, status: string}> $entries */
+        $entries = [
+            ['model' => 0, 'name' => null, 'quantity' => 2, 'contents' => null, 'color' => 'Sage green', 'days' => 30, 'location' => 'Aisle A, shelf 2', 'notes' => 'Made for the spring batch', 'status' => 'in_stock'],
+            ['model' => 1, 'name' => null, 'quantity' => 1, 'contents' => '3-seater, 2 armchairs', 'color' => 'Caramel', 'days' => 21, 'location' => 'Aisle A, shelf 4', 'notes' => null, 'status' => 'in_stock'],
+            ['model' => 2, 'name' => null, 'quantity' => 3, 'contents' => null, 'color' => 'Walnut', 'days' => 45, 'location' => 'Back corner', 'notes' => 'Wrapped in plastic', 'status' => 'in_stock'],
+            ['model' => 3, 'name' => null, 'quantity' => 2, 'contents' => 'Bed, 2 nightstands', 'color' => 'Light oak', 'days' => 12, 'location' => 'Aisle B', 'notes' => null, 'status' => 'in_stock'],
+            ['model' => null, 'name' => 'Round coffee table', 'quantity' => 6, 'contents' => null, 'color' => 'Marble white', 'days' => 18, 'location' => 'Aisle C', 'notes' => 'Four with a brass base', 'status' => 'in_stock'],
+            ['model' => null, 'name' => 'كنبة زاوية', 'quantity' => 1, 'contents' => 'قطعة زاوية وبوف', 'color' => 'رمادي', 'days' => 9, 'location' => 'الرف الأمامي', 'notes' => null, 'status' => 'in_stock'],
+            ['model' => null, 'name' => 'Velvet armchair', 'quantity' => 4, 'contents' => null, 'color' => 'Emerald', 'days' => 6, 'location' => 'Aisle C', 'notes' => null, 'status' => 'in_stock'],
+            ['model' => 4, 'name' => null, 'quantity' => 1, 'contents' => 'Table and 6 chairs', 'color' => 'Dark walnut', 'days' => 50, 'location' => 'Back corner', 'notes' => null, 'status' => 'sold'],
+            ['model' => null, 'name' => 'Console table', 'quantity' => 2, 'contents' => null, 'color' => 'Black', 'days' => 40, 'location' => null, 'notes' => null, 'status' => 'sold'],
+            ['model' => null, 'name' => 'Corner sofa (damaged in transport)', 'quantity' => 1, 'contents' => null, 'color' => 'Beige', 'days' => 25, 'location' => null, 'notes' => 'Frame cracked', 'status' => 'removed'],
+        ];
+
+        $soldToPreform = false;
+
+        foreach ($entries as $entry) {
+            $model = $entry['model'] === null ? null : ($models[$entry['model']] ?? null);
+
+            $item = SaveStockItem::handle(null, [
+                'furniture_model_id' => $model?->id,
+                'name' => $entry['name'] ?? $model?->name,
+                'quantity' => $entry['quantity'],
+                'contents' => $entry['contents'],
+                'color' => $entry['color'],
+                'stocked_on' => now()->subDays($entry['days'])->toDateString(),
+                'location' => $entry['location'],
+                'notes' => $entry['notes'],
+            ], null, false, $sales->id);
+
+            if ($entry['status'] === 'sold') {
+                $link = ! $soldToPreform ? $preform : null;
+                $soldToPreform = $soldToPreform || $link !== null;
+
+                ChangeStockStatus::handle($item, StockStatus::Sold, now()->subDays(max(1, $entry['days'] - 20))->toDateString(), $link?->id, $link === null ? 'Sold at the showroom' : null);
+            } elseif ($entry['status'] === 'removed') {
+                ChangeStockStatus::handle($item, StockStatus::Removed, now()->subDays(max(1, $entry['days'] - 5))->toDateString(), null, 'Sent back to the factory for repair');
+            }
+        }
+    }
+
+    /**
+     * Twelve after-sales requests across the statuses: some pointing at the
+     * customer's own preform, a few scheduled, three done, two cancelled.
+     */
+    private function seedMaintenance(User $sales): void
+    {
+        $customers = Customer::query()->orderBy('id')->take(12)->get()->values();
+
+        /** @var list<array{details: string, handled: string|null, days: int, visit: int|null, end: string|null, note: string|null}> $entries */
+        $entries = [
+            ['details' => 'Loose leg on the corner sofa', 'handled' => 'Abu Ali', 'days' => 3, 'visit' => null, 'end' => null, 'note' => null],
+            ['details' => 'الجارور عالق ولا يُفتح بسهولة', 'handled' => null, 'days' => 5, 'visit' => null, 'end' => null, 'note' => null],
+            ['details' => 'Fabric torn near the seam of the armchair', 'handled' => null, 'days' => 2, 'visit' => null, 'end' => null, 'note' => null],
+            ['details' => 'باب الخزانة لا يُغلق بشكل جيد', 'handled' => 'أبو هادي', 'days' => 8, 'visit' => null, 'end' => null, 'note' => null],
+            ['details' => 'Squeaking bed frame, needs tightening', 'handled' => 'Abu Ali', 'days' => 7, 'visit' => -2, 'end' => null, 'note' => null],
+            ['details' => 'Dining table top has a small crack', 'handled' => 'Abu Hadi', 'days' => 9, 'visit' => -4, 'end' => null, 'note' => null],
+            ['details' => 'تبديل قماش كنبة بعد بقعة', 'handled' => 'أبو هادي', 'days' => 4, 'visit' => -1, 'end' => null, 'note' => null],
+            ['details' => 'Re-glue the veneer on the nightstand', 'handled' => 'Abu Ali', 'days' => 20, 'visit' => 12, 'end' => 'done', 'note' => 'Re-glued and clamped overnight'],
+            ['details' => 'Cushion zipper broken', 'handled' => 'Abu Hadi', 'days' => 25, 'visit' => 18, 'end' => 'done', 'note' => 'Replaced the zipper'],
+            ['details' => 'تعديل ارتفاع قدم الطاولة', 'handled' => 'أبو هادي', 'days' => 30, 'visit' => 22, 'end' => 'done', 'note' => 'تم ضبط القدم وتثبيتها'],
+            ['details' => 'Wardrobe door alignment', 'handled' => null, 'days' => 15, 'visit' => null, 'end' => 'cancelled', 'note' => 'The customer fixed it himself'],
+            ['details' => 'Repaint the coffee table legs', 'handled' => null, 'days' => 12, 'visit' => null, 'end' => 'cancelled', 'note' => 'Not covered: damage caused by the customer'],
+        ];
+
+        foreach ($entries as $index => $entry) {
+            $customer = $customers[$index % $customers->count()];
+            $preform = $index % 2 === 0 ? Preform::query()->where('customer_id', $customer->id)->orderBy('number')->first() : null;
+
+            $request = SaveMaintenanceRequest::handle(null, [
+                'customer_id' => $customer->id,
+                'preform_id' => $preform?->id,
+                'requested_on' => now()->subDays($entry['days'])->toDateString(),
+                'visit_on' => $entry['visit'] === null ? null : now()->subDays($entry['visit'])->toDateString(),
+                'details' => $entry['details'],
+                'handled_by' => $entry['handled'],
+            ], [], [], $sales->id);
+
+            if ($entry['end'] === 'done') {
+                ChangeMaintenanceStatus::handle($request, MaintenanceStatus::Done, $request->visit_on?->toDateString(), $entry['note']);
+            } elseif ($entry['end'] === 'cancelled') {
+                ChangeMaintenanceStatus::handle($request, MaintenanceStatus::Cancelled, null, $entry['note']);
+            }
         }
     }
 

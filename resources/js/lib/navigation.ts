@@ -138,7 +138,7 @@ export const modules = {
         icon: Warehouse,
         permission: 'warehouse.view',
         phase: 2,
-        available: false,
+        available: true,
     },
     supplier_orders: {
         key: 'supplier_orders',
@@ -158,7 +158,7 @@ export const modules = {
         icon: Wrench,
         permission: 'maintenance.view',
         phase: 2,
-        available: false,
+        available: true,
     },
     customer_accounts: {
         key: 'customer_accounts',

@@ -9,6 +9,7 @@ use App\Http\Resources\AccountResource;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\AreaResource;
 use App\Http\Resources\CustomerResource;
+use App\Http\Resources\MaintenanceRequestResource;
 use App\Http\Resources\PreformResource;
 use App\Models\Area;
 use App\Models\Customer;
@@ -62,6 +63,10 @@ class CustomerController extends Controller
             'customer' => new CustomerResource($customer->load(['area', 'creator'])),
             'preforms' => Inertia::defer(fn () => $request->user()?->can(PermissionName::PreformsView->value)
                 ? PreformResource::collection($customer->preforms()->with('seller')->withPaid()->latest('number')->limit(100)->get())
+                : []),
+            // After-sales requests from this customer.
+            'maintenance' => Inertia::defer(fn () => $request->user()?->can(PermissionName::MaintenanceView->value)
+                ? MaintenanceRequestResource::collection($customer->maintenanceRequests()->with(['customer.area', 'preform', 'media'])->latest('requested_on')->latest('id')->limit(100)->get())
                 : []),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($customer))),
             // The Account tab, only for people who may see customer accounts.

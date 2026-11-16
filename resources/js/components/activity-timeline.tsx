@@ -16,6 +16,7 @@ import {
     Send,
     Trash2,
     Undo2,
+    Warehouse,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { DateDisplay } from '@/components/date-display';
@@ -44,7 +45,9 @@ import { show as preformShow } from '@/routes/preforms';
 import { show as orderShow } from '@/routes/production-orders';
 import { show as displayShow } from '@/routes/showroom-display';
 import { show as supplierShow } from '@/routes/suppliers';
+import { show as maintenanceShow } from '@/routes/maintenance';
 import { show as supplierOrderShow } from '@/routes/supplier-orders';
+import { show as stockShow } from '@/routes/warehouse/stock';
 import type {
     ActivityChange,
     ActivityEntry,
@@ -73,6 +76,9 @@ const eventKeys: Record<string, TranslationKey> = {
     received: 'activity.events.received',
     receipt_undone: 'activity.events.receipt_undone',
     voided: 'activity.events.voided',
+    warehouse_received: 'activity.events.warehouse_received',
+    warehouse_receipt_updated: 'activity.events.warehouse_receipt_updated',
+    warehouse_receipt_undone: 'activity.events.warehouse_receipt_undone',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -91,6 +97,9 @@ const eventIcons: Record<string, LucideIcon> = {
     received: PackageCheck,
     receipt_undone: Undo2,
     voided: Ban,
+    warehouse_received: Warehouse,
+    warehouse_receipt_updated: Pencil,
+    warehouse_receipt_undone: Undo2,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -106,6 +115,8 @@ const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     payment: 'activity.subjects.payment',
     supplier_order: 'activity.subjects.supplier_order',
     supplier_payment: 'activity.subjects.supplier_payment',
+    stock_item: 'activity.subjects.stock_item',
+    maintenance: 'activity.subjects.maintenance',
     record: 'activity.subjects.record',
 };
 
@@ -179,6 +190,15 @@ const fieldLabels: Record<string, TranslationKey> = {
     voucher_number: 'fields.voucher_number',
     method_note: 'fields.method_note',
     is_advance: 'fields.advance_payment',
+    warehouse_received_on: 'fields.received_on',
+    quantity: 'fields.quantity',
+    contents: 'fields.pieces',
+    location: 'fields.location',
+    stocked_on: 'fields.date_in',
+    requested_on: 'fields.request_date',
+    visit_on: 'fields.visit_date',
+    completed_on: 'fields.completed_on',
+    handled_by: 'fields.handled_by',
 };
 
 /** Full-set prices of a catalog model ("Full set · Retail price"). */
@@ -197,6 +217,11 @@ const dateFields = new Set([
     'ordered_on',
     'expected_on',
     'received_on',
+    'warehouse_received_on',
+    'stocked_on',
+    'requested_on',
+    'visit_on',
+    'completed_on',
 ]);
 
 const moneyFields = new Set([
@@ -260,11 +285,7 @@ function presentValue(
                     : 'showroom_display.pieces',
             );
         case 'status':
-            return value === 'ordered' ||
-                value === 'received' ||
-                value === 'cancelled'
-                ? t(`supplier_orders.statuses.${value}`)
-                : t(`showroom_display.statuses.${value as DisplayStatus}`);
+            return statusLabel(t, plainText(value));
         case 'preform_status':
             return t(`status.${value as PreformStatus}`);
         case 'method':
@@ -303,6 +324,25 @@ function presentValue(
                 : null;
         default:
             return plainText(value);
+    }
+}
+
+/** A status from any module: supplier orders, maintenance, stock or the showroom display. */
+function statusLabel(t: TranslateFn, status: string): string {
+    switch (status) {
+        case 'ordered':
+        case 'received':
+            return t(`supplier_orders.statuses.${status}`);
+        case 'open':
+        case 'scheduled':
+        case 'done':
+            return t(`maintenance.statuses.${status}`);
+        case 'cancelled':
+            return t('supplier_orders.statuses.cancelled');
+        case 'in_stock':
+            return t('warehouse.stock.statuses.in_stock');
+        default:
+            return t(`showroom_display.statuses.${status as DisplayStatus}`);
     }
 }
 
@@ -516,6 +556,14 @@ function useSubjectHref(): (
             case 'supplier_order':
                 return can('supplier_orders.view')
                     ? supplierOrderShow.url(Number(subject.id))
+                    : null;
+            case 'stock_item':
+                return can('warehouse.view')
+                    ? stockShow.url(Number(subject.id))
+                    : null;
+            case 'maintenance':
+                return can('maintenance.view')
+                    ? maintenanceShow.url(Number(subject.id))
                     : null;
             default:
                 return null;
