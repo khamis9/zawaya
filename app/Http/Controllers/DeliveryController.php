@@ -33,7 +33,10 @@ class DeliveryController extends Controller
         $view = $request->query('view') === 'week' ? 'week' : 'day';
         $requested = $request->query('date');
         $date = is_string($requested) && $this->isDate($requested) ? $requested : today()->toDateString();
-        $start = $view === 'week' ? DeliverySchedule::weekStart($date) : $date;
+
+        // The week view is a strip of days that starts on the chosen day (not on
+        // a Monday) and slides; it gets a window of days around that start.
+        $days = $view === 'week' ? DeliverySchedule::window($date) : DeliverySchedule::days($date, 1);
 
         return Inertia::render('deliveries/index', [
             'date' => $date,
@@ -42,7 +45,7 @@ class DeliveryController extends Controller
             'days' => array_map(fn (array $day): array => [
                 'date' => $day['date'],
                 'deliveries' => DeliveryResource::collection($day['deliveries'])->resolve($request),
-            ], DeliverySchedule::days($start, $view === 'week' ? 7 : 1)),
+            ], $days),
             'overdue' => DeliverySchedule::overdue(),
             'shows_amounts' => $request->user()?->can(PermissionName::PreformsView->value) === true,
         ]);

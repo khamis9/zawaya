@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     ChevronRight,
+    ClipboardList,
     HandCoins,
     Handshake,
     Hourglass,
@@ -14,6 +15,8 @@ import {
 } from 'lucide-react';
 import { formatMoney } from '@/lib/format';
 import { BrandLogo } from '@/components/brand-logo';
+import { DashboardSection } from '@/components/dashboard/dashboard-section';
+import { StatCard } from '@/components/dashboard/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { useAuth, useAuthenticatedUser } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
@@ -100,6 +103,45 @@ const stats: DashboardStat[] = [
     },
 ];
 
+type DashboardSectionDefinition = {
+    key: string;
+    title: TranslationKey;
+    icon: LucideIcon;
+    /** The stats of the section, in display order. */
+    stats: string[];
+};
+
+/** The cards, grouped. A section with no card the user may see is not shown. */
+const sections: DashboardSectionDefinition[] = [
+    {
+        key: 'orders',
+        title: 'dashboard.sections.orders',
+        icon: ReceiptText,
+        stats: [
+            'open_preforms',
+            'pending_preforms',
+            'deliveries_this_week',
+            'orders_in_warehouse',
+        ],
+    },
+    {
+        key: 'money',
+        title: 'dashboard.sections.money',
+        icon: Wallet,
+        stats: [
+            'outstanding_balance',
+            'collected_this_month',
+            'owed_to_suppliers',
+        ],
+    },
+    {
+        key: 'operations',
+        title: 'dashboard.sections.operations',
+        icon: ClipboardList,
+        stats: ['supplier_orders_awaiting', 'open_maintenance'],
+    },
+];
+
 export default function Dashboard({
     stats: figures,
 }: {
@@ -110,7 +152,16 @@ export default function Dashboard({
     const user = useAuthenticatedUser();
 
     const firstName = user.name.trim().split(/\s+/u)[0] ?? user.name;
-    const visibleStats = stats.filter((stat) => can(stat.permission));
+    const visibleSections = sections
+        .map((section) => ({
+            ...section,
+            cards: section.stats.flatMap((key) =>
+                stats.filter(
+                    (stat) => stat.key === key && can(stat.permission),
+                ),
+            ),
+        }))
+        .filter((section) => section.cards.length > 0);
     const visibleModules = navGroups
         .flatMap((group) => group.items)
         .filter((module) => can(module.permission));
@@ -143,61 +194,32 @@ export default function Dashboard({
                     </div>
                 </section>
 
-                {visibleStats.length > 0 && (
-                    <section
-                        aria-labelledby="dashboard-overview"
-                        className="space-y-4"
+                {visibleSections.map((section) => (
+                    <DashboardSection
+                        key={section.key}
+                        title={t(section.title)}
+                        icon={section.icon}
                     >
-                        <h2
-                            id="dashboard-overview"
-                            className="text-base font-semibold"
-                        >
-                            {t('dashboard.overview')}
-                        </h2>
-                        <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-2xl border bg-border shadow-soft sm:grid-cols-2 xl:grid-cols-4">
-                            {visibleStats.map(
-                                ({ key, label, hint, icon: Icon, format }) => (
-                                    <div
-                                        key={key}
-                                        className="flex flex-col gap-4 bg-card p-5 sm:p-6"
-                                    >
-                                        <div className="flex items-center justify-between gap-3">
-                                            <dt className="text-sm font-medium text-muted-foreground">
-                                                {t(label)}
-                                            </dt>
-                                            <Icon
-                                                aria-hidden="true"
-                                                className="size-[1.125rem] text-caramel-ink"
-                                                strokeWidth={1.75}
-                                            />
-                                        </div>
-                                        <dd className="space-y-1">
-                                            <span
-                                                dir={
-                                                    format === 'money'
-                                                        ? 'ltr'
-                                                        : undefined
-                                                }
-                                                className="block font-heading text-4xl leading-none font-semibold text-caramel-ink tabular"
-                                            >
-                                                {figures[key] === undefined
-                                                    ? '—'
-                                                    : format === 'money'
-                                                      ? formatMoney(
-                                                            figures[key],
-                                                        )
-                                                      : figures[key]}
-                                            </span>
-                                            <span className="block text-xs text-muted-foreground">
-                                                {t(hint)}
-                                            </span>
-                                        </dd>
-                                    </div>
-                                ),
-                            )}
-                        </dl>
-                    </section>
-                )}
+                        {section.cards.map(
+                            ({ key, label, hint, icon, format }) => (
+                                <StatCard
+                                    key={key}
+                                    label={t(label)}
+                                    hint={t(hint)}
+                                    icon={icon}
+                                    isMoney={format === 'money'}
+                                    value={
+                                        figures[key] === undefined
+                                            ? '—'
+                                            : format === 'money'
+                                              ? formatMoney(figures[key])
+                                              : figures[key]
+                                    }
+                                />
+                            ),
+                        )}
+                    </DashboardSection>
+                ))}
 
                 {visibleModules.length > 0 && (
                     <section

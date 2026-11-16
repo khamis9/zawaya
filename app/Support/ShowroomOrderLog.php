@@ -52,7 +52,7 @@ class ShowroomOrderLog
                 if ($period === self::UPCOMING && ! self::hasRange($request)) {
                     $query->whereDate('delivery_date', '>=', today());
                 }
-            }, [self::UPCOMING, self::ALL_DATES], default: self::UPCOMING)
+            }, [self::UPCOMING, self::ALL_DATES], default: self::UPCOMING, searchDefault: self::ALL_DATES)
             ->dateRange('delivery_from', 'delivery_to', 'delivery_date')
             ->perPage([50, 100, 200], 100);
     }

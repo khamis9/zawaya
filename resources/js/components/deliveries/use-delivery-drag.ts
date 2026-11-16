@@ -1,5 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import type { Delivery } from '@/types';
 
 /** Where a dragged delivery would land. */
@@ -29,6 +30,12 @@ type DropHandlers = {
     onReschedule: (delivery: Delivery, date: string) => void;
     /** Dropped on a day it can't go to. */
     onRefused: () => void;
+    /**
+     * The strip of days, if there is one: while the pointer is held near its
+     * left or right edge it slides, so a card can be dropped on a day that is
+     * not in view yet.
+     */
+    scrollerRef?: RefObject<HTMLElement | null>;
 };
 
 /** How far the pointer moves before a press becomes a drag. */
@@ -36,6 +43,11 @@ const THRESHOLD = 4;
 /** Near the top or bottom of the window, the page scrolls. */
 const SCROLL_EDGE = 56;
 const SCROLL_STEP = 14;
+/** Near either side of the strip, it slides: faster the closer to the edge. */
+const SLIDE_EDGE = 80;
+/** Pixels per second, so the speed doesn't depend on the screen's refresh rate. */
+const SLIDE_MIN = 120;
+const SLIDE_MAX = 780;
 
 /**
  * Drag a delivery card by its handle, with pointer events (mouse and pen; touch
@@ -48,15 +60,21 @@ export function useDeliveryDrag({
     onReorder,
     onReschedule,
     onRefused,
+    scrollerRef,
 }: DropHandlers) {
     const [drag, setDrag] = useState<DeliveryDragState | null>(null);
     const dragRef = useRef<DeliveryDragState | null>(null);
-    const handlers = useRef({ onReorder, onReschedule, onRefused });
+    const handlers = useRef({
+        onReorder,
+        onReschedule,
+        onRefused,
+        scrollerRef,
+    });
     const cleanup = useRef<(() => void) | null>(null);
 
     useEffect(() => {
-        handlers.current = { onReorder, onReschedule, onRefused };
-    }, [onReorder, onReschedule, onRefused]);
+        handlers.current = { onReorder, onReschedule, onRefused, scrollerRef };
+    }, [onReorder, onReschedule, onRefused, scrollerRef]);
 
     useEffect(() => () => cleanup.current?.(), []);
 
@@ -111,7 +129,66 @@ export function useDeliveryDrag({
             cleanup.current?.();
 
             const origin = { x: event.clientX, y: event.clientY };
+            const last = { ...origin };
             let started = false;
+            let frame = 0;
+            let lastFrameAt = performance.now();
+
+            // Holds the pointer near an edge of the strip: it keeps sliding
+            // even though the pointer no longer moves, and the card under the
+            // pointer changes as days pass beneath it. The direction is
+            // physical (the left edge scrolls left), in either language.
+            const slide = (now: number): void => {
+                frame = window.requestAnimationFrame(slide);
+
+                const elapsed = Math.min(now - lastFrameAt, 64);
+                lastFrameAt = now;
+
+                const scroller = handlers.current.scrollerRef?.current;
+
+                if (!started || !scroller) {
+                    return;
+                }
+
+                const box = scroller.getBoundingClientRect();
+
+                if (last.y < box.top || last.y > box.bottom) {
+                    return;
+                }
+
+                const fromStart = last.x - box.left;
+                const fromEnd = box.right - last.x;
+                const speed = (distance: number): number =>
+                    SLIDE_MIN +
+                    (SLIDE_MAX - SLIDE_MIN) *
+                        Math.min(
+                            1,
+                            (SLIDE_EDGE - Math.max(distance, 0)) / SLIDE_EDGE,
+                        );
+                const step =
+                    fromStart < SLIDE_EDGE
+                        ? -speed(fromStart)
+                        : fromEnd < SLIDE_EDGE
+                          ? speed(fromEnd)
+                          : 0;
+
+                if (step === 0) {
+                    return;
+                }
+
+                const before = scroller.scrollLeft;
+                scroller.scrollLeft += (step * elapsed) / 1000;
+
+                if (scroller.scrollLeft !== before) {
+                    update({
+                        delivery,
+                        from,
+                        x: last.x,
+                        y: last.y,
+                        target: targetAt(last.x, last.y, delivery),
+                    });
+                }
+            };
 
             const move = (pointer: PointerEvent): void => {
                 if (
@@ -125,6 +202,8 @@ export function useDeliveryDrag({
                 }
 
                 started = true;
+                last.x = pointer.clientX;
+                last.y = pointer.clientY;
                 document.body.style.userSelect = 'none';
 
                 if (pointer.clientY < SCROLL_EDGE) {
@@ -179,6 +258,7 @@ export function useDeliveryDrag({
                 window.removeEventListener('pointerup', up);
                 window.removeEventListener('pointercancel', cancel);
                 window.removeEventListener('keydown', key);
+                window.cancelAnimationFrame(frame);
                 document.body.style.userSelect = '';
                 cleanup.current = null;
                 update(null);
@@ -188,6 +268,7 @@ export function useDeliveryDrag({
             window.addEventListener('pointerup', up);
             window.addEventListener('pointercancel', cancel);
             window.addEventListener('keydown', key);
+            frame = window.requestAnimationFrame(slide);
             cleanup.current = stop;
         },
         [],

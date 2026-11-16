@@ -6,6 +6,7 @@ use App\Enums\DiscountType;
 use App\Enums\PaymentKind;
 use App\Enums\PreformStatus;
 use App\Support\Money;
+use App\Support\SearchText;
 use Carbon\CarbonInterface;
 use Database\Factories\PreformFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -228,7 +229,7 @@ class Preform extends Model
      */
     public function scopeMatching(Builder $query, string $term): void
     {
-        $number = ltrim($term, '# ');
+        $number = ltrim(SearchText::asciiDigits($term), '# ');
 
         $query->where(function (Builder $query) use ($term, $number): void {
             $query->whereHas('customer', fn (Builder $customer) => $customer->search($term));

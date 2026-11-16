@@ -63,7 +63,7 @@ class MaintenanceLog
                 self::UNFINISHED => $query->unfinished(),
                 self::ARCHIVED => $query->onlyTrashed(),
                 default => $query->where('status', $status),
-            }, $statuses, default: self::UNFINISHED)
+            }, $statuses, default: self::UNFINISHED, searchDefault: self::ALL)
             ->filter('area', fn (Builder $query, string $area) => $query->whereHas('customer', fn (Builder $customer) => $customer->where('area_id', (int) $area)), self::areaIds())
             ->dateRange('from', 'to', 'requested_on')
             ->perPage([25, 50, 100], 50);

@@ -176,6 +176,14 @@ export function formatWeekday(
 }
 
 /**
+ * What goes between the items of an inline list: the Arabic comma in Arabic,
+ * the Latin one otherwise, so one line never mixes the two.
+ */
+export function listSeparator(locale: string): string {
+    return locale === 'ar' ? '، ' : ', ';
+}
+
+/**
  * An ISO date moved by a number of days (negative goes back).
  */
 export function addDays(value: string, days: number): string {

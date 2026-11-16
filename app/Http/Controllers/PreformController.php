@@ -40,7 +40,8 @@ class PreformController extends Controller
 {
     public function index(Request $request): Response
     {
-        $statuses = PreformStatus::values();
+        // "all" is an explicit choice (a default can't be cleared); a typed search starts there.
+        $statuses = [...PreformStatus::values(), 'all'];
 
         if ($request->user()?->can(PermissionName::PreformsDelete->value)) {
             $statuses[] = 'deleted';
@@ -62,9 +63,11 @@ class PreformController extends Controller
                     Preform::OWED_SQL.' '.($direction === 'desc' ? 'DESC' : 'ASC'),
                 ),
             ], default: 'number', direction: 'desc')
-            ->filter('status', fn (Builder $query, string $status) => $status === 'deleted'
-                ? $query->onlyTrashed()
-                : $query->where('status', $status), $statuses, default: PreformStatus::Active->value)
+            ->filter('status', fn (Builder $query, string $status) => match ($status) {
+                'deleted' => $query->onlyTrashed(),
+                'all' => $query,
+                default => $query->where('status', $status),
+            }, $statuses, default: PreformStatus::Active->value, searchDefault: 'all')
             ->filter('seller', fn (Builder $query, string $seller) => $query->where('seller_id', (int) $seller), $this->sellerIds())
             ->filter('area', fn (Builder $query, string $area) => $query->whereHas('customer', fn (Builder $customer) => $customer->where('area_id', (int) $area)), $this->areaIds())
             ->dateRange('delivery_from', 'delivery_to', 'delivery_date');

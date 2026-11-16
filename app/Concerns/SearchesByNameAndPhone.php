@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Builder;
  * Search a model by its normalized `search_name` and its normalized phone columns.
  *
  * "03 123 456", "03123456", "3123456" and "+961 3 123 456" all find the same record,
- * and Arabic letter variants (أحمد / احمد) match each other.
+ * Arabic letter variants (أحمد / احمد) match each other, and so do Arabic and Western digits.
+ * The words of a name can come in any order.
  */
 trait SearchesByNameAndPhone
 {
@@ -35,14 +36,22 @@ trait SearchesByNameAndPhone
             return;
         }
 
-        $digits = (string) preg_replace('/\D+/', '', (string) $term);
+        $term = SearchText::asciiDigits($term);
+        $digits = (string) preg_replace('/\D+/u', '', $term);
         $phones = array_values(array_unique(array_filter([
             strlen($digits) >= 3 ? $digits : null,
             strlen($digits) >= 7 ? Phone::normalize($term) : null,
         ])));
 
-        $query->where(function (Builder $query) use ($text, $phones): void {
-            $query->where($this->qualifyColumn('search_name'), 'like', '%'.SearchText::escapeLike($text).'%');
+        // Every word must appear, in any order: "haddad rami" finds "Rami Haddad".
+        $words = SearchText::words($term);
+
+        $query->where(function (Builder $query) use ($words, $phones): void {
+            $query->where(function (Builder $name) use ($words): void {
+                foreach ($words as $word) {
+                    $name->where($this->qualifyColumn('search_name'), 'like', '%'.SearchText::escapeLike($word).'%');
+                }
+            });
 
             foreach ($phones as $phone) {
                 foreach ($this->searchablePhoneColumns() as $column) {

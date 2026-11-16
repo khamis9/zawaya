@@ -27,7 +27,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import type { TranslateFn } from '@/hooks/use-translation';
-import { formatDate, formatMoney } from '@/lib/format';
+import { formatDate, formatMoney, listSeparator } from '@/lib/format';
 import type { Locale, TranslationKey } from '@/lib/i18n';
 import {
     actionLabelKey,
@@ -352,10 +352,6 @@ function plainText(value: unknown): string {
         typeof value === 'boolean'
         ? String(value)
         : JSON.stringify(value);
-}
-
-function listSeparator(locale: Locale): string {
-    return locale === 'ar' ? '، ' : ', ';
 }
 
 function permissionLabel(t: TranslateFn, permission: Permission): string {

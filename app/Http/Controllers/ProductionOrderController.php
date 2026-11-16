@@ -18,7 +18,6 @@ use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\User;
 use App\Support\ActivityHistory;
-use App\Support\SearchText;
 use App\Support\TableQuery;
 use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
@@ -45,7 +44,7 @@ class ProductionOrderController extends Controller
             ->when($factoryView, fn (Builder $orders) => $orders->sent());
 
         $table = TableQuery::for($query, $request)
-            ->search(fn (Builder $orders, string $term) => $this->search($orders, $term, $factoryView))
+            ->search(fn (Builder $orders, string $term) => $orders->matching($term, $factoryView))
             ->sortable([
                 'newest' => $factoryView ? 'sent_at' : 'created_at',
                 'number' => fn (Builder $orders, string $direction) => $orders->orderBy(
@@ -296,28 +295,6 @@ class ProductionOrderController extends Controller
         Toast::success('production_orders.toasts.deleted', ['name' => $order->model_name]);
 
         return to_route('production-orders.index', ['filter' => ['status' => 'deleted']]);
-    }
-
-    /**
-     * @param  Builder<ProductionOrder>  $orders
-     */
-    private function search(Builder $orders, string $term, bool $factoryView): void
-    {
-        $number = ltrim($term, '# ');
-        $name = SearchText::normalize($term);
-
-        $orders->whereHas('preform', function (Builder $preform) use ($term, $number, $name, $factoryView): void {
-            $preform->where(function (Builder $preform) use ($term, $number, $name, $factoryView): void {
-                // The factory doesn't see phone numbers, so it can't search by them either.
-                $preform->whereHas('customer', fn (Builder $customer) => $factoryView
-                    ? $customer->where('search_name', 'like', '%'.SearchText::escapeLike($name).'%')
-                    : $customer->search($term));
-
-                if (ctype_digit($number) && strlen($number) <= 18) {
-                    $preform->orWhere('number', (int) $number);
-                }
-            });
-        });
     }
 
     private function markSent(ProductionOrder $order, User $user): void

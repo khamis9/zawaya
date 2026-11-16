@@ -88,6 +88,9 @@ describe('the figures', function () {
         $this->actingAs($admin)->get(route('supplier-orders.index'))
             ->assertInertia(fn (Assert $page) => $page->where('orders.meta.total', 2));
         $this->actingAs($admin)->get(route('deliveries.index', ['view' => 'week', 'date' => '2026-11-12']))
-            ->assertInertia(fn (Assert $page) => $page->where('days', fn ($days) => collect($days)->sum(fn ($day) => count($day['deliveries'])) === 3));
+            // The strip loads a window of days; this week is its Monday to Sunday.
+            ->assertInertia(fn (Assert $page) => $page->where('days', fn ($days) => collect($days)
+                ->whereBetween('date', ['2026-11-09', '2026-11-15'])
+                ->sum(fn ($day) => count($day['deliveries'])) === 3));
     });
 });

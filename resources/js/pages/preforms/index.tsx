@@ -199,6 +199,7 @@ export default function PreformsIndex({
                                 value: 'cancelled',
                                 label: t('status.cancelled'),
                             },
+                            { value: 'all', label: t('preforms.all_tab') },
                             ...(can('preforms.delete')
                                 ? [
                                       {

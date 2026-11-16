@@ -13,6 +13,8 @@ type DeliveryDayColumnProps = {
     day: DeliveryDay;
     today: string;
     compact?: boolean;
+    /** Classes for the column itself (the strip sizes its columns). */
+    className?: string;
     /** The card being dragged, if any (it can come from another day). */
     drag: DeliveryDragState | null;
     onDragStart: (
@@ -44,6 +46,7 @@ export function DeliveryDayColumn({
     day,
     today,
     compact = false,
+    className,
     drag,
     onDragStart,
     onReorder,
@@ -54,6 +57,7 @@ export function DeliveryDayColumn({
     const isToday = day.date === today;
     const target = drag?.target?.date === day.date ? drag.target : null;
     const incoming = target !== null && drag?.from !== day.date;
+    const count = t('deliveries.count', { count: day.deliveries.length });
 
     const step = (id: number, direction: -1 | 1): void => {
         const from = ids.indexOf(id);
@@ -70,36 +74,67 @@ export function DeliveryDayColumn({
             aria-labelledby={`day-${day.date}`}
             data-delivery-day={day.date}
             className={cn(
-                'min-w-0 space-y-3 rounded-xl transition-[background-color,box-shadow] duration-150',
+                'flex min-w-0 flex-col gap-3 rounded-xl transition-[background-color,box-shadow] duration-150',
+                // Inset, so the strip's scroll box never clips the highlight.
                 incoming &&
                     target.allowed &&
-                    'bg-caramel-soft/60 ring-2 ring-primary ring-offset-4 ring-offset-background',
+                    'bg-caramel-soft/60 ring-2 ring-primary ring-inset',
                 incoming &&
                     !target.allowed &&
-                    'bg-danger-soft/60 ring-2 ring-danger/50 ring-offset-4 ring-offset-background',
+                    'bg-danger-soft/60 ring-2 ring-danger/50 ring-inset',
+                className,
             )}
         >
             <header
                 className={cn(
-                    'flex flex-wrap items-baseline gap-x-2 gap-y-1 border-b pb-2',
+                    'border-b pb-2',
+                    compact
+                        ? 'space-y-1'
+                        : 'flex flex-wrap items-baseline gap-x-2 gap-y-1',
                     isToday && 'border-primary',
                 )}
             >
-                <h2 id={`day-${day.date}`} className="text-sm font-semibold">
-                    {formatWeekday(day.date, locale)}{' '}
-                    <DateDisplay
-                        value={day.date}
-                        className="font-normal text-muted-foreground"
-                    />
-                </h2>
-                {isToday && (
-                    <StatusBadge variant="brand">
-                        {t('deliveries.today')}
-                    </StatusBadge>
+                <div className="flex min-h-6 min-w-0 items-center gap-2">
+                    <h2
+                        id={`day-${day.date}`}
+                        className="min-w-0 truncate text-sm font-semibold"
+                    >
+                        {formatWeekday(day.date, locale)}
+                        {!compact && (
+                            <>
+                                {' '}
+                                <DateDisplay
+                                    value={day.date}
+                                    className="font-normal text-muted-foreground"
+                                />
+                            </>
+                        )}
+                    </h2>
+                    {isToday && (
+                        <StatusBadge variant="brand">
+                            {t('deliveries.today')}
+                        </StatusBadge>
+                    )}
+                </div>
+                {compact ? (
+                    <div className="flex items-center justify-between gap-2">
+                        <DateDisplay
+                            value={day.date}
+                            className="text-xs text-muted-foreground"
+                        />
+                        <span
+                            title={count}
+                            aria-label={count}
+                            className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular"
+                        >
+                            {day.deliveries.length}
+                        </span>
+                    </div>
+                ) : (
+                    <span className="ms-auto text-xs text-muted-foreground tabular">
+                        {count}
+                    </span>
                 )}
-                <span className="ms-auto text-xs text-muted-foreground tabular">
-                    {t('deliveries.count', { count: day.deliveries.length })}
-                </span>
             </header>
 
             {incoming && (
@@ -118,7 +153,7 @@ export function DeliveryDayColumn({
             )}
 
             {day.deliveries.length === 0 ? (
-                <p className="rounded-xl border border-dashed px-3 py-6 text-center text-sm text-muted-foreground">
+                <p className="flex min-h-24 flex-1 items-center justify-center rounded-xl border border-dashed px-3 py-6 text-center text-sm text-balance text-muted-foreground">
                     {t('deliveries.empty_day')}
                 </p>
             ) : (

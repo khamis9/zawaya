@@ -16,6 +16,25 @@ use Illuminate\Database\Eloquent\Collection;
 class DeliverySchedule
 {
     /**
+     * The strip of days is loaded as a window around the day it starts on, so
+     * it can slide a while before more days are fetched.
+     */
+    public const int WINDOW_BEFORE = 14;
+
+    public const int WINDOW_DAYS = 42;
+
+    /**
+     * The days of the strip's window for a start day: some days before it, and
+     * more ahead than the strip can show at once.
+     *
+     * @return list<array{date: string, deliveries: Collection<int, Preform>}>
+     */
+    public static function window(string $start): array
+    {
+        return self::days(CarbonImmutable::parse($start)->subDays(self::WINDOW_BEFORE)->toDateString(), self::WINDOW_DAYS);
+    }
+
+    /**
      * Deliverable preforms of one day, in the day's order.
      *
      * @return Builder<Preform>

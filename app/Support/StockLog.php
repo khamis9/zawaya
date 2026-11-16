@@ -50,7 +50,7 @@ class StockLog
                 self::ALL => $query,
                 self::ARCHIVED => $query->onlyTrashed(),
                 default => $query->where('status', $status),
-            }, $statuses, default: StockStatus::InStock->value)
+            }, $statuses, default: StockStatus::InStock->value, searchDefault: self::ALL)
             ->perPage([12, 24, 48, 96], 24)
             ->views(['grid', 'table'], 'grid');
     }

@@ -754,3 +754,40 @@ export type MaintenanceRequest = {
     created_at: string;
     deleted_at: string | null;
 };
+
+/** The modules the top bar's search looks in (App\Support\GlobalSearch). */
+export type SearchGroupKey =
+    | 'preforms'
+    | 'customers'
+    | 'models'
+    | 'suppliers'
+    | 'production_orders'
+    | 'maintenance';
+
+/** One match: a whitelist of display fields, never prices. Which fields come depends on the module. */
+export type SearchItem = {
+    id: number;
+    title: string;
+    subtitle?: string | null;
+    /** Display form, "03 123 456". */
+    phone?: string | null;
+    /** Preform number, on production orders. */
+    number?: number;
+    /** A preform, production order or maintenance status. */
+    status?: string;
+    /** yyyy-MM-dd: the delivery date of a preform, the request date of maintenance. */
+    date?: string;
+    /** A model's category. */
+    category?: ProductCategory;
+    /** A model's thumbnail URL. */
+    photo?: string | null;
+    url: string;
+};
+
+export type SearchGroup = {
+    key: SearchGroupKey;
+    items: SearchItem[];
+    has_more: boolean;
+    /** The module's list with this search applied. */
+    see_all_url: string;
+};

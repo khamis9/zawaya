@@ -1,0 +1,48 @@
+import type { LucideIcon } from 'lucide-react';
+
+type StatCardProps = {
+    label: string;
+    hint: string;
+    icon: LucideIcon;
+    /** The figure, already formatted. */
+    value: string | number;
+    /** Money is Latin text and keeps its direction in Arabic. */
+    isMoney?: boolean;
+};
+
+/**
+ * One figure on the dashboard. In a `DashboardSection` the cards share the
+ * row: each is at least as wide as its basis and grows to fill what is left.
+ */
+export function StatCard({
+    label,
+    hint,
+    icon: Icon,
+    value,
+    isMoney = false,
+}: StatCardProps) {
+    return (
+        <li className="min-w-0 grow basis-48">
+            <dl className="flex h-full flex-col gap-4 rounded-xl border bg-card p-5 shadow-soft sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                    <dt className="text-sm font-medium text-muted-foreground">
+                        {label}
+                    </dt>
+                    <Icon
+                        aria-hidden="true"
+                        className="size-[1.125rem] shrink-0 text-caramel-ink"
+                        strokeWidth={1.75}
+                    />
+                </div>
+                <dd className="space-y-1">
+                    <span className="block font-heading text-4xl leading-none font-semibold text-caramel-ink tabular">
+                        {isMoney ? <bdi dir="ltr">{value}</bdi> : value}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">
+                        {hint}
+                    </span>
+                </dd>
+            </dl>
+        </li>
+    );
+}

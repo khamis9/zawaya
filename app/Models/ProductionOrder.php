@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\HasImages;
 use App\Enums\ProductionOrderStatus;
 use App\Enums\ProductionOrderType;
+use App\Support\SearchText;
 use Carbon\CarbonInterface;
 use Database\Factories\ProductionOrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -141,6 +142,37 @@ class ProductionOrder extends Model implements HasMedia
     public function scopeSent(Builder $query): void
     {
         $query->whereNotNull('sent_at');
+    }
+
+    /**
+     * By the preform's number ("#16") or its customer's name; the showroom can
+     * also search by phone, the factory view (which never sees phones) can't.
+     *
+     * @param  Builder<ProductionOrder>  $query
+     */
+    public function scopeMatching(Builder $query, string $term, bool $factoryView = false): void
+    {
+        $number = ltrim(SearchText::asciiDigits($term), '# ');
+
+        $query->whereHas('preform', function (Builder $preform) use ($term, $number, $factoryView): void {
+            $preform->where(function (Builder $preform) use ($term, $number, $factoryView): void {
+                $preform->whereHas('customer', function (Builder $customer) use ($term, $factoryView): void {
+                    if (! $factoryView) {
+                        $customer->search($term);
+
+                        return;
+                    }
+
+                    foreach (SearchText::words($term) as $word) {
+                        $customer->where('search_name', 'like', '%'.SearchText::escapeLike($word).'%');
+                    }
+                });
+
+                if (ctype_digit($number) && strlen($number) <= 18) {
+                    $preform->orWhere('number', (int) $number);
+                }
+            });
+        });
     }
 
     public function status(): ProductionOrderStatus

@@ -138,10 +138,9 @@ class FurnitureModel extends Model implements HasMedia
      */
     public function scopeSearch(Builder $query, ?string $term): void
     {
-        $text = SearchText::normalize($term);
-
-        if ($text !== '') {
-            $query->where('search_name', 'like', '%'.SearchText::escapeLike($text).'%');
+        // Every word must appear, in any order.
+        foreach (SearchText::words($term) as $word) {
+            $query->where('search_name', 'like', '%'.SearchText::escapeLike($word).'%');
         }
     }
 

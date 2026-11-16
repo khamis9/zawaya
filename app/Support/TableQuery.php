@@ -46,7 +46,7 @@ class TableQuery
     /** @var 'asc'|'desc' */
     private string $defaultDirection = 'asc';
 
-    /** @var array<string, array{apply: Closure(Builder<TModel>, string): mixed, allowed: list<string>|null, default: string|null}> */
+    /** @var array<string, array{apply: Closure(Builder<TModel>, string): mixed, allowed: list<string>|null, default: string|null, search_default: string|null}> */
     private array $filters = [];
 
     /** @var list<int> */
@@ -103,11 +103,13 @@ class TableQuery
      * @param  Closure(Builder<TModel>, string): mixed  $callback
      * @param  list<string>|null  $allowed  accepted values; null accepts any short string
      * @param  string|null  $default  applied when the URL doesn't set this filter (e.g. "on display")
+     * @param  string|null  $searchDefault  applied instead of the default while a search term is typed and the URL
+     *                                      doesn't set this filter (a search shouldn't be hidden by a default tab)
      * @return $this
      */
-    public function filter(string $key, Closure $callback, ?array $allowed = null, ?string $default = null): static
+    public function filter(string $key, Closure $callback, ?array $allowed = null, ?string $default = null, ?string $searchDefault = null): static
     {
-        $this->filters[$key] = ['apply' => $callback, 'allowed' => $allowed, 'default' => $default];
+        $this->filters[$key] = ['apply' => $callback, 'allowed' => $allowed, 'default' => $default, 'search_default' => $searchDefault];
 
         return $this;
     }
@@ -253,7 +255,7 @@ class TableQuery
             'sort' => $sort,
             'direction' => $direction,
             'filters' => $this->activeFilters(),
-            'filter_defaults' => array_filter(array_map(fn (array $filter): ?string => $filter['default'], $this->filters)),
+            'filter_defaults' => array_filter(array_map(fn (array $filter): ?string => $this->defaultOf($filter, $search !== ''), $this->filters)),
             'per_page' => in_array($perPage, $this->perPageOptions, true) ? $perPage : $this->defaultPerPage,
             'per_page_options' => $this->perPageOptions,
             'view' => $view !== null && in_array($view, $this->views, true) ? $view : $this->defaultView,
@@ -270,6 +272,7 @@ class TableQuery
         $input = $this->request->query('filter');
         $input = is_array($input) ? $input : [];
         $active = [];
+        $searching = trim((string) $this->stringInput('search')) !== '';
 
         foreach ($this->filters as $key => $filter) {
             $value = $input[$key] ?? null;
@@ -278,12 +281,23 @@ class TableQuery
 
             if ($accepted) {
                 $active[$key] = $value;
-            } elseif ($filter['default'] !== null) {
-                $active[$key] = $filter['default'];
+            } elseif (($default = $this->defaultOf($filter, $searching)) !== null) {
+                $active[$key] = $default;
             }
         }
 
         return $active;
+    }
+
+    /**
+     * The value a filter has when the URL doesn't set it: its default, or while
+     * a search is typed its search default (so a default tab can't hide a match).
+     *
+     * @param  array{default: string|null, search_default: string|null}  $filter
+     */
+    private function defaultOf(array $filter, bool $searching): ?string
+    {
+        return $searching && $filter['search_default'] !== null ? $filter['search_default'] : $filter['default'];
     }
 
     private function stringInput(string $key): ?string

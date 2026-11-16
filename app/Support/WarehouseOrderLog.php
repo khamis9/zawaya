@@ -49,7 +49,7 @@ class WarehouseOrderLog
                 self::IN_WAREHOUSE => $query->inWarehouse(),
                 self::WAITING => $query->notInWarehouse(),
                 default => $query,
-            }, [self::IN_WAREHOUSE, self::WAITING, self::ALL], default: self::IN_WAREHOUSE)
+            }, [self::IN_WAREHOUSE, self::WAITING, self::ALL], default: self::IN_WAREHOUSE, searchDefault: self::ALL)
             ->filter('area', fn (Builder $query, string $area) => $query->whereHas('customer', fn (Builder $customer) => $customer->where('area_id', (int) $area)), self::areaIds())
             ->dateRange('delivery_from', 'delivery_to', 'delivery_date')
             ->perPage([50, 100, 200], 50);

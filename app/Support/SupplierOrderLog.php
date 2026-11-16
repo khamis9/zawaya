@@ -54,7 +54,7 @@ class SupplierOrderLog
                 self::ALL => $query,
                 self::DELETED => $query->onlyTrashed(),
                 default => $query->where('status', $status),
-            }, $statuses, default: SupplierOrderStatus::Ordered->value)
+            }, $statuses, default: SupplierOrderStatus::Ordered->value, searchDefault: self::ALL)
             ->filter('supplier', fn (Builder $query, string $supplier) => $query->where('supplier_id', (int) $supplier), self::supplierIds())
             ->dateRange('from', 'to', 'ordered_on')
             ->perPage([25, 50, 100], 50);

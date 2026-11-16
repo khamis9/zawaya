@@ -1,11 +1,13 @@
 import { Link } from '@inertiajs/react';
 import { Deferred } from '@inertiajs/react';
 import { PackageSearch } from 'lucide-react';
+import { Fragment } from 'react';
 import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { listSeparator } from '@/lib/format';
 import { show } from '@/routes/supplier-orders';
 import type { PreformSupplierOrder } from '@/types';
 import { SupplierOrderStatusBadge } from './supplier-order-status-badge';
@@ -20,7 +22,7 @@ export function PreformSupplierOrders({
 }: {
     orders: PreformSupplierOrder[] | undefined;
 }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const { can } = useAuth();
 
     return (
@@ -50,7 +52,13 @@ export function PreformSupplierOrders({
                                         )}
                                     </p>
                                     <p className="text-sm text-muted-foreground">
-                                        <bdi>{order.items.join('، ')}</bdi>
+                                        {order.items.map((item, position) => (
+                                            <Fragment key={position}>
+                                                {position > 0 &&
+                                                    listSeparator(locale)}
+                                                <bdi>{item}</bdi>
+                                            </Fragment>
+                                        ))}
                                     </p>
                                 </div>
                                 <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">

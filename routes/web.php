@@ -11,6 +11,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\FurnitureModelController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\PaymentController;
@@ -40,6 +41,9 @@ Route::put('locale', [LocaleController::class, 'update'])
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    // The top bar's search. Every module's group is gated by its own view permission.
+    Route::get('search', GlobalSearchController::class)->middleware('throttle:120,1')->name('search');
 
     // Preforms. "Delete" hides a preform entered by mistake; there is no
     // permanent delete, because a preform number must never leave a gap.

@@ -56,7 +56,7 @@ class ShowroomDisplayController extends Controller
                 'all' => $query,
                 'archived' => $query->onlyTrashed(),
                 default => $query->where('status', $status),
-            }, $statuses, default: DisplayStatus::OnDisplay->value)
+            }, $statuses, default: DisplayStatus::OnDisplay->value, searchDefault: 'all')
             ->filter('category', fn (Builder $query, string $category) => $query->whereHas(
                 'furnitureModel',
                 fn (Builder $model) => $model->where('category', $category),

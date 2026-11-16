@@ -303,13 +303,18 @@ describe('the stock list', function () {
     test('searches name, colour, place and contents, and counts the units in stock', function () {
         StockItem::factory()->create(['name' => 'Corner sofa', 'quantity' => 2, 'color' => 'Beige', 'location' => 'Shelf 3', 'contents' => 'pouf']);
         StockItem::factory()->create(['name' => 'Dining table', 'quantity' => 4, 'color' => 'Walnut', 'location' => 'Back corner']);
-        StockItem::factory()->sold()->create(['quantity' => 10]);
+        $sold = StockItem::factory()->sold()->create(['name' => 'Velvet armchair', 'quantity' => 10]);
 
         foreach (['Corner sofa', 'beige', 'shelf', 'pouf'] as $term) {
             $this->actingAs(stockUser())
                 ->get(route('warehouse.stock.index', ['search' => $term]))
                 ->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('items.data.0.name', 'Corner sofa'));
         }
+
+        // A search isn't hidden by the in-stock default: it finds a sold item too.
+        $this->actingAs(stockUser())
+            ->get(route('warehouse.stock.index', ['search' => 'velvet']))
+            ->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('items.data.0.id', $sold->id));
 
         $this->actingAs(stockUser())
             ->get(route('warehouse.stock.index'))

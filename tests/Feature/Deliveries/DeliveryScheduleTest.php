@@ -61,18 +61,57 @@ describe('the schedule', function () {
         $this->actingAs($sales)->get(route('deliveries.index', ['date' => 'nonsense']))->assertInertia(fn (Assert $page) => $page->where('date', '2026-11-10'));
     });
 
-    test('the week view has seven days from Monday', function () {
+    test('the week view is a window of consecutive days around the day it starts on, not a Monday-to-Sunday week', function () {
         $thursday = deliveryPreform('2026-11-12');
-        deliveryPreform('2026-11-16');
+        $nextMonday = deliveryPreform('2026-11-16');
 
         $this->actingAs(deliverySales())
             ->get(route('deliveries.index', ['view' => 'week', 'date' => '2026-11-12']))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('view', 'week')
-                ->has('days', 7)
-                ->where('days.0.date', '2026-11-09')
-                ->where('days.6.date', '2026-11-15')
-                ->where('days.3.deliveries.0.id', $thursday->id));
+                // The date is the day the strip starts on; 14 days come before it, 27 after.
+                ->where('date', '2026-11-12')
+                ->has('days', DeliverySchedule::WINDOW_DAYS)
+                ->where('days.0.date', '2026-10-29')
+                ->where('days.14.date', '2026-11-12')
+                ->where('days.41.date', '2026-12-09')
+                ->where('days.14.deliveries.0.id', $thursday->id)
+                // Sunday and the Monday after it are in the same window, so a card can go from one to the other.
+                ->where('days.17.date', '2026-11-15')
+                ->where('days.18.date', '2026-11-16')
+                ->where('days.18.deliveries.0.id', $nextMonday->id));
+    });
+
+    test('the window follows the start day, whatever weekday it is', function () {
+        foreach (['2026-11-14', '2026-11-15', '2026-11-16', '2027-02-28'] as $start) {
+            $this->actingAs(deliverySales())
+                ->get(route('deliveries.index', ['view' => 'week', 'date' => $start]))
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('days.14.date', $start)
+                    ->has('days', DeliverySchedule::WINDOW_DAYS));
+        }
+    });
+
+    test('the day view still shows just the one day', function () {
+        deliveryPreform('2026-11-12');
+
+        $this->actingAs(deliverySales())
+            ->get(route('deliveries.index', ['view' => 'day', 'date' => '2026-11-12']))
+            ->assertInertia(fn (Assert $page) => $page->has('days', 1)->where('days.0.date', '2026-11-12'));
+    });
+
+    test('a delivery can be moved from a Sunday to the Monday after it, inside one window', function () {
+        $sunday = deliveryPreform('2026-11-15');
+        $sales = User::factory()->withRole(RoleName::Sales)->create();
+        $sales->givePermissionTo('deliveries.update');
+
+        $this->actingAs($sales)->put(route('deliveries.reschedule', $sunday), ['delivery_date' => '2026-11-16'])->assertRedirect();
+
+        expect($sunday->fresh()->delivery_date->toDateString())->toBe('2026-11-16');
+
+        $this->actingAs($sales)
+            ->get(route('deliveries.index', ['view' => 'week', 'date' => '2026-11-12']))
+            ->assertInertia(fn (Assert $page) => $page->where('days.18.deliveries.0.id', $sunday->id));
     });
 
     test('shows how many deliveries are overdue and since when', function () {

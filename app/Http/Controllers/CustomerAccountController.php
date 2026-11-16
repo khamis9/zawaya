@@ -40,7 +40,7 @@ class CustomerAccountController extends Controller
             ], default: 'remaining', direction: 'desc')
             ->filter('balance', fn (Builder $query, string $balance) => $balance === 'owing'
                 ? $query->whereRaw(CustomerBalances::REMAINING.' > 0')
-                : $query, ['owing', 'all'], default: 'owing')
+                : $query, ['owing', 'all'], default: 'owing', searchDefault: 'all')
             ->filter('area', fn (Builder $query, string $area) => $query->where('customers.area_id', (int) $area), $this->areaIds())
             ->filter('type', fn (Builder $query, string $type) => $query->where('customers.type', $type), CustomerType::values())
             ->filter('quiet', fn (Builder $query, string $days) => $query->where(fn (Builder $quiet) => $quiet
