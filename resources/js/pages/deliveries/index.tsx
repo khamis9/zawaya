@@ -7,6 +7,7 @@ import {
     TriangleAlert,
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { DeliveryDayColumn, moved } from '@/components/deliveries/delivery-day';
 import { DeliveryDialog } from '@/components/deliveries/delivery-dialogs';
@@ -473,17 +474,33 @@ export default function DeliveriesIndex({
                 )}
             </PageContainer>
 
-            {drag && (
-                <div
-                    aria-hidden="true"
-                    // Pointer coordinates are physical (from the left), in either direction.
-                    style={{ left: drag.x + 12, top: drag.y + 12 }}
-                    className="pointer-events-none fixed z-50 max-w-60 truncate rounded-lg border bg-popover px-3 py-2 text-sm font-medium shadow-lg"
-                >
-                    <span className="tabular">#{drag.delivery.number}</span>{' '}
-                    <bdi>{drag.delivery.customer_name}</bdi>
-                </div>
-            )}
+            {/* In a portal on <body>: the page sits inside an animated wrapper whose
+                transform would otherwise become this fixed chip's containing block. */}
+            {drag &&
+                createPortal(
+                    <div
+                        aria-hidden="true"
+                        // Pointer coordinates are physical (from the left), in either direction.
+                        style={
+                            // Near the right edge the chip flips to the pointer's left.
+                            drag.x + 12 + 240 >
+                            document.documentElement.clientWidth
+                                ? {
+                                      right:
+                                          document.documentElement.clientWidth -
+                                          drag.x +
+                                          12,
+                                      top: drag.y + 12,
+                                  }
+                                : { left: drag.x + 12, top: drag.y + 12 }
+                        }
+                        className="pointer-events-none fixed z-50 max-w-60 truncate rounded-lg border bg-popover px-3 py-2 text-sm font-medium shadow-lg"
+                    >
+                        <span className="tabular">#{drag.delivery.number}</span>{' '}
+                        <bdi>{drag.delivery.customer_name}</bdi>
+                    </div>,
+                    document.body,
+                )}
 
             <DeliveryDialog
                 kind={dialog?.kind ?? null}

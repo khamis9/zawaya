@@ -311,10 +311,10 @@ export default function RolesIndex({ roles, permissions }: RolesIndexProps) {
             {/* Save bar: appears once something changed. */}
             <div
                 className={cn(
-                    'sticky bottom-0 z-20 border-t bg-background/90 backdrop-blur-sm transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none',
+                    'sticky bottom-0 z-20 border-t bg-background/90 backdrop-blur-sm transition-[opacity,visibility] duration-200 ease-out motion-reduce:transition-none',
                     dirty.length > 0 || saving
-                        ? 'translate-y-0 opacity-100'
-                        : 'pointer-events-none translate-y-full opacity-0',
+                        ? 'visible opacity-100'
+                        : 'pointer-events-none invisible opacity-0',
                 )}
                 inert={dirty.length === 0 && !saving}
             >

@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { ArrowUpRight, Truck } from 'lucide-react';
+import { ArrowUpRight, Truck, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CatalogImage } from '@/components/images/catalog-image';
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/command';
 import {
     Dialog,
+    DialogClose,
     DialogContent,
     DialogDescription,
     DialogTitle,
@@ -230,6 +231,7 @@ export function SearchPalette({ open, onOpenChange }: SearchPaletteProps) {
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
                 aria-describedby={undefined}
+                showCloseButton={false}
                 className="top-[max(1rem,8svh)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
             >
                 <DialogTitle className="sr-only">
@@ -245,8 +247,18 @@ export function SearchPalette({ open, onOpenChange }: SearchPaletteProps) {
                         onValueChange={setQuery}
                         placeholder={t('search.placeholder')}
                         aria-label={t('search.label')}
-                        className="pe-10"
                         autoFocus
+                        trailing={
+                            <DialogClose
+                                // Compact to look at; the ::after widens the hit area to 44px on touch.
+                                className="relative -me-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-hidden transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/45 pointer-coarse:after:absolute pointer-coarse:after:-inset-2 pointer-coarse:after:content-['']"
+                            >
+                                <X aria-hidden="true" className="size-4" />
+                                <span className="sr-only">
+                                    {t('common.close')}
+                                </span>
+                            </DialogClose>
+                        }
                     />
 
                     <CommandList className="max-h-[min(26rem,calc(100svh-12rem))]">
