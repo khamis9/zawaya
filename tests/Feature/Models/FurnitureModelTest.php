@@ -281,18 +281,45 @@ describe('index', function () {
                 ->where('table.per_page', 24));
     });
 
-    test('shows "from" the lowest piece price for models sold by piece', function () {
+    test('a model sold by piece shows one price: the sum of its pieces, never "from"', function () {
         FurnitureModel::factory()->piecesOnly(['Table', 'Chair'])->create();
-        $chair = FurnitureModelPiece::query()->where('name', 'Chair')->sole();
-        $chair->update(['retail_price' => '99.00']);
-        FurnitureModelPiece::query()->where('name', 'Table')->update(['retail_price' => '900.00']);
+        FurnitureModelPiece::query()->where('name', 'Chair')->update(['retail_price' => '99.00', 'wholesale_price' => '80.00']);
+        FurnitureModelPiece::query()->where('name', 'Table')->update(['retail_price' => '900.00', 'wholesale_price' => null]);
 
         $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
             ->get(route('models.index', ['view' => 'table']))
             ->assertInertia(fn (Assert $page) => $page
                 ->where('models.data.0.set_retail_price', null)
-                ->where('models.data.0.from_price', '99.00')
+                ->where('models.data.0.price', '999.00')
+                // A piece without a wholesale price counts at its retail price.
+                ->where('models.data.0.wholesale_price', '980.00')
+                ->missing('models.data.0.from_price')
                 ->where('table.view', 'table'));
+    });
+
+    test('a model with a set price shows that price, whatever its pieces cost', function () {
+        FurnitureModel::factory()->withPieces(['Bed', 'Wardrobe'])->create(['set_retail_price' => '1500.00', 'set_wholesale_price' => null]);
+        FurnitureModelPiece::query()->where('name', 'Bed')->update(['retail_price' => '900.00']);
+        FurnitureModelPiece::query()->where('name', 'Wardrobe')->update(['retail_price' => '800.00']);
+
+        $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
+            ->get(route('models.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('models.data.0.price', '1500.00')
+                ->where('models.data.0.wholesale_price', '1500.00'));
+    });
+
+    test('the price sort uses the same figure', function () {
+        FurnitureModel::factory()->piecesOnly(['Table', 'Chair'])->create(['name' => 'By piece']);
+        FurnitureModelPiece::query()->update(['retail_price' => '600.00']);
+        FurnitureModel::factory()->create(['name' => 'By set', 'set_retail_price' => '1000.00']);
+
+        $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
+            ->get(route('models.index', ['sort' => 'price', 'direction' => 'desc']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('models.data.0.name', 'By piece')
+                ->where('models.data.0.price', '1200.00')
+                ->where('models.data.1.name', 'By set'));
     });
 });
 

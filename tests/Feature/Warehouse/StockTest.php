@@ -303,7 +303,7 @@ describe('the stock list', function () {
     test('searches name, colour, place and contents, and counts the units in stock', function () {
         StockItem::factory()->create(['name' => 'Corner sofa', 'quantity' => 2, 'color' => 'Beige', 'location' => 'Shelf 3', 'contents' => 'pouf']);
         StockItem::factory()->create(['name' => 'Dining table', 'quantity' => 4, 'color' => 'Walnut', 'location' => 'Back corner']);
-        $sold = StockItem::factory()->sold()->create(['name' => 'Velvet armchair', 'quantity' => 10]);
+        $sold = StockItem::factory()->sold()->create(['name' => 'Velvet armchair', 'quantity' => 10, 'color' => 'Grey']);
 
         foreach (['Corner sofa', 'beige', 'shelf', 'pouf'] as $term) {
             $this->actingAs(stockUser())

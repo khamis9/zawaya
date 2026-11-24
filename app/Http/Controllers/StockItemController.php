@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Catalog\ReturnStockToShowroom;
 use App\Actions\Warehouse\ChangeStockStatus;
 use App\Actions\Warehouse\SaveStockItem;
 use App\Enums\PermissionName;
 use App\Http\Requests\ChangeStockStatusRequest;
+use App\Http\Requests\ReturnToShowroomRequest;
 use App\Http\Requests\SaveStockItemRequest;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\StockItemResource;
@@ -15,6 +17,7 @@ use App\Support\StockLog;
 use App\Support\Toast;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -40,7 +43,7 @@ class StockItemController extends Controller
     {
         abort_if($item->trashed() && ! $this->canDelete($request), 404);
 
-        $item->load(['media', 'furnitureModel.media', 'soldPreform.customer', 'creator']);
+        $item->load(['media', 'furnitureModel.media', 'soldPreform.customer', 'creator', 'showroomDisplayItem.furnitureModel']);
 
         return Inertia::render('warehouse/stock/show', [
             'item' => new StockItemResource($item),
@@ -76,6 +79,27 @@ class StockItemController extends Controller
         ChangeStockStatus::handle($item, $status, (string) $request->validated('date'), $request->preformId(), $request->note());
 
         Toast::success('warehouse.stock.toasts.'.$status->value, ['name' => $item->name]);
+
+        return back();
+    }
+
+    /**
+     * Stock that came from the showroom floor goes back on display, and the
+     * stock item is marked removed. Needs permission over both sides.
+     */
+    public function returnToShowroom(ReturnToShowroomRequest $request, StockItem $item): RedirectResponse
+    {
+        abort_unless($request->user()?->can(PermissionName::ShowroomDisplayUpdate->value), 403);
+
+        $display = $item->showroomDisplayItem;
+
+        if ($display === null) {
+            throw ValidationException::withMessages(['status' => __('warehouse.stock.errors.cannot_return')]);
+        }
+
+        ReturnStockToShowroom::handle($item, $display, (string) $request->validated('date'), $request->note());
+
+        Toast::success('warehouse.stock.toasts.returned', ['name' => $item->name]);
 
         return back();
     }

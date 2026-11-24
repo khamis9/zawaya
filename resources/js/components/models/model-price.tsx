@@ -1,23 +1,25 @@
 import { Money } from '@/components/money';
-import { Trans } from '@/components/trans';
 import { useTranslation } from '@/hooks/use-translation';
-import { modelHeadlinePrice } from '@/lib/catalog';
+import { modelPrice } from '@/lib/catalog';
 import { cn } from '@/lib/utils';
-import type { FurnitureModel } from '@/types';
+import type { CustomerType, FurnitureModel } from '@/types';
 
 /**
- * A model's headline price: the full-set retail price, or "From $X" for
- * models sold by piece only.
+ * A model's one price: the set retail price, or the sum of its pieces'
+ * retail prices when it has no set price (never "From $X"). Pass
+ * `type="wholesale"` where wholesale prices are shown.
  */
 export function ModelPrice({
     model,
+    type = 'retail',
     className,
 }: {
     model: FurnitureModel;
+    type?: CustomerType;
     className?: string;
 }) {
     const { t } = useTranslation();
-    const { amount, from } = modelHeadlinePrice(model);
+    const amount = modelPrice(model, type);
 
     if (amount === null) {
         return (
@@ -34,14 +36,7 @@ export function ModelPrice({
 
     return (
         <span className={className}>
-            {from ? (
-                <Trans
-                    k="models.from_price"
-                    values={{ price: <Money amount={amount} /> }}
-                />
-            ) : (
-                <Money amount={amount} />
-            )}
+            <Money amount={amount} />
         </span>
     );
 }

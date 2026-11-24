@@ -7,6 +7,7 @@ use App\Models\MaintenanceRequest;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\Supplier;
+use App\Models\SupplierOrder;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 
@@ -224,14 +225,67 @@ describe('matching', function () {
 });
 
 describe('what stays private', function () {
-    test('no price, total, cost or balance reaches the results', function (RoleName $role) {
+    test('costs never reach the results, whoever searches', function (RoleName $role) {
         seedHaddadEverywhere();
         $body = $this->actingAs(searcher($role))->getJson(route('search', ['q' => 'haddad']))->assertOk()->getContent();
 
-        foreach (['1234.56', '1,234.56', '4321', '2468', 'price', 'cost', 'total', 'balance', 'remaining', 'paid'] as $leak) {
+        foreach (['2468', 'cost'] as $leak) {
             expect($body)->not->toContain($leak);
         }
     })->with([RoleName::Admin, RoleName::Sales, RoleName::Accounting, RoleName::Factory]);
+
+    test('money shows only where the viewer may see it', function (RoleName $role, array $expected) {
+        $records = seedHaddadEverywhere();
+        SupplierOrder::factory()->for($records['supplier'])->create(['total' => '777.00']);
+        $groups = searchGroups($this, searcher($role), 'haddad');
+
+        $money = fn (string $group): array => collect($groups[$group]['items'][0] ?? [])->only(['price', 'total', 'remaining', 'balance'])->all();
+
+        foreach (['preforms', 'customers', 'models', 'suppliers'] as $group) {
+            if (! isset($groups[$group])) {
+                continue;
+            }
+
+            expect($money($group))->toBe($expected[$group] ?? []);
+        }
+    })->with([
+        'admin sees every figure' => [RoleName::Admin, [
+            'preforms' => ['total' => '1234.56', 'remaining' => '1234.56'],
+            'customers' => ['balance' => '1234.56'],
+            'models' => ['price' => '4321.00'],
+            'suppliers' => ['balance' => '777.00'],
+        ]],
+        'sales sees preform and model figures, no balances' => [RoleName::Sales, [
+            'preforms' => ['total' => '1234.56', 'remaining' => '1234.56'],
+            'models' => ['price' => '4321.00'],
+        ]],
+        'accounting sees preform, customer balance, model and supplier balance' => [RoleName::Accounting, [
+            'preforms' => ['total' => '1234.56', 'remaining' => '1234.56'],
+            'customers' => ['balance' => '1234.56'],
+            'models' => ['price' => '4321.00'],
+            'suppliers' => ['balance' => '777.00'],
+        ]],
+        'the factory sees none' => [RoleName::Factory, []],
+    ]);
+
+    test('a user with preforms.view but the factory role gets no preform money', function () {
+        $records = seedHaddadEverywhere();
+        $user = searcher(RoleName::Factory);
+        $user->givePermissionTo('preforms.view');
+
+        $body = $this->actingAs($user)->getJson(route('search', ['q' => 'haddad']))->assertOk()->getContent();
+
+        expect($body)->not->toContain('1234.56')->not->toContain('"total"')->not->toContain('"remaining"')->not->toContain('"balance"');
+    });
+
+    test('a customer balance counts what was paid and leaves out cancelled preforms', function () {
+        $records = seedHaddadEverywhere();
+        Preform::factory()->for($records['customer'])->cancelled()->create(['total' => '500.00']);
+
+        $groups = searchGroups($this, searcher(RoleName::Admin), 'haddad');
+
+        expect($groups['customers']['items'][0]['balance'])->toBe('1234.56');
+    });
 
     test('the factory only finds orders that were sent, with no phone or preform link', function () {
         $records = seedHaddadEverywhere();

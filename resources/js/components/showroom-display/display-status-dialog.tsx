@@ -1,7 +1,10 @@
 import { router } from '@inertiajs/react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { Controller, useWatch } from 'react-hook-form';
 import * as z from 'zod';
+import { CustomerPicker } from '@/components/customers/customer-picker';
 import { DateField } from '@/components/form/date-field';
+import { PreformPicker } from '@/components/preforms/preform-picker';
 import { Button } from '@/components/ui/button';
 import {
     Dialog,
@@ -11,14 +14,25 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldLabel,
+} from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import type { TranslationKey } from '@/lib/i18n';
 import { todayIsoDate } from '@/lib/format';
-import { isoDate } from '@/lib/zod';
+import type { TranslationKey } from '@/lib/i18n';
+import { isoDate, pastIsoDate } from '@/lib/zod';
 import { status as statusRoute } from '@/routes/showroom-display';
-import type { DisplayStatus, ShowroomDisplayItem } from '@/types';
+import type {
+    Customer,
+    DisplayStatus,
+    PreformOption,
+    ShowroomDisplayItem,
+} from '@/types';
 
 const copy: Record<
     DisplayStatus,
@@ -35,6 +49,7 @@ const copy: Record<
         date: 'showroom_display.date_sold',
         action: 'showroom_display.mark_sold',
     },
+    // Stored as "removed"; the screens say "moved to warehouse".
     removed: {
         title: 'showroom_display.removed_title',
         description: 'showroom_display.removed_description',
@@ -49,11 +64,10 @@ const copy: Record<
     },
 };
 
-const schema = z.object({ date: isoDate() });
-
 /**
- * Mark a display item as sold or removed, or put it back on display, on a
- * date (today by default).
+ * Mark a display item as sold (to a customer, optionally on one of their
+ * preforms), move it to the warehouse, or put it back on display, on a date
+ * (today by default).
  */
 export function DisplayStatusDialog({
     item,
@@ -67,6 +81,10 @@ export function DisplayStatusDialog({
 }) {
     const { t } = useTranslation();
     const name = item.model?.name ?? '';
+    const backFromWarehouse =
+        status === 'on_display' &&
+        item.status === 'removed' &&
+        item.stock_item != null;
 
     return (
         <Dialog open={status !== null} onOpenChange={onOpenChange}>
@@ -78,7 +96,11 @@ export function DisplayStatusDialog({
                                 {t(copy[status].title, { name })}
                             </DialogTitle>
                             <DialogDescription>
-                                {t(copy[status].description)}
+                                {backFromWarehouse
+                                    ? t(
+                                          'showroom_display.back_from_warehouse_description',
+                                      )
+                                    : t(copy[status].description)}
                             </DialogDescription>
                         </DialogHeader>
                         <StatusForm
@@ -105,33 +127,158 @@ function StatusForm({
     const { t } = useTranslation();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
+    const selling = status === 'sold';
+
+    const schema = useMemo(
+        () =>
+            z
+                .object({
+                    date:
+                        status === 'removed'
+                            ? pastIsoDate(t('zod.date_future'))
+                            : isoDate(),
+                    customer: z.custom<Customer | null>(),
+                    preform: z.custom<PreformOption | null>(),
+                })
+                .superRefine((values, context) => {
+                    if (selling && !values.customer) {
+                        context.addIssue({
+                            code: 'custom',
+                            path: ['customer'],
+                            message: t('zod.required'),
+                        });
+                    }
+                }),
+        [selling, status, t],
+    );
+
     const form = useZodForm({
         schema,
-        defaultValues: { date: todayIsoDate() },
+        defaultValues: { date: todayIsoDate(), customer: null, preform: null },
     });
+
+    const customer = useWatch({
+        control: form.control,
+        name: 'customer',
+    }) as Customer | null;
 
     const submit = form.handleSubmit((data) =>
         router.put(
             statusRoute.url(item.id),
-            { status, date: data.date },
+            {
+                status,
+                date: data.date,
+                ...(selling
+                    ? {
+                          customer_id: data.customer?.id,
+                          preform_id: data.preform?.id ?? null,
+                      }
+                    : {}),
+            },
             {
                 preserveScroll: true,
                 preserveState: true,
                 onStart: () => setSubmitting(true),
                 onFinish: () => setSubmitting(false),
                 onSuccess: () => onDone(),
-                onError: (errors) => form.setServerErrors(errors),
+                onError: (errors) =>
+                    form.setServerErrors(
+                        Object.fromEntries(
+                            Object.entries(errors).map(([key, message]) => [
+                                key === 'customer_id'
+                                    ? 'customer'
+                                    : key === 'preform_id'
+                                      ? 'preform'
+                                      : key,
+                                message,
+                            ]),
+                        ),
+                    ),
             },
         ),
     );
 
     return (
         <>
-            <form id={formId} onSubmit={submit} noValidate>
+            <form
+                id={formId}
+                onSubmit={submit}
+                noValidate
+                className="grid gap-4"
+            >
+                {selling && (
+                    <>
+                        <Controller
+                            control={form.control}
+                            name="customer"
+                            render={({ field, fieldState }) => (
+                                <Field data-invalid={fieldState.invalid}>
+                                    <FieldLabel htmlFor={`${formId}-customer`}>
+                                        {t('showroom_display.sold_to')}
+                                        <span
+                                            aria-hidden="true"
+                                            className="text-caramel-ink"
+                                        >
+                                            *
+                                        </span>
+                                    </FieldLabel>
+                                    <CustomerPicker
+                                        id={`${formId}-customer`}
+                                        value={field.value as Customer | null}
+                                        onChange={(next) => {
+                                            field.onChange(next);
+
+                                            // The preform is always one of this customer's.
+                                            form.setValue('preform', null);
+                                        }}
+                                        onBlur={field.onBlur}
+                                        invalid={fieldState.invalid}
+                                        required
+                                    />
+                                    <FieldError errors={[fieldState.error]} />
+                                </Field>
+                            )}
+                        />
+                        {customer && (
+                            <Controller
+                                control={form.control}
+                                name="preform"
+                                render={({ field, fieldState }) => (
+                                    <Field data-invalid={fieldState.invalid}>
+                                        <FieldLabel
+                                            htmlFor={`${formId}-preform`}
+                                        >
+                                            {`${t('fields.preform')} (${t('common.optional')})`}
+                                        </FieldLabel>
+                                        <PreformPicker
+                                            id={`${formId}-preform`}
+                                            customerId={customer.id}
+                                            value={
+                                                field.value as PreformOption | null
+                                            }
+                                            onChange={field.onChange}
+                                            onBlur={field.onBlur}
+                                            invalid={fieldState.invalid}
+                                        />
+                                        <FieldDescription>
+                                            {t(
+                                                'showroom_display.sold_preform_hint',
+                                            )}
+                                        </FieldDescription>
+                                        <FieldError
+                                            errors={[fieldState.error]}
+                                        />
+                                    </Field>
+                                )}
+                            />
+                        )}
+                    </>
+                )}
                 <DateField
                     control={form.control}
                     name="date"
                     label={t(copy[status].date)}
+                    max={status === 'removed' ? todayIsoDate() : undefined}
                     required
                 />
             </form>

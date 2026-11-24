@@ -38,9 +38,7 @@ export type SuggestedPiece = {
  * The usual pieces per category, offered when a model has none yet. Names are
  * inserted in the user's language and stay editable.
  */
-export const SUGGESTED_PIECES: Partial<
-    Record<ProductCategory, SuggestedPiece[]>
-> = {
+const CATEGORY_PIECES: Partial<Record<ProductCategory, SuggestedPiece[]>> = {
     living_rooms: LIVING_ROOM_SIZES.map((size) => ({
         name: `models.suggested.${size}` as TranslationKey,
         size_type: size,
@@ -57,22 +55,68 @@ export const SUGGESTED_PIECES: Partial<
     })),
 };
 
+/** Offered with every category, whatever it is. */
+const COMMON_PIECES: SuggestedPiece[] = (['pouf', 'chairs'] as const).map(
+    (piece) => ({
+        name: `models.suggested.${piece}` as TranslationKey,
+        size_type: null,
+    }),
+);
+
 /**
- * The price shown for a model: the full-set retail price, else the lowest
- * piece price ("From $X"), else nothing.
+ * The suggested pieces for a category: its own usual pieces, then the ones
+ * every category gets (pouf, chairs), without repeating a name. Living-room
+ * pieces still need a size, so "Chairs" there asks for one.
  */
-export function modelHeadlinePrice(model: FurnitureModel): {
-    amount: string | null;
-    from: boolean;
-} {
-    if (model.set_retail_price !== null) {
-        return { amount: model.set_retail_price, from: false };
+export function suggestedPiecesFor(
+    category: ProductCategory | null,
+): SuggestedPiece[] {
+    const own = category ? (CATEGORY_PIECES[category] ?? []) : [];
+    const known = new Set(own.map((piece) => piece.name));
+
+    return [...own, ...COMMON_PIECES.filter((piece) => !known.has(piece.name))];
+}
+
+/**
+ * The one price a model shows: the set price, or the sum of all its pieces'
+ * prices when it has no set price. Never a "from" price. Wholesale falls back
+ * to retail (the set price, and per piece), like the server's
+ * FurnitureModel::retailPrice() / wholesalePrice(); the server's figure is
+ * used when it was sent.
+ */
+export function modelPrice(
+    model: FurnitureModel,
+    type: CustomerType,
+): string | null {
+    const sent = type === 'wholesale' ? model.wholesale_price : model.price;
+
+    if (sent !== undefined) {
+        return sent;
     }
 
-    return {
-        amount: model.from_price ?? null,
-        from: (model.from_price ?? null) !== null,
-    };
+    const set = priceFor(
+        model.set_retail_price,
+        model.set_wholesale_price,
+        type,
+    );
+
+    if (set !== null) {
+        return set;
+    }
+
+    let cents = 0;
+    let any = false;
+
+    for (const piece of model.pieces ?? []) {
+        const price = priceFor(piece.retail_price, piece.wholesale_price, type);
+
+        if (price !== null) {
+            cents += Math.round(Number(price) * 100);
+            any = true;
+        }
+    }
+
+    return any ? (cents / 100).toFixed(2) : null;
 }
 
 /**

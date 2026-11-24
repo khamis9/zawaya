@@ -5,7 +5,9 @@ namespace App\Models;
 use App\Concerns\HasPhoto;
 use App\Enums\CustomerType;
 use App\Enums\ProductCategory;
+use App\Support\Money;
 use App\Support\SearchText;
+use Closure;
 use Database\Factories\FurnitureModelFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -163,13 +165,36 @@ class FurnitureModel extends Model implements HasMedia
     }
 
     /**
-     * The lowest piece retail price, for "From $X" when there is no set price.
+     * The one retail price a model shows everywhere: the set retail price, or
+     * the sum of all its pieces' retail prices when it has none. Never a
+     * "from" price. Needs the pieces loaded.
      */
-    public function lowestPieceRetailPrice(): ?string
+    public function retailPrice(): ?string
     {
-        $prices = $this->pieces->pluck('retail_price')->filter(fn (?string $price): bool => $price !== null);
+        return $this->set_retail_price
+            ?? $this->sumOfPieces(fn (FurnitureModelPiece $piece): ?string => $piece->retail_price);
+    }
 
-        return $prices->isEmpty() ? null : $prices->sortBy(fn (string $price): float => (float) $price)->first();
+    /**
+     * The same rule for wholesale: the set wholesale price, else the set
+     * retail price, else the sum of the pieces' wholesale prices (a piece
+     * without one counts at its retail price).
+     */
+    public function wholesalePrice(): ?string
+    {
+        return $this->set_wholesale_price
+            ?? $this->set_retail_price
+            ?? $this->sumOfPieces(fn (FurnitureModelPiece $piece): ?string => $piece->wholesale_price ?? $piece->retail_price);
+    }
+
+    /**
+     * @param  Closure(FurnitureModelPiece): ?string  $price
+     */
+    private function sumOfPieces(Closure $price): ?string
+    {
+        $prices = $this->pieces->map($price)->filter(fn (?string $amount): bool => $amount !== null);
+
+        return $prices->isEmpty() ? null : Money::fromCents($prices->sum(fn (string $amount): int => Money::toCents($amount)));
     }
 
     /**

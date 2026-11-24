@@ -212,7 +212,7 @@ const sampleModel: FurnitureModel = {
     description: null,
     set_retail_price: null,
     set_wholesale_price: null,
-    from_price: '650.00',
+    price: '650.00',
     is_active: true,
     photo: null,
     created_at: '2026-11-07T09:00:00+00:00',

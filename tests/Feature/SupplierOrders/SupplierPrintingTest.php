@@ -18,6 +18,22 @@ function spUser(RoleName $role = RoleName::Accounting): User
     return User::factory()->withRole($role)->create();
 }
 
+describe('the contact person', function () {
+    test('is printed on the orders log and the statement', function () {
+        $supplier = Supplier::factory()->create(['name' => 'Aleppo Fabrics', 'contact_person' => 'Samir Khoury']);
+        SupplierOrder::factory()->for($supplier)->create(['total' => '100.00']);
+
+        $this->actingAs(spUser())->get(route('print.supplier-orders-log'))->assertOk()->assertSee('Samir Khoury');
+        $this->actingAs(spUser())->get(route('print.supplier-statement', $supplier))->assertOk()->assertSee('Samir Khoury')->assertSee(__('print.contact_person'));
+    });
+
+    test('is left out of the statement when there is none', function () {
+        $supplier = Supplier::factory()->create(['contact_person' => null]);
+
+        $this->actingAs(spUser())->get(route('print.supplier-statement', $supplier))->assertOk()->assertDontSee(__('print.contact_person'));
+    });
+});
+
 describe('the supplier orders log', function () {
     test('prints the paper form\'s columns in landscape, Arabic by default', function () {
         $customer = Customer::factory()->create(['name' => 'Rima Haddad']);

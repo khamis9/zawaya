@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CatalogImage } from '@/components/images/catalog-image';
 import { DateDisplay } from '@/components/date-display';
+import { Money } from '@/components/money';
 import { MaintenanceStatusBadge } from '@/components/maintenance/maintenance-status-badge';
 import { ProductionOrderStatusBadge } from '@/components/production-orders/production-order-status-badge';
 import { StatusBadge } from '@/components/status-badge';
@@ -84,6 +85,18 @@ function describe(
                                 <DateDisplay value={item.date} />
                             </span>
                         ) : null,
+                        item.total !== undefined ? (
+                            <span>
+                                {t('fields.total')}{' '}
+                                <Money amount={item.total} />
+                            </span>
+                        ) : null,
+                        item.remaining !== undefined ? (
+                            <span>
+                                {t('fields.remaining')}{' '}
+                                <Money amount={item.remaining} />
+                            </span>
+                        ) : null,
                     ]}
                 </Line>
             );
@@ -101,7 +114,10 @@ function describe(
         case 'models':
             return (
                 <Line>
-                    {[item.category ? t(`categories.${item.category}`) : null]}
+                    {[
+                        item.category ? t(`categories.${item.category}`) : null,
+                        item.price ? <Money amount={item.price} /> : null,
+                    ]}
                 </Line>
             );
         case 'maintenance':
@@ -114,7 +130,20 @@ function describe(
                 </Line>
             );
         default:
-            return <Line>{[subtitle, phone]}</Line>;
+            return (
+                <Line>
+                    {[
+                        subtitle,
+                        phone,
+                        item.balance !== undefined ? (
+                            <span>
+                                {t('search.balance')}{' '}
+                                <Money amount={item.balance} />
+                            </span>
+                        ) : null,
+                    ]}
+                </Line>
+            );
     }
 }
 

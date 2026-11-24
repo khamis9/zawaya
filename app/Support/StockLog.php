@@ -30,7 +30,7 @@ class StockLog
             $statuses[] = self::ARCHIVED;
         }
 
-        return TableQuery::for(StockItem::query()->with(['media', 'furnitureModel.media', 'soldPreform.customer']), $request)
+        return TableQuery::for(StockItem::query()->with(['media', 'furnitureModel.media', 'soldPreform.customer', 'showroomDisplayItem.furnitureModel']), $request)
             ->search(function (Builder $query, string $term): void {
                 $like = '%'.SearchText::escapeLike(trim($term)).'%';
 

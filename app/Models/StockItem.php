@@ -33,6 +33,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property Carbon|null $status_changed_on
  * @property int|null $sold_preform_id
  * @property string|null $status_note
+ * @property int|null $showroom_display_item_id
  * @property int|null $created_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
@@ -40,6 +41,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read FurnitureModel|null $furnitureModel
  * @property-read Preform|null $soldPreform
  * @property-read User|null $creator
+ * @property-read ShowroomDisplayItem|null $showroomDisplayItem
  */
 #[Fillable(['furniture_model_id', 'name', 'quantity', 'contents', 'color', 'stocked_on', 'location', 'notes'])]
 class StockItem extends Model implements HasMedia
@@ -95,6 +97,17 @@ class StockItem extends Model implements HasMedia
     public function soldPreform(): BelongsTo
     {
         return $this->belongsTo(Preform::class, 'sold_preform_id')->withTrashed();
+    }
+
+    /**
+     * The showroom display item this stock came from, when it moved to the
+     * warehouse from the floor.
+     *
+     * @return BelongsTo<ShowroomDisplayItem, $this>
+     */
+    public function showroomDisplayItem(): BelongsTo
+    {
+        return $this->belongsTo(ShowroomDisplayItem::class)->withTrashed();
     }
 
     /**

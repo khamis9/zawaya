@@ -2,6 +2,7 @@
 
 namespace App\Actions\Warehouse;
 
+use App\Enums\DisplayStatus;
 use App\Enums\PreformStatus;
 use App\Enums\StockStatus;
 use App\Models\Preform;
@@ -25,6 +26,11 @@ class ChangeStockStatus
 
             if ($fresh->trashed() || ($target === StockStatus::InStock) === ($fresh->status === StockStatus::InStock)) {
                 throw ValidationException::withMessages(['status' => __('warehouse.stock.errors.invalid_status_change')]);
+            }
+
+            // Stock that came from the floor can't be back in stock while its display item is on display again.
+            if ($target === StockStatus::InStock && $fresh->showroomDisplayItem?->status === DisplayStatus::OnDisplay) {
+                throw ValidationException::withMessages(['status' => __('warehouse.stock.errors.on_display')]);
             }
 
             if ($target !== StockStatus::InStock && $date < $fresh->stocked_on->toDateString()) {

@@ -33,8 +33,9 @@ class FurnitureModelResource extends JsonResource
                 (bool) $request->user()?->can(PermissionName::ModelsViewCost->value),
                 fn () => $this->set_cost_price,
             ),
-            // "From $X" when the model is only sold by piece.
-            'from_price' => $this->whenLoaded('pieces', fn () => $this->lowestPieceRetailPrice()),
+            // The one price shown everywhere: the set price, else the sum of the pieces.
+            'price' => $this->whenLoaded('pieces', fn () => $this->retailPrice()),
+            'wholesale_price' => $this->whenLoaded('pieces', fn () => $this->wholesalePrice()),
             'pieces' => FurnitureModelPieceResource::collection($this->whenLoaded('pieces')),
             'pieces_count' => $this->whenCounted('pieces'),
             'is_active' => $this->is_active,

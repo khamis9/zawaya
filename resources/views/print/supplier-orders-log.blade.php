@@ -41,7 +41,12 @@
             <tr>
                 <td>@if ($order->customer)<bdi>{{ $order->customer->name }}</bdi>@endif</td>
                 <td><span class="num">{{ PrintFormat::date($order->ordered_on) }}</span></td>
-                <td><bdi>{{ $order->supplier->name }}</bdi></td>
+                <td>
+                    <bdi>{{ $order->supplier->name }}</bdi>
+                    @if (filled($order->supplier->contact_person))
+                        <div class="line-sub"><bdi>{{ $order->supplier->contact_person }}</bdi></div>
+                    @endif
+                </td>
                 <td>
                     @if ($order->receiptDate())
                         <span class="num">{{ PrintFormat::date($order->receiptDate()) }}</span>

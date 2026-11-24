@@ -17,7 +17,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import type { TranslationKey } from '@/lib/i18n';
 import { todayIsoDate } from '@/lib/format';
-import { isoDate } from '@/lib/zod';
+import { isoDate, pastIsoDate } from '@/lib/zod';
 import { status as statusRoute } from '@/routes/maintenance';
 import type { MaintenanceRequest, MaintenanceStatus } from '@/types';
 
@@ -116,12 +116,16 @@ function StatusForm({
     const schema = useMemo(
         () =>
             z.object({
-                date: text.date ? isoDate() : z.string(),
+                date: text.date
+                    ? status === 'done'
+                        ? pastIsoDate(t('zod.date_future'))
+                        : isoDate()
+                    : z.string(),
                 note: text.note
                     ? z.string().trim().min(1, t('zod.required')).max(2000)
                     : z.string().trim().max(2000),
             }),
-        [t, text.date, text.note],
+        [t, status, text.date, text.note],
     );
 
     const form = useZodForm({
@@ -168,6 +172,7 @@ function StatusForm({
                         name="date"
                         label={t(text.date)}
                         min={request.requested_on}
+                        max={status === 'done' ? todayIsoDate() : undefined}
                         required
                     />
                 )}

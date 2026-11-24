@@ -49,8 +49,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // permanent delete, because a preform number must never leave a gap.
     Route::controller(PreformController::class)->prefix('preforms')->name('preforms.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::PreformsView)->name('index');
-        // The preform picker (supplier orders, stock sales and maintenance requests point at a preform).
-        Route::get('search', 'search')->permission([PermissionName::PreformsView, PermissionName::WarehouseUpdate, PermissionName::MaintenanceCreate, PermissionName::MaintenanceUpdate])->name('search');
+        // The preform picker (supplier orders, stock sales, sold display items and maintenance requests point at a preform).
+        Route::get('search', 'search')->permission([PermissionName::PreformsView, PermissionName::WarehouseUpdate, PermissionName::MaintenanceCreate, PermissionName::MaintenanceUpdate, PermissionName::ShowroomDisplayUpdate])->name('search');
         Route::get('create', 'create')->permission(PermissionName::PreformsCreate)->name('create');
         Route::post('/', 'store')->permission(PermissionName::PreformsCreate)->name('store');
         Route::get('{preform}', 'show')->withTrashed()->permission(PermissionName::PreformsView)->name('show');
@@ -136,6 +136,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('{item}', 'show')->withTrashed()->permission(PermissionName::WarehouseView)->name('show');
         Route::put('{item}', 'update')->permission(PermissionName::WarehouseUpdate)->name('update');
         Route::put('{item}/status', 'status')->permission(PermissionName::WarehouseUpdate)->name('status');
+        Route::put('{item}/return-to-showroom', 'returnToShowroom')->permission(PermissionName::WarehouseUpdate)->name('return-to-showroom');
         Route::delete('{item}', 'destroy')->permission(PermissionName::WarehouseDelete)->name('destroy');
         Route::put('{item}/restore', 'restore')->withTrashed()->permission(PermissionName::WarehouseDelete)->name('restore');
         Route::delete('{item}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
@@ -217,7 +218,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // purged by an admin only.
     Route::controller(CustomerController::class)->prefix('customers')->name('customers.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::CustomersView)->name('index');
-        Route::get('search', 'search')->permission([PermissionName::CustomersView, PermissionName::PreformsCreate, PermissionName::PreformsUpdate, PermissionName::MaintenanceCreate, PermissionName::MaintenanceUpdate])->name('search');
+        Route::get('search', 'search')->permission([PermissionName::CustomersView, PermissionName::PreformsCreate, PermissionName::PreformsUpdate, PermissionName::MaintenanceCreate, PermissionName::MaintenanceUpdate, PermissionName::ShowroomDisplayUpdate])->name('search');
         Route::get('phone-check', 'phoneCheck')->permission(PermissionName::CustomersView)->name('phone-check');
         Route::post('/', 'store')->permission(PermissionName::CustomersCreate)->name('store');
         Route::get('{customer}', 'show')->withTrashed()->permission(PermissionName::CustomersView)->name('show');

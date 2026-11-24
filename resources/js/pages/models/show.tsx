@@ -16,6 +16,7 @@ import { CatalogImage } from '@/components/images/catalog-image';
 import { ImageLightbox } from '@/components/images/image-lightbox';
 import { InfoCard, InfoItem } from '@/components/info-card';
 import { CardGrid } from '@/components/models/model-card';
+import { ModelPrice } from '@/components/models/model-price';
 import { ModelSheet } from '@/components/models/model-sheet';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
@@ -225,11 +226,25 @@ export default function ModelShow({
                                     )}
                                 </>
                             ) : (
-                                <InfoItem label={t('models.sold_as_set')}>
-                                    <span className="text-muted-foreground">
-                                        {t('models.not_sold_as_set')}
-                                    </span>
-                                </InfoItem>
+                                <>
+                                    <InfoItem
+                                        label={`${t('models.price_of_pieces')} · ${t('fields.retail_price')}`}
+                                    >
+                                        <ModelPrice
+                                            model={model}
+                                            className="text-2xl font-semibold"
+                                        />
+                                    </InfoItem>
+                                    <InfoItem
+                                        label={t('fields.wholesale_price')}
+                                    >
+                                        <ModelPrice
+                                            model={model}
+                                            type="wholesale"
+                                            className="text-base font-medium"
+                                        />
+                                    </InfoItem>
+                                </>
                             )}
                         </InfoCard>
 

@@ -79,6 +79,9 @@ const eventKeys: Record<string, TranslationKey> = {
     warehouse_received: 'activity.events.warehouse_received',
     warehouse_receipt_updated: 'activity.events.warehouse_receipt_updated',
     warehouse_receipt_undone: 'activity.events.warehouse_receipt_undone',
+    moved_to_warehouse: 'activity.events.moved_to_warehouse',
+    moved_from_showroom: 'activity.events.moved_from_showroom',
+    returned_to_showroom: 'activity.events.returned_to_showroom',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -100,6 +103,9 @@ const eventIcons: Record<string, LucideIcon> = {
     warehouse_received: Warehouse,
     warehouse_receipt_updated: Pencil,
     warehouse_receipt_undone: Undo2,
+    moved_to_warehouse: Warehouse,
+    moved_from_showroom: Warehouse,
+    returned_to_showroom: Undo2,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -199,6 +205,10 @@ const fieldLabels: Record<string, TranslationKey> = {
     visit_on: 'fields.visit_date',
     completed_on: 'fields.completed_on',
     handled_by: 'fields.handled_by',
+    sold_customer_id: 'showroom_display.sold_to',
+    sold_preform_id: 'fields.preform',
+    stock_item_id: 'showroom_display.stock_item',
+    showroom_display_item_id: 'warehouse.stock.display_item',
 };
 
 /** Full-set prices of a catalog model ("Full set · Retail price"). */
@@ -259,6 +269,7 @@ function presentValue(
     field: string,
     value: unknown,
     separator: string,
+    subjectType?: ActivitySubjectType,
 ): string | null {
     if (value === null || value === undefined || value === '') {
         return null;
@@ -285,7 +296,7 @@ function presentValue(
                     : 'showroom_display.pieces',
             );
         case 'status':
-            return statusLabel(t, plainText(value));
+            return statusLabel(t, plainText(value), subjectType);
         case 'preform_status':
             return t(`status.${value as PreformStatus}`);
         case 'method':
@@ -328,7 +339,17 @@ function presentValue(
 }
 
 /** A status from any module: supplier orders, maintenance, stock or the showroom display. */
-function statusLabel(t: TranslateFn, status: string): string {
+function statusLabel(
+    t: TranslateFn,
+    status: string,
+    subjectType?: ActivitySubjectType,
+): string {
+    // Stock that is "removed" was taken out of stock; a display item that is
+    // "removed" moved to the warehouse.
+    if (subjectType === 'stock_item' && ['sold', 'removed'].includes(status)) {
+        return t(`warehouse.stock.statuses.${status as 'sold' | 'removed'}`);
+    }
+
     switch (status) {
         case 'ordered':
         case 'received':
@@ -419,7 +440,13 @@ function ChangeValue({
     );
 }
 
-function Change({ change }: { change: ActivityChange }) {
+function Change({
+    change,
+    subjectType,
+}: {
+    change: ActivityChange;
+    subjectType?: ActivitySubjectType;
+}) {
     const { t, locale } = useTranslation();
     const separator = listSeparator(locale);
 
@@ -471,8 +498,20 @@ function Change({ change }: { change: ActivityChange }) {
     const label = change.piece
         ? `${change.piece} · ${fieldLabel(t, change.field)}`
         : fieldLabel(t, change.field);
-    const before = presentValue(t, change.field, change.old, separator);
-    const after = presentValue(t, change.field, change.new, separator);
+    const before = presentValue(
+        t,
+        change.field,
+        change.old,
+        separator,
+        subjectType,
+    );
+    const after = presentValue(
+        t,
+        change.field,
+        change.new,
+        separator,
+        subjectType,
+    );
 
     return (
         <li>
@@ -654,6 +693,7 @@ function Entry({
                             <Change
                                 key={`${change.piece ?? ''}:${change.field}:${position}`}
                                 change={change}
+                                subjectType={entry.subject?.type}
                             />
                         ))}
                     </ul>

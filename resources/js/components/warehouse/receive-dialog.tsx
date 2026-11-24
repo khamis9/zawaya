@@ -16,7 +16,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { todayIsoDate } from '@/lib/format';
-import { isoDate } from '@/lib/zod';
+import { pastIsoDate } from '@/lib/zod';
 import { store } from '@/routes/warehouse/receipt';
 
 /** What the dialog needs of a preform: its number, order date and any receipt already recorded. */
@@ -92,7 +92,7 @@ function ReceiveForm({
     const [submitting, setSubmitting] = useState(false);
     const form = useZodForm({
         schema: z.object({
-            received_on: isoDate(),
+            received_on: pastIsoDate(t('zod.date_future')),
             note: z.string().trim().max(2000),
         }),
         defaultValues: {
@@ -129,6 +129,7 @@ function ReceiveForm({
                     name="received_on"
                     label={t('fields.received_on')}
                     min={order.order_date}
+                    max={todayIsoDate()}
                     required
                 />
                 <TextareaField

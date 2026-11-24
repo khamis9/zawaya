@@ -17,7 +17,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { todayIsoDate } from '@/lib/format';
-import { isoDate } from '@/lib/zod';
+import { pastIsoDate } from '@/lib/zod';
 import { cancel, received } from '@/routes/supplier-orders';
 import type { SupplierOrder } from '@/types';
 
@@ -101,7 +101,7 @@ function ReceiveForm({
     const { t } = useTranslation();
     const [submitting, setSubmitting] = useState(false);
     const form = useZodForm({
-        schema: z.object({ received_on: isoDate() }),
+        schema: z.object({ received_on: pastIsoDate(t('zod.date_future')) }),
         defaultValues: { received_on: todayIsoDate() },
     });
 

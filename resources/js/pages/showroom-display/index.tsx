@@ -134,10 +134,20 @@ export default function ShowroomDisplayIndex({
                 column.accessor('status', {
                     header: t('fields.status'),
                     cell: ({ row }) => (
-                        <DisplayStatusBadge
-                            status={row.original.status}
-                            archived={row.original.deleted_at !== null}
-                        />
+                        <div className="flex flex-col items-start gap-1">
+                            <DisplayStatusBadge
+                                status={row.original.status}
+                                archived={row.original.deleted_at !== null}
+                            />
+                            {row.original.status === 'sold' &&
+                                row.original.sold_customer && (
+                                    <span className="text-xs text-muted-foreground">
+                                        <bdi>
+                                            {row.original.sold_customer.name}
+                                        </bdi>
+                                    </span>
+                                )}
+                        </div>
                     ),
                     meta: { hideBelow: 'sm' },
                 }),

@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Enums\DisplayStatus;
 use App\Enums\SaleUnit;
+use App\Models\Customer;
 use App\Models\FurnitureModel;
 use App\Models\ShowroomDisplayItem;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -37,6 +38,7 @@ class ShowroomDisplayItemFactory extends Factory
         return $this->state(fn (array $attributes) => [
             'status' => DisplayStatus::Sold,
             'status_changed_on' => now()->subDays(2)->toDateString(),
+            'sold_customer_id' => Customer::factory(),
         ]);
     }
 

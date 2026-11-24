@@ -67,8 +67,13 @@ export type FurnitureModel = {
     set_retail_price: string | null;
     set_wholesale_price: string | null;
     set_cost_price?: string | null;
-    /** Lowest piece retail price ("From $X"). */
-    from_price?: string | null;
+    /**
+     * The one price shown everywhere: the set retail price, else the sum of
+     * the pieces' retail prices. Only sent with the pieces.
+     */
+    price?: string | null;
+    /** The same rule for wholesale (falls back to retail). */
+    wholesale_price?: string | null;
     pieces?: FurnitureModelPiece[];
     pieces_count?: number;
     is_active: boolean;
@@ -104,6 +109,11 @@ export type ShowroomDisplayItem = {
     displayed_on: string;
     status: DisplayStatus;
     status_changed_on: string | null;
+    /** Who bought it (and on which preform), once sold. */
+    sold_customer?: Reference | null;
+    sold_preform?: { id: number; number: number } | null;
+    /** The ready-stock item made when it moved to the warehouse ("removed"). */
+    stock_item?: { id: number; name: string; status: StockStatus } | null;
     notes: string | null;
     /** The item's own photo. */
     photo: ImageValue | null;
@@ -712,6 +722,12 @@ export type StockItem = {
     status_changed_on: string | null;
     status_note: string | null;
     sold_preform?: { id: number; number: number } | null;
+    /** The showroom display item this stock came from, when it left the floor. */
+    showroom_display_item?: {
+        id: number;
+        name: string;
+        status: DisplayStatus;
+    } | null;
     photo: ImageValue | null;
     /** The item's own photo, else its model's. */
     image: ImageValue | null;
@@ -764,7 +780,11 @@ export type SearchGroupKey =
     | 'production_orders'
     | 'maintenance';
 
-/** One match: a whitelist of display fields, never prices. Which fields come depends on the module. */
+/**
+ * One match: a whitelist of display fields. Money is only present where the
+ * user may see it (see GlobalSearch); costs never are. Which fields come
+ * depends on the module.
+ */
 export type SearchItem = {
     id: number;
     title: string;
@@ -781,6 +801,13 @@ export type SearchItem = {
     category?: ProductCategory;
     /** A model's thumbnail URL. */
     photo?: string | null;
+    /** A model's one price (never a cost). */
+    price?: string | null;
+    /** A preform's total and what is still owed: only with preforms.view. */
+    total?: string;
+    remaining?: string;
+    /** A customer's balance (customer_accounts.view) or a supplier's (supplier_orders.view). */
+    balance?: string;
     url: string;
 };
 

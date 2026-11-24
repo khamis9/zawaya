@@ -27,7 +27,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { formatMoney, todayIsoDate } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
-import { isoDate, moneyString } from '@/lib/zod';
+import { moneyString, pastIsoDate } from '@/lib/zod';
 import {
     store as storeRoute,
     voidMethod as voidRoute,
@@ -133,7 +133,7 @@ function RecordForm({
                 ),
                 method: z.enum(METHODS),
                 method_note: z.string().trim().max(200),
-                paid_on: isoDate(),
+                paid_on: pastIsoDate(t('zod.date_future')),
                 note: z.string().trim().max(2000),
                 is_advance: z.boolean(),
             })

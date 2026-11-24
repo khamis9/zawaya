@@ -31,6 +31,9 @@ use Spatie\MediaLibrary\HasMedia;
  * @property Carbon $displayed_on
  * @property DisplayStatus $status
  * @property Carbon|null $status_changed_on
+ * @property int|null $sold_customer_id
+ * @property int|null $sold_preform_id
+ * @property int|null $stock_item_id
  * @property string|null $notes
  * @property int|null $created_by
  * @property Carbon|null $created_at
@@ -39,8 +42,11 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read FurnitureModel $furnitureModel
  * @property-read Collection<int, ShowroomDisplayItemPiece> $pieces
  * @property-read User|null $creator
+ * @property-read Customer|null $soldCustomer
+ * @property-read Preform|null $soldPreform
+ * @property-read StockItem|null $stockItem
  */
-#[Fillable(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'notes'])]
+#[Fillable(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])]
 class ShowroomDisplayItem extends Model implements HasMedia
 {
     /** @use HasFactory<ShowroomDisplayItemFactory> */
@@ -73,7 +79,7 @@ class ShowroomDisplayItem extends Model implements HasMedia
     {
         return LogOptions::defaults()
             ->useLogName('showroom_display')
-            ->logOnly(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'notes'])
+            ->logOnly(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }
@@ -92,6 +98,36 @@ class ShowroomDisplayItem extends Model implements HasMedia
     public function pieces(): HasMany
     {
         return $this->hasMany(ShowroomDisplayItemPiece::class)->orderBy('id');
+    }
+
+    /**
+     * Who bought it, when it was sold.
+     *
+     * @return BelongsTo<Customer, $this>
+     */
+    public function soldCustomer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class, 'sold_customer_id')->withTrashed();
+    }
+
+    /**
+     * The preform it was sold on, when one was named.
+     *
+     * @return BelongsTo<Preform, $this>
+     */
+    public function soldPreform(): BelongsTo
+    {
+        return $this->belongsTo(Preform::class, 'sold_preform_id')->withTrashed();
+    }
+
+    /**
+     * The ready-stock item made when it moved to the warehouse.
+     *
+     * @return BelongsTo<StockItem, $this>
+     */
+    public function stockItem(): BelongsTo
+    {
+        return $this->belongsTo(StockItem::class)->withTrashed();
     }
 
     /**

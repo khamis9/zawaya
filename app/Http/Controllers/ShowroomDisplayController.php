@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Catalog\ChangeDisplayItemStatus;
 use App\Actions\Catalog\SaveShowroomDisplayItem;
 use App\Enums\DisplayStatus;
 use App\Enums\PermissionName;
@@ -37,7 +38,7 @@ class ShowroomDisplayController extends Controller
             $statuses[] = 'archived';
         }
 
-        $table = TableQuery::for(ShowroomDisplayItem::query()->with(['media', 'pieces', 'furnitureModel.media']), $request)
+        $table = TableQuery::for(ShowroomDisplayItem::query()->with(['media', 'pieces', 'furnitureModel.media', 'soldCustomer', 'stockItem']), $request)
             ->search(function (Builder $query, string $term): void {
                 $query->where(fn (Builder $query) => $query
                     ->whereHas('furnitureModel', fn (Builder $model) => $model->search($term))
@@ -74,7 +75,7 @@ class ShowroomDisplayController extends Controller
     {
         abort_if($item->trashed() && ! $request->user()?->can(PermissionName::ShowroomDisplayDelete->value), 404);
 
-        $item->load(['media', 'pieces', 'furnitureModel.media', 'furnitureModel.pieces', 'creator']);
+        $item->load(['media', 'pieces', 'furnitureModel.media', 'furnitureModel.pieces', 'creator', 'soldCustomer', 'soldPreform', 'stockItem']);
 
         return Inertia::render('showroom-display/show', [
             'item' => new ShowroomDisplayItemResource($item),
@@ -117,16 +118,14 @@ class ShowroomDisplayController extends Controller
     }
 
     /**
-     * Mark as sold or removed on a date, or put back on display from a date.
+     * Mark as sold (to a customer), move to the warehouse (which makes a
+     * ready-stock item), or put back on display from a date.
      */
     public function status(UpdateDisplayStatusRequest $request, ShowroomDisplayItem $item): RedirectResponse
     {
         $status = $request->status();
-        $date = (string) $request->validated('date');
 
-        $item->update($status === DisplayStatus::OnDisplay
-            ? ['status' => $status, 'status_changed_on' => null, 'displayed_on' => $date]
-            : ['status' => $status, 'status_changed_on' => $date]);
+        ChangeDisplayItemStatus::handle($item, $status, (string) $request->validated('date'), $request->customerId(), $request->preformId(), $request->user()?->id);
 
         Toast::success('showroom_display.toasts.'.$status->value, ['name' => $item->furnitureModel->name]);
 

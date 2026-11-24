@@ -1,3 +1,4 @@
+import { RequiredMark } from '@/components/form/form-fields';
 import { Form, Head, setLayoutProps } from '@inertiajs/react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
@@ -42,6 +43,7 @@ export default function Login({ status }: Props) {
                             <div className="grid gap-2">
                                 <Label htmlFor="email">
                                     {t('fields.email')}
+                                    <RequiredMark />
                                 </Label>
                                 <Input
                                     id="email"
@@ -62,6 +64,7 @@ export default function Login({ status }: Props) {
                             <div className="grid gap-2">
                                 <Label htmlFor="password">
                                     {t('fields.password')}
+                                    <RequiredMark />
                                 </Label>
                                 <PasswordInput
                                     id="password"

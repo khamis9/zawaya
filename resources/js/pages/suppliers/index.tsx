@@ -57,6 +57,12 @@ export default function SuppliersIndex({
                             >
                                 {row.original.name}
                             </Link>
+                            {/* The contact column is hidden on phones; keep the person under the name. */}
+                            {row.original.contact_person && (
+                                <p className="truncate text-xs text-muted-foreground md:hidden">
+                                    <bdi>{row.original.contact_person}</bdi>
+                                </p>
+                            )}
                             {row.original.area && (
                                 <p className="truncate text-xs text-muted-foreground">
                                     {row.original.area.name}

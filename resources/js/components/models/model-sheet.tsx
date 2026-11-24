@@ -20,7 +20,7 @@ import { useZodForm } from '@/hooks/use-zod-form';
 import {
     LIVING_ROOM_SIZES,
     PRODUCT_CATEGORIES,
-    SUGGESTED_PIECES,
+    suggestedPiecesFor,
 } from '@/lib/catalog';
 import { moneyString } from '@/lib/zod';
 import { store, update } from '@/routes/models';
@@ -163,10 +163,10 @@ function ModelForm({
             void form.trigger('set_retail_price');
         }
     }, [form, piecePrices, priceRuleFailed]);
-    const suggestions = SUGGESTED_PIECES[category];
+    const suggestions = suggestedPiecesFor(category);
 
     const addSuggested = (): void => {
-        for (const suggestion of suggestions ?? []) {
+        for (const suggestion of suggestions) {
             pieces.append({
                 id: null,
                 name: t(suggestion.name),
@@ -335,7 +335,7 @@ function ModelForm({
                                 {t('models.pieces_hint')}
                             </p>
                         </div>
-                        {pieces.fields.length === 0 && suggestions && (
+                        {pieces.fields.length === 0 && (
                             <Button
                                 type="button"
                                 variant="outline"

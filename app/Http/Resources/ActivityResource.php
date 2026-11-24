@@ -283,6 +283,22 @@ class ActivityResource extends JsonResource
             return '#'.(Preform::withTrashed()->whereKey((int) $value)->value('number') ?? $value);
         }
 
+        if ($field === 'sold_customer_id' && is_numeric($value)) {
+            return Customer::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
+        }
+
+        if ($field === 'sold_preform_id' && is_numeric($value)) {
+            return '#'.(Preform::withTrashed()->whereKey((int) $value)->value('number') ?? $value);
+        }
+
+        if ($field === 'stock_item_id' && is_numeric($value)) {
+            return StockItem::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
+        }
+
+        if ($field === 'showroom_display_item_id' && is_numeric($value)) {
+            return ShowroomDisplayItem::withTrashed()->with('furnitureModel')->find((int) $value)?->furnitureModel->name ?? '#'.$value;
+        }
+
         if ($field === 'seller_id' && is_numeric($value)) {
             return User::withTrashed()->whereKey((int) $value)->value('name') ?? '#'.$value;
         }

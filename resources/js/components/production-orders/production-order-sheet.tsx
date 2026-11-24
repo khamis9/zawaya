@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { FieldError } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import { LIVING_ROOM_SIZES, SUGGESTED_PIECES } from '@/lib/catalog';
+import { LIVING_ROOM_SIZES, suggestedPiecesFor } from '@/lib/catalog';
 import { megabytes } from '@/lib/image-compress';
 import { store, update } from '@/routes/production-orders';
 import type {
@@ -103,24 +103,50 @@ function OrderForm({
 
     const schema = useMemo(
         () =>
-            z.object({
-                type: z.enum(['living_room', 'bedroom', 'generic']),
-                model_name: z.string().trim().min(1).max(200),
-                color: z.string().trim().max(120),
-                details: z.string().trim().max(5000),
-                images: z.custom<MultiImageValue>(),
-                items: z.array(
-                    z.object({
-                        id: z.number().nullable(),
-                        name: z.string().trim().max(120),
-                        size_type: z.custom<LivingRoomSize | null>(),
-                        quantity: z.number().int().min(0).max(999),
-                        notes: z.string().trim().max(2000),
-                        images: z.custom<MultiImageValue>(),
-                    }),
-                ),
-            }),
-        [],
+            z
+                .object({
+                    type: z.enum(['living_room', 'bedroom', 'generic']),
+                    model_name: z.string().trim().min(1).max(200),
+                    color: z.string().trim().max(120),
+                    details: z.string().trim().max(5000),
+                    images: z.custom<MultiImageValue>(),
+                    items: z.array(
+                        z.object({
+                            id: z.number().nullable(),
+                            name: z.string().trim().max(120),
+                            size_type: z.custom<LivingRoomSize | null>(),
+                            quantity: z.number().int().min(0).max(999),
+                            notes: z.string().trim().max(2000),
+                            images: z.custom<MultiImageValue>(),
+                        }),
+                    ),
+                })
+                // Bedroom boxes and generic pieces need a name and at least one;
+                // living-room rows are fixed by size and may be 0.
+                .superRefine((values, context) => {
+                    if (values.type === 'living_room') {
+                        return;
+                    }
+
+                    values.items.forEach((item, position) => {
+                        if (item.name === '') {
+                            context.addIssue({
+                                code: 'custom',
+                                path: ['items', position, 'name'],
+                                message: t('zod.required'),
+                            });
+                        }
+
+                        if (item.quantity < 1) {
+                            context.addIssue({
+                                code: 'custom',
+                                path: ['items', position, 'quantity'],
+                                message: t('zod.number_min', { min: 1 }),
+                            });
+                        }
+                    });
+                }),
+        [t],
     );
 
     const initialType: ProductionOrderType = order?.type ?? 'generic';
@@ -241,7 +267,9 @@ function OrderForm({
         );
     });
 
-    const suggestions = SUGGESTED_PIECES.bedrooms ?? [];
+    const suggestions = suggestedPiecesFor(
+        type === 'bedroom' ? 'bedrooms' : null,
+    );
     const savedItem = (id: number | null): ImageValue[] =>
         order?.items?.find((item) => item.id === id)?.images ?? [];
 
@@ -436,21 +464,18 @@ function OrderForm({
                                 <Plus aria-hidden="true" />
                                 {t('production_orders.add_piece')}
                             </Button>
-                            {type === 'bedroom' &&
-                                suggestions.map((suggestion) => (
-                                    <Button
-                                        key={suggestion.name}
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() =>
-                                            addRow(t(suggestion.name))
-                                        }
-                                    >
-                                        <Plus aria-hidden="true" />
-                                        {t(suggestion.name)}
-                                    </Button>
-                                ))}
+                            {suggestions.map((suggestion) => (
+                                <Button
+                                    key={suggestion.name}
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => addRow(t(suggestion.name))}
+                                >
+                                    <Plus aria-hidden="true" />
+                                    {t(suggestion.name)}
+                                </Button>
+                            ))}
                         </div>
                     </fieldset>
                 )}

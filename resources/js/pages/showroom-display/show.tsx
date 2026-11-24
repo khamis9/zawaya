@@ -29,13 +29,16 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { displayedSummary } from '@/lib/catalog';
+import { show as customerShow } from '@/routes/customers';
 import { show as modelShow } from '@/routes/models';
+import { show as preformShow } from '@/routes/preforms';
 import {
     destroy,
     forceDelete,
     index,
     restore,
 } from '@/routes/showroom-display';
+import { show as stockShow } from '@/routes/warehouse/stock';
 import type {
     ActivityEntry,
     DisplayStatus,
@@ -280,6 +283,68 @@ export default function DisplayItemShow({
                                         />
                                     </InfoItem>
                                 )}
+                            {item.status === 'sold' && (
+                                <>
+                                    <InfoItem
+                                        label={t('showroom_display.sold_to')}
+                                    >
+                                        {item.sold_customer &&
+                                            (can('customers.view') ? (
+                                                <Link
+                                                    href={customerShow(
+                                                        item.sold_customer.id,
+                                                    )}
+                                                    className="touch-hitbox font-medium text-caramel-ink underline-offset-4 hover:underline"
+                                                >
+                                                    <bdi>
+                                                        {
+                                                            item.sold_customer
+                                                                .name
+                                                        }
+                                                    </bdi>
+                                                </Link>
+                                            ) : (
+                                                <bdi>
+                                                    {item.sold_customer.name}
+                                                </bdi>
+                                            ))}
+                                    </InfoItem>
+                                    {item.sold_preform && (
+                                        <InfoItem label={t('fields.preform')}>
+                                            {can('preforms.view') ? (
+                                                <Link
+                                                    href={preformShow(
+                                                        item.sold_preform.id,
+                                                    )}
+                                                    className="touch-hitbox font-medium text-caramel-ink tabular underline-offset-4 hover:underline"
+                                                >
+                                                    #{item.sold_preform.number}
+                                                </Link>
+                                            ) : (
+                                                <span className="tabular">
+                                                    #{item.sold_preform.number}
+                                                </span>
+                                            )}
+                                        </InfoItem>
+                                    )}
+                                </>
+                            )}
+                            {item.status === 'removed' && item.stock_item && (
+                                <InfoItem
+                                    label={t('showroom_display.stock_item')}
+                                >
+                                    {can('warehouse.view') ? (
+                                        <Link
+                                            href={stockShow(item.stock_item.id)}
+                                            className="touch-hitbox font-medium text-caramel-ink underline-offset-4 hover:underline"
+                                        >
+                                            <bdi>{item.stock_item.name}</bdi>
+                                        </Link>
+                                    ) : (
+                                        <bdi>{item.stock_item.name}</bdi>
+                                    )}
+                                </InfoItem>
+                            )}
                         </InfoCard>
 
                         <InfoCard

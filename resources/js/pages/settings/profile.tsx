@@ -1,3 +1,4 @@
+import { RequiredMark } from '@/components/form/form-fields';
 import { Form, Head } from '@inertiajs/react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/heading';
@@ -34,7 +35,10 @@ export default function Profile() {
                     {({ processing, errors }) => (
                         <>
                             <div className="grid gap-2">
-                                <Label htmlFor="name">{t('fields.name')}</Label>
+                                <Label htmlFor="name">
+                                    {t('fields.name')}
+                                    <RequiredMark />
+                                </Label>
 
                                 <Input
                                     id="name"
@@ -54,6 +58,7 @@ export default function Profile() {
                             <div className="grid gap-2">
                                 <Label htmlFor="email">
                                     {t('fields.email')}
+                                    <RequiredMark />
                                 </Label>
 
                                 <Input

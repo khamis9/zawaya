@@ -11,6 +11,7 @@ use App\Http\Resources\AreaResource;
 use App\Http\Resources\CustomerResource;
 use App\Http\Resources\MaintenanceRequestResource;
 use App\Http\Resources\PreformResource;
+use App\Http\Resources\ShowroomDisplayItemResource;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Support\ActivityHistory;
@@ -67,6 +68,10 @@ class CustomerController extends Controller
             // After-sales requests from this customer.
             'maintenance' => Inertia::defer(fn () => $request->user()?->can(PermissionName::MaintenanceView->value)
                 ? MaintenanceRequestResource::collection($customer->maintenanceRequests()->with(['customer.area', 'preform', 'media'])->latest('requested_on')->latest('id')->limit(100)->get())
+                : []),
+            // Showroom display pieces this customer bought off the floor.
+            'display_items' => Inertia::defer(fn () => $request->user()?->can(PermissionName::ShowroomDisplayView->value)
+                ? ShowroomDisplayItemResource::collection($customer->soldDisplayItems()->with(['media', 'pieces', 'furnitureModel.media', 'soldCustomer', 'soldPreform'])->latest('status_changed_on')->latest('id')->limit(100)->get())
                 : []),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($customer))),
             // The Account tab, only for people who may see customer accounts.

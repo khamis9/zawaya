@@ -12,6 +12,9 @@
 <div class="statement-head">
     <div class="field-row">
         <p class="field"><b>{{ __('print.supplier') }}:</b><span class="value"><bdi>{{ $supplier->name }}</bdi></span></p>
+        @if (filled($supplier->contact_person))
+            <p class="field"><b>{{ __('print.contact_person') }}:</b><span class="value"><bdi>{{ $supplier->contact_person }}</bdi></span></p>
+        @endif
         <p class="field"><b>{{ __('print.phone') }}:</b><span class="value num">{{ Phone::present($supplier->phone)['display'] ?? '' }}</span></p>
     </div>
 </div>

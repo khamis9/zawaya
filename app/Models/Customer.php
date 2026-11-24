@@ -120,6 +120,16 @@ class Customer extends Model
     }
 
     /**
+     * Showroom display items sold to this customer.
+     *
+     * @return HasMany<ShowroomDisplayItem, $this>
+     */
+    public function soldDisplayItems(): HasMany
+    {
+        return $this->hasMany(ShowroomDisplayItem::class, 'sold_customer_id');
+    }
+
+    /**
      * After-sales requests from this customer.
      *
      * @return HasMany<MaintenanceRequest, $this>
@@ -137,6 +147,7 @@ class Customer extends Model
     {
         return $this->preforms()->withTrashed()->exists()
             || $this->payments()->exists()
-            || $this->maintenanceRequests()->withTrashed()->exists();
+            || $this->maintenanceRequests()->withTrashed()->exists()
+            || $this->soldDisplayItems()->withTrashed()->exists();
     }
 }

@@ -46,6 +46,15 @@ class ShowroomDisplayItemResource extends JsonResource
             'displayed_on' => $this->displayed_on->toDateString(),
             'status' => $this->status->value,
             'status_changed_on' => $this->status_changed_on?->toDateString(),
+            // Who bought it (and on which preform), once sold.
+            'sold_customer' => $this->whenLoaded('soldCustomer', fn () => $this->soldCustomer === null ? null : ['id' => $this->soldCustomer->id, 'name' => $this->soldCustomer->name]),
+            'sold_preform' => $this->whenLoaded('soldPreform', fn () => $this->soldPreform === null ? null : ['id' => $this->soldPreform->id, 'number' => $this->soldPreform->number]),
+            // The ready-stock item made when it moved to the warehouse.
+            'stock_item' => $this->whenLoaded('stockItem', fn () => $this->stockItem === null ? null : [
+                'id' => $this->stockItem->id,
+                'name' => $this->stockItem->name,
+                'status' => $this->stockItem->status->value,
+            ]),
             'notes' => $this->notes,
             'photo' => $photo === null ? null : new ImageResource($photo),
             'image' => $image === null ? null : new ImageResource($image),

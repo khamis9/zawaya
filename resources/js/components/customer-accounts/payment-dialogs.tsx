@@ -25,7 +25,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { formatMoney, todayIsoDate } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
-import { isoDate } from '@/lib/zod';
+import { pastIsoDate } from '@/lib/zod';
 import {
     refund as refundRoute,
     store as storeRoute,
@@ -143,7 +143,7 @@ function RecordPaymentForm({
                 preform_id: z.string().min(1),
                 amount: amountUpTo(t, '9999999.99'),
                 method: z.enum(PAYMENT_METHODS),
-                paid_on: isoDate(),
+                paid_on: pastIsoDate(t('zod.date_future')),
                 note: z.string().trim().max(2000),
             })
             // At most what the chosen preform still owes.
@@ -370,7 +370,7 @@ function RefundForm({
         schema: z.object({
             amount: amountUpTo(t, preform.held),
             method: z.enum(PAYMENT_METHODS),
-            paid_on: isoDate(),
+            paid_on: pastIsoDate(t('zod.date_future')),
             note: z.string().trim().max(2000),
         }),
         defaultValues: {
@@ -485,7 +485,7 @@ function TransferForm({
         schema: z.object({
             target_preform_id: z.string().min(1),
             amount: amountUpTo(t, preform.held),
-            paid_on: isoDate(),
+            paid_on: pastIsoDate(t('zod.date_future')),
             note: z.string().trim().max(2000),
         }),
         defaultValues: {

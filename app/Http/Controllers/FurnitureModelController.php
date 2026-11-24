@@ -36,9 +36,9 @@ class FurnitureModelController extends Controller
             ->sortable([
                 'name' => 'search_name',
                 'category' => 'category',
-                // The set price, or the lowest piece price for models sold by piece.
+                // The set price, or the sum of the piece prices for models sold by piece.
                 'price' => fn (Builder $query, string $direction) => $query->orderByRaw(
-                    'COALESCE(set_retail_price, (SELECT MIN(retail_price) FROM furniture_model_pieces WHERE furniture_model_pieces.furniture_model_id = furniture_models.id)) '
+                    'COALESCE(set_retail_price, (SELECT SUM(retail_price) FROM furniture_model_pieces WHERE furniture_model_pieces.furniture_model_id = furniture_models.id)) '
                     .($direction === 'desc' ? 'DESC' : 'ASC').' NULLS LAST',
                 ),
                 'created' => 'created_at',

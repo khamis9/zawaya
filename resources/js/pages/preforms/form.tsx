@@ -33,7 +33,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useAuthenticatedUser } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import { todayIsoDate } from '@/lib/format';
+import { formatDate, todayIsoDate } from '@/lib/format';
 import {
     discountCents,
     fromCents,
@@ -205,6 +205,19 @@ export default function PreformForm({
                 payment_method: z.enum(['cash', 'whish']),
             })
             .superRefine((values, context) => {
+                if (
+                    values.delivery_date &&
+                    values.delivery_date < values.order_date
+                ) {
+                    context.addIssue({
+                        code: 'custom',
+                        path: ['delivery_date'],
+                        message: t('zod.date_before', {
+                            date: formatDate(values.order_date),
+                        }),
+                    });
+                }
+
                 values.lines.forEach((line, position) => {
                     const path = (field: string) => ['lines', position, field];
 
@@ -326,6 +339,7 @@ export default function PreformForm({
         name: 'customer',
     }) as Customer | null;
     const customerType: CustomerType = customer?.type ?? 'retail';
+    const orderDate = useWatch({ control: form.control, name: 'order_date' });
     const discountType = useWatch({
         control: form.control,
         name: 'discount_type',
@@ -635,6 +649,7 @@ export default function PreformForm({
                                         control={form.control}
                                         name="delivery_date"
                                         label={t('fields.delivery_date')}
+                                        min={orderDate || undefined}
                                         required
                                     />
                                 </div>

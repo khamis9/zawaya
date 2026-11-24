@@ -41,7 +41,8 @@ type BaseFieldProps<TValues extends FieldValues> = {
     className?: string;
 };
 
-function RequiredMark() {
+/** The caramel asterisk after a required field's label. */
+export function RequiredMark() {
     return (
         <span aria-hidden="true" className="text-caramel-ink">
             *

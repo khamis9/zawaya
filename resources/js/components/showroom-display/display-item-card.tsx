@@ -155,6 +155,14 @@ export function DisplayItemCard({ item }: { item: ShowroomDisplayItem }) {
                 {item.color && (
                     <p className="text-sm text-foreground">{item.color}</p>
                 )}
+                {item.status === 'sold' && item.sold_customer && (
+                    <p className="line-clamp-1 text-xs text-muted-foreground">
+                        {t('showroom_display.sold_to')}:{' '}
+                        <bdi className="text-foreground">
+                            {item.sold_customer.name}
+                        </bdi>
+                    </p>
+                )}
                 <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pt-2">
                     <Money
                         amount={item.price}

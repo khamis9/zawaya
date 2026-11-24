@@ -1,3 +1,4 @@
+import { RequiredMark } from '@/components/form/form-fields';
 import { Form, Head } from '@inertiajs/react';
 import { useRef } from 'react';
 import SecurityController from '@/actions/App/Http/Controllers/Settings/SecurityController';
@@ -60,6 +61,7 @@ export default function Security(props: Props) {
                             <div className="grid gap-2">
                                 <Label htmlFor="current_password">
                                     {t('fields.current_password')}
+                                    <RequiredMark />
                                 </Label>
 
                                 <PasswordInput
@@ -80,6 +82,7 @@ export default function Security(props: Props) {
                             <div className="grid gap-2">
                                 <Label htmlFor="password">
                                     {t('fields.new_password')}
+                                    <RequiredMark />
                                 </Label>
 
                                 <PasswordInput
@@ -99,6 +102,7 @@ export default function Security(props: Props) {
                             <div className="grid gap-2">
                                 <Label htmlFor="password_confirmation">
                                     {t('fields.password_confirmation')}
+                                    <RequiredMark />
                                 </Label>
 
                                 <PasswordInput

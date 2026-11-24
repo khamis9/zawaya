@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Catalog\MoveDisplayItemToWarehouse;
 use App\Actions\Maintenance\ChangeMaintenanceStatus;
 use App\Actions\Maintenance\SaveMaintenanceRequest;
 use App\Actions\Payments\RecordPayment;
@@ -169,7 +170,8 @@ class DemoSeeder extends Seeder
             Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedWarehouseReceipts($users[RoleName::Sales->value]));
         }
 
-        if (StockItem::withTrashed()->doesntExist()) {
+        // Display items moved to the warehouse make stock of their own, so look only at the rest.
+        if (StockItem::withTrashed()->whereNull('showroom_display_item_id')->doesntExist()) {
             Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedStock($users[RoleName::Sales->value]));
         }
 
@@ -544,6 +546,9 @@ class DemoSeeder extends Seeder
 
     private function seedDisplayItems(User $sales): void
     {
+        // Sold pieces went to the customers who came to the showroom.
+        $buyers = Customer::query()->orderBy('id')->skip(20)->limit(10)->pluck('id');
+
         foreach (DemoCatalog::displayItems() as $index => $entry) {
             $model = FurnitureModel::query()->with('pieces')->where('name', $entry['model'])->first();
 
@@ -567,8 +572,10 @@ class DemoSeeder extends Seeder
                 'color' => $entry['color'],
                 'price' => number_format($price, 2, '.', ''),
                 'displayed_on' => now()->subDays($entry['days'])->toDateString(),
-                'status' => DisplayStatus::from($entry['status']),
-                'status_changed_on' => isset($entry['changed']) ? now()->subDays($entry['changed'])->toDateString() : null,
+                // A piece that left for the warehouse starts on display and goes through the real action below.
+                'status' => $entry['status'] === 'removed' ? DisplayStatus::OnDisplay : DisplayStatus::from($entry['status']),
+                'status_changed_on' => $entry['status'] === 'removed' || ! isset($entry['changed']) ? null : now()->subDays($entry['changed'])->toDateString(),
+                'sold_customer_id' => $entry['status'] === 'sold' ? $buyers->get($index % max(1, $buyers->count())) : null,
                 'notes' => $entry['notes'] ?? null,
             ]);
             $item->created_by = $sales->id;
@@ -581,6 +588,10 @@ class DemoSeeder extends Seeder
                     ->usingName($model->name.', '.$entry['color'])
                     ->usingFileName('demo-display-'.$item->id.'.jpg')
                     ->toMediaCollection('photo');
+            }
+
+            if ($entry['status'] === 'removed') {
+                MoveDisplayItemToWarehouse::handle($item->refresh(), now()->subDays($entry['changed'] ?? 1)->toDateString(), $sales->id);
             }
         }
     }

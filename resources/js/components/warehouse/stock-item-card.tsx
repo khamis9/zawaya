@@ -5,6 +5,7 @@ import {
     MapPin,
     MoreHorizontal,
     PackageMinus,
+    Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { DateDisplay } from '@/components/date-display';
@@ -17,12 +18,29 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ReturnToShowroomDialog } from '@/components/warehouse/return-to-showroom-dialog';
 import { StockStatusBadge } from '@/components/warehouse/stock-status-badge';
 import { StockStatusDialog } from '@/components/warehouse/stock-status-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { show } from '@/routes/warehouse/stock';
 import type { StockItem, StockStatus } from '@/types';
+
+/** Stock that left the showroom floor can go back to it (needs both permissions). */
+export function canReturnToShowroom(
+    item: StockItem,
+    can: (
+        permission: 'warehouse.update' | 'showroom_display.update',
+    ) => boolean,
+): boolean {
+    return (
+        can('warehouse.update') &&
+        can('showroom_display.update') &&
+        item.deleted_at === null &&
+        item.status === 'in_stock' &&
+        item.showroom_display_item?.status === 'removed'
+    );
+}
 
 /**
  * The quick status actions for a stock item, as menu items, with their dialog.
@@ -31,7 +49,9 @@ export function useStockStatusActions(item: StockItem) {
     const { t } = useTranslation();
     const { can } = useAuth();
     const [target, setTarget] = useState<StockStatus | null>(null);
+    const [returning, setReturning] = useState(false);
     const allowed = can('warehouse.update') && item.deleted_at === null;
+    const returnable = canReturnToShowroom(item, can);
 
     const items = allowed
         ? [
@@ -53,6 +73,15 @@ export function useStockStatusActions(item: StockItem) {
                       {t('warehouse.stock.mark_removed')}
                   </DropdownMenuItem>
               ),
+              returnable && (
+                  <DropdownMenuItem
+                      key="return"
+                      onSelect={() => setReturning(true)}
+                  >
+                      <Undo2 aria-hidden="true" className="rtl:-scale-x-100" />
+                      {t('warehouse.stock.return_to_showroom')}
+                  </DropdownMenuItem>
+              ),
               item.status !== 'in_stock' && (
                   <DropdownMenuItem
                       key="back"
@@ -66,11 +95,20 @@ export function useStockStatusActions(item: StockItem) {
         : [];
 
     const dialog = allowed ? (
-        <StockStatusDialog
-            item={item}
-            status={target}
-            onOpenChange={(open) => !open && setTarget(null)}
-        />
+        <>
+            <StockStatusDialog
+                item={item}
+                status={target}
+                onOpenChange={(open) => !open && setTarget(null)}
+            />
+            {returnable && (
+                <ReturnToShowroomDialog
+                    item={item}
+                    open={returning}
+                    onOpenChange={setReturning}
+                />
+            )}
+        </>
     ) : null;
 
     return { items, dialog };

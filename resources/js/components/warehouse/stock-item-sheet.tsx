@@ -13,7 +13,7 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { todayIsoDate } from '@/lib/format';
-import { isoDate } from '@/lib/zod';
+import { pastIsoDate } from '@/lib/zod';
 import { store, update } from '@/routes/warehouse/stock';
 import type { FurnitureModel, StockItem } from '@/types';
 
@@ -61,7 +61,7 @@ function StockItemForm({
                     quantity: z.number().int().min(1).max(9999),
                     contents: z.string().trim().max(500),
                     color: z.string().trim().max(120),
-                    stocked_on: isoDate(),
+                    stocked_on: pastIsoDate(t('zod.date_future')),
                     location: z.string().trim().max(200),
                     notes: z.string().trim().max(2000),
                     photo: z.custom<ImageFieldValue>(),
@@ -240,6 +240,7 @@ function StockItemForm({
                         control={form.control}
                         name="stocked_on"
                         label={t('fields.date_in')}
+                        max={todayIsoDate()}
                         required
                     />
                     <TextField

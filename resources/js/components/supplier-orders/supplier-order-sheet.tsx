@@ -20,9 +20,9 @@ import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import { todayIsoDate } from '@/lib/format';
+import { formatDate, todayIsoDate } from '@/lib/format';
 import { fromCents, toCents } from '@/lib/preforms';
-import { isoDate, moneyString } from '@/lib/zod';
+import { isoDate, moneyString, optionalIsoDate } from '@/lib/zod';
 import { store, update } from '@/routes/supplier-orders';
 import type { Customer, PreformOption, SupplierOrder } from '@/types';
 
@@ -83,31 +83,46 @@ function OrderForm({
 
     const schema = useMemo(
         () =>
-            z.object({
-                supplier: z
-                    .custom<SupplierOption | null>()
-                    .refine((value) => value !== null, {
-                        message: t('zod.required'),
-                    }),
-                customer: z.custom<Customer | null>(),
-                preform: z.custom<PreformOption | null>(),
-                ordered_on: isoDate(),
-                expected_on: z.union([isoDate(), z.literal('')]),
-                voucher_number: z.string().trim().max(60),
-                notes: z.string().trim().max(5000),
-                lines: z
-                    .array(
-                        z.object({
-                            id: z.number().nullable(),
-                            description: z.string().trim().min(1).max(300),
-                            quantity: z.number().int().min(1).max(99999),
-                            unit_price: moneyString(t('zod.money'), {
-                                required: true,
-                            }),
+            z
+                .object({
+                    supplier: z
+                        .custom<SupplierOption | null>()
+                        .refine((value) => value !== null, {
+                            message: t('zod.required'),
                         }),
-                    )
-                    .min(1),
-            }),
+                    customer: z.custom<Customer | null>(),
+                    preform: z.custom<PreformOption | null>(),
+                    ordered_on: isoDate(),
+                    expected_on: optionalIsoDate(),
+                    voucher_number: z.string().trim().max(60),
+                    notes: z.string().trim().max(5000),
+                    lines: z
+                        .array(
+                            z.object({
+                                id: z.number().nullable(),
+                                description: z.string().trim().min(1).max(300),
+                                quantity: z.number().int().min(1).max(99999),
+                                unit_price: moneyString(t('zod.money'), {
+                                    required: true,
+                                }),
+                            }),
+                        )
+                        .min(1),
+                })
+                .superRefine((values, context) => {
+                    if (
+                        values.expected_on &&
+                        values.expected_on < values.ordered_on
+                    ) {
+                        context.addIssue({
+                            code: 'custom',
+                            path: ['expected_on'],
+                            message: t('zod.date_before', {
+                                date: formatDate(values.ordered_on),
+                            }),
+                        });
+                    }
+                }),
         [t],
     );
 

@@ -8,6 +8,7 @@ import {
     Phone,
     Plus,
     ReceiptText,
+    Store,
     Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -20,6 +21,7 @@ import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
 import { InfoCard, InfoItem } from '@/components/info-card';
 import { MaintenanceRequestsTab } from '@/components/maintenance/maintenance-requests-tab';
+import { ShowroomPurchasesTab } from '@/components/customers/showroom-purchases-tab';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
@@ -44,6 +46,7 @@ import type {
     CustomerAccount,
     MaintenanceRequest,
     Preform,
+    ShowroomDisplayItem,
 } from '@/types';
 
 type CustomerShowProps = {
@@ -51,6 +54,8 @@ type CustomerShowProps = {
     preforms?: Preform[];
     /** After-sales requests; sent to people with maintenance.view. */
     maintenance?: MaintenanceRequest[];
+    /** Display pieces bought off the showroom floor; sent to people with showroom_display.view. */
+    display_items?: ShowroomDisplayItem[];
     activity?: ActivityEntry[];
     /** Only sent to people with customer_accounts.view. */
     account?: CustomerAccount;
@@ -132,6 +137,7 @@ export default function CustomerShow({
     customer,
     preforms,
     maintenance,
+    display_items,
     activity,
     account,
 }: CustomerShowProps) {
@@ -311,6 +317,20 @@ export default function CustomerShow({
                                               requests={maintenance}
                                               customer={customer}
                                               canAdd={!archived}
+                                          />
+                                      ),
+                                  },
+                              ] satisfies RecordTab[])
+                            : []),
+                        ...(can('showroom_display.view')
+                            ? ([
+                                  {
+                                      value: 'showroom',
+                                      label: t('customers.tabs.showroom'),
+                                      icon: Store,
+                                      content: (
+                                          <ShowroomPurchasesTab
+                                              items={display_items}
                                           />
                                       ),
                                   },

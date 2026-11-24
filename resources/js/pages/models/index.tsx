@@ -17,7 +17,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
-import { PRODUCT_CATEGORIES } from '@/lib/catalog';
+import { modelPrice, PRODUCT_CATEGORIES } from '@/lib/catalog';
 import { formatNumber } from '@/lib/format';
 import { index, show } from '@/routes/models';
 import type { FurnitureModel, Paginated, TableState } from '@/types';
@@ -65,20 +65,17 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
                     cell: ({ getValue }) => t(`categories.${getValue()}`),
                     meta: { hideBelow: 'sm' },
                 }),
-                column.accessor(
-                    (model) => model.set_retail_price ?? model.from_price ?? '',
-                    {
-                        id: 'price',
-                        header: t('fields.price'),
-                        cell: ({ row }) => (
-                            <ModelPrice
-                                model={row.original}
-                                className="font-medium"
-                            />
-                        ),
-                        meta: { align: 'end' },
-                    },
-                ),
+                column.accessor((model) => modelPrice(model, 'retail') ?? '', {
+                    id: 'price',
+                    header: t('fields.price'),
+                    cell: ({ row }) => (
+                        <ModelPrice
+                            model={row.original}
+                            className="font-medium"
+                        />
+                    ),
+                    meta: { align: 'end' },
+                }),
                 column.display({
                     id: 'pieces',
                     header: t('fields.pieces'),

@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { $ZodErrorMap } from 'zod/v4/core';
 import type { TranslateFn } from '@/hooks/use-translation';
+import { todayIsoDate } from '@/lib/format';
 
 const numericOrigins = new Set(['number', 'int', 'bigint']);
 
@@ -76,6 +77,18 @@ export function makeZodErrorMap(t: TranslateFn): $ZodErrorMap {
             case 'invalid_value':
                 return t('zod.choice');
 
+            case 'invalid_union':
+                // `optionalIsoDate()`: text that is neither empty nor a date.
+                return issue.errors.some((inner) =>
+                    inner.some(
+                        (item) =>
+                            item.code === 'invalid_format' &&
+                            item.format === 'date',
+                    ),
+                )
+                    ? t('zod.date')
+                    : t('zod.invalid');
+
             default:
                 return t('zod.invalid');
         }
@@ -88,6 +101,22 @@ export function makeZodErrorMap(t: TranslateFn): $ZodErrorMap {
  */
 export function isoDate() {
     return z.iso.date();
+}
+
+/**
+ * An optional calendar date. `DateField` hands over `null` when the box is
+ * empty (or was cleared) and the form starts with `''`, so both mean "no date".
+ * Text that isn't a date still fails as "Enter a valid date".
+ */
+export function optionalIsoDate() {
+    return z.union([z.iso.date(), z.literal(''), z.null()]);
+}
+
+/** A date that may be today or earlier (the server's `before_or_equal:today`). */
+export function pastIsoDate(message: string) {
+    return isoDate().refine((value) => value <= todayIsoDate(), {
+        error: message,
+    });
 }
 
 const MONEY = /^\d{1,7}(\.\d{1,2})?$/;

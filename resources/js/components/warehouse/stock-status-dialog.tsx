@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Controller } from 'react-hook-form';
 import * as z from 'zod';
 import { DateField } from '@/components/form/date-field';
@@ -17,10 +17,11 @@ import {
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
+import type { TranslateFn } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import type { TranslationKey } from '@/lib/i18n';
 import { todayIsoDate } from '@/lib/format';
-import { isoDate } from '@/lib/zod';
+import { pastIsoDate } from '@/lib/zod';
 import { status as statusRoute } from '@/routes/warehouse/stock';
 import type { PreformOption, StockItem, StockStatus } from '@/types';
 
@@ -94,11 +95,13 @@ export function StockStatusDialog({
     );
 }
 
-const schema = z.object({
-    date: isoDate(),
-    preform: z.custom<PreformOption | null>(),
-    note: z.string().trim().max(2000),
-});
+function makeSchema(t: TranslateFn) {
+    return z.object({
+        date: pastIsoDate(t('zod.date_future')),
+        preform: z.custom<PreformOption | null>(),
+        note: z.string().trim().max(2000),
+    });
+}
 
 function StatusForm({
     item,
@@ -112,6 +115,7 @@ function StatusForm({
     const { t } = useTranslation();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
+    const schema = useMemo(() => makeSchema(t), [t]);
     const form = useZodForm({
         schema,
         defaultValues: { date: todayIsoDate(), preform: null, note: '' },
@@ -161,6 +165,7 @@ function StatusForm({
                         name="date"
                         label={t(copy[status].date)}
                         min={item.stocked_on}
+                        max={todayIsoDate()}
                         required
                     />
                 )}

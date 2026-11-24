@@ -13,13 +13,18 @@ use App\Models\Supplier;
 use App\Models\User;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
  * The top bar's search: a few matches per module, for the modules the user may
- * view. Each match is a whitelist of display fields; prices, totals, balances
- * and costs never appear, and the factory's view of production orders carries
- * no phones or preform links (see User::seesFactoryViewOnly).
+ * view. Each match is a whitelist of display fields. Money appears only where
+ * the user may see it anyway: a model's price (the catalog), a preform's total
+ * and remaining (preforms.view, never the factory's view), a customer's balance
+ * (customer_accounts.view) and a supplier's balance (supplier_orders.view). The
+ * keys are absent, not null, without the permission. Costs never appear, and
+ * the factory's view of production orders carries no phones or preform links
+ * (see User::seesFactoryViewOnly).
  *
  * The modules' own scopes do the matching (names through `search_name`, phones
  * by digits, preform numbers), so the palette finds what the lists find.
@@ -45,7 +50,7 @@ class GlobalSearch
 
         $groups = [];
 
-        foreach (self::definitions($user) as $key => [$permission, $find, $seeAll, $item]) {
+        foreach (self::definitions($user) as $key => [$permission, $find, $seeAll, $item, $prepare]) {
             if (! $user->can($permission->value)) {
                 continue;
             }
@@ -58,10 +63,12 @@ class GlobalSearch
                 continue;
             }
 
+            $shown = $rows->take(self::PER_GROUP);
+            $extras = $prepare === null ? [] : $prepare($shown);
             $items = [];
 
-            foreach ($rows->take(self::PER_GROUP) as $row) {
-                $items[] = $item($row);
+            foreach ($shown as $row) {
+                $items[] = $item($row, $extras);
             }
 
             $groups[] = [
@@ -77,19 +84,23 @@ class GlobalSearch
 
     /**
      * Module key => [permission, query for a term, "see all" url for a term,
-     * what a match shows]. The "see all" links ask for every status where a
-     * list defaults to one, so the list shows what the palette found.
+     * what a match shows, and optionally figures worked out once for the rows
+     * shown (id => value, handed to the row as its second argument). The "see
+     * all" links ask for every status where a list defaults to one, so the list
+     * shows what the palette found.
      *
-     * @return array<string, array{0: PermissionName, 1: Closure(string): Builder<*>, 2: Closure(string): string, 3: Closure(mixed): array<string, mixed>}>
+     * @return array<string, array{0: PermissionName, 1: Closure(string): Builder<*>, 2: Closure(string): string, 3: Closure(mixed, array<int, string>): array<string, mixed>, 4: (Closure(Collection<int, mixed>): array<int, string>)|null}>
      */
     private static function definitions(User $user): array
     {
         $factoryView = $user->seesFactoryViewOnly();
+        $seesAccounts = $user->can(PermissionName::CustomerAccountsView->value);
+        $seesSupplierMoney = $user->can(PermissionName::SupplierOrdersView->value);
 
         return [
             'preforms' => [
                 PermissionName::PreformsView,
-                fn (string $term) => Preform::query()->with('customer')->matching($term)->orderByDesc('number'),
+                fn (string $term) => Preform::query()->with('customer')->withPaid()->matching($term)->orderByDesc('number'),
                 fn (string $term) => route('preforms.index', ['search' => $term, 'filter' => ['status' => 'all']], false),
                 fn (Preform $row): array => [
                     'id' => $row->id,
@@ -97,44 +108,62 @@ class GlobalSearch
                     'subtitle' => $row->customer->name,
                     'status' => $row->status->value,
                     'date' => $row->delivery_date->toDateString(),
+                    ...($factoryView ? [] : ['total' => $row->total, 'remaining' => $row->remainingAmount()]),
                     'url' => route('preforms.show', $row, false),
                 ],
+                null,
             ],
             'customers' => [
                 PermissionName::CustomersView,
                 fn (string $term) => Customer::query()->with('area')->search($term)->orderBy('search_name'),
                 fn (string $term) => route('customers.index', ['search' => $term], false),
-                fn (Customer $row): array => [
+                fn (Customer $row, array $balances): array => [
                     'id' => $row->id,
                     'title' => $row->name,
                     'subtitle' => $row->area->name,
                     'phone' => Phone::present($row->phone)['display'] ?? null,
+                    ...($seesAccounts ? ['balance' => $balances[$row->id] ?? Money::fromCents(0)] : []),
                     'url' => route('customers.show', $row, false),
                 ],
+                // What each customer still owes, from the same query as the accounts list.
+                $seesAccounts
+                    ? fn (Collection $rows): array => CustomerBalances::query()
+                        ->whereIn('customers.id', $rows->pluck('id')->all())
+                        ->get()
+                        ->mapWithKeys(fn (Customer $customer): array => [$customer->id => Money::fromCents(Money::toCents((string) $customer->getAttribute('remaining_total')))])
+                        ->all()
+                    : null,
             ],
             'models' => [
                 PermissionName::ModelsView,
-                fn (string $term) => FurnitureModel::query()->with('media')->search($term)->orderBy('search_name'),
+                fn (string $term) => FurnitureModel::query()->with(['media', 'pieces'])->search($term)->orderBy('search_name'),
                 fn (string $term) => route('models.index', ['search' => $term], false),
                 fn (FurnitureModel $row): array => [
                     'id' => $row->id,
                     'title' => $row->name,
                     'category' => $row->category->value,
+                    // The one price the catalog shows (never a cost).
+                    'price' => $row->retailPrice(),
                     'photo' => ($photo = $row->photo()) === null ? null : (new ImageResource($photo))->resolve()['thumb'],
                     'url' => route('models.show', $row, false),
                 ],
+                null,
             ],
             'suppliers' => [
                 PermissionName::SuppliersView,
-                fn (string $term) => Supplier::query()->search($term)->orderBy('search_name'),
+                fn (string $term) => $seesSupplierMoney
+                    ? SupplierBalances::apply(Supplier::query())->search($term)->orderBy('search_name')
+                    : Supplier::query()->search($term)->orderBy('search_name'),
                 fn (string $term) => route('suppliers.index', ['search' => $term], false),
                 fn (Supplier $row): array => [
                     'id' => $row->id,
                     'title' => $row->name,
                     'subtitle' => $row->contact_person,
                     'phone' => Phone::present($row->phone)['display'] ?? null,
+                    ...($seesSupplierMoney ? ['balance' => Money::fromCents(Money::toCents((string) $row->getAttribute('balance_total')))] : []),
                     'url' => route('suppliers.show', $row, false),
                 ],
+                null,
             ],
             'production_orders' => [
                 PermissionName::ProductionOrdersView,
@@ -153,6 +182,7 @@ class GlobalSearch
                     'status' => $row->status()->value,
                     'url' => route('production-orders.show', $row, false),
                 ],
+                null,
             ],
             'maintenance' => [
                 PermissionName::MaintenanceView,
@@ -170,6 +200,7 @@ class GlobalSearch
                     'date' => $row->requested_on->toDateString(),
                     'url' => route('maintenance.show', $row, false),
                 ],
+                null,
             ],
         ];
     }

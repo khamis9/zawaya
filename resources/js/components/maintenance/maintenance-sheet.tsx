@@ -17,8 +17,8 @@ import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import { todayIsoDate } from '@/lib/format';
-import { isoDate } from '@/lib/zod';
+import { formatDate, todayIsoDate } from '@/lib/format';
+import { isoDate, optionalIsoDate } from '@/lib/zod';
 import { store, update } from '@/routes/maintenance';
 import type { Customer, MaintenanceRequest, PreformOption } from '@/types';
 
@@ -65,19 +65,38 @@ function MaintenanceForm({
 
     const schema = useMemo(
         () =>
-            z.object({
-                customer: z
-                    .custom<Customer | null>()
-                    .refine((value) => value !== null, {
-                        message: t('zod.required'),
-                    }),
-                preform: z.custom<PreformOption | null>(),
-                requested_on: isoDate(),
-                visit_on: z.union([isoDate(), z.literal('')]),
-                details: z.string().trim().min(1, t('zod.required')).max(5000),
-                handled_by: z.string().trim().max(120),
-                images: z.custom<MultiImageValue>(),
-            }),
+            z
+                .object({
+                    customer: z
+                        .custom<Customer | null>()
+                        .refine((value) => value !== null, {
+                            message: t('zod.required'),
+                        }),
+                    preform: z.custom<PreformOption | null>(),
+                    requested_on: isoDate(),
+                    visit_on: optionalIsoDate(),
+                    details: z
+                        .string()
+                        .trim()
+                        .min(1, t('zod.required'))
+                        .max(5000),
+                    handled_by: z.string().trim().max(120),
+                    images: z.custom<MultiImageValue>(),
+                })
+                .superRefine((values, context) => {
+                    if (
+                        values.visit_on &&
+                        values.visit_on < values.requested_on
+                    ) {
+                        context.addIssue({
+                            code: 'custom',
+                            path: ['visit_on'],
+                            message: t('zod.date_before', {
+                                date: formatDate(values.requested_on),
+                            }),
+                        });
+                    }
+                }),
         [t],
     );
 
