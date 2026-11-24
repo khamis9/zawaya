@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\SecurityController;
 use Illuminate\Auth\Middleware\RequirePassword;
@@ -22,4 +23,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
+
+    // Notifications: push on this device, a test, and which types reach the devices.
+    Route::controller(NotificationController::class)->prefix('settings/notifications')->name('notification-settings.')->group(function () {
+        Route::get('/', 'edit')->name('edit');
+        Route::put('/', 'update')->name('update');
+        Route::post('subscriptions', 'subscribe')->middleware('throttle:30,1')->name('subscribe');
+        Route::delete('subscriptions', 'unsubscribe')->middleware('throttle:30,1')->name('unsubscribe');
+        Route::post('test', 'test')->middleware('throttle:6,1')->name('test');
+    });
 });

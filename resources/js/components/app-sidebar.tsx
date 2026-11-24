@@ -13,7 +13,12 @@ import {
 } from '@/components/ui/sidebar';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
-import { dashboardNavItem, navGroups } from '@/lib/navigation';
+import {
+    dashboardNavItem,
+    navGroups,
+    weeklyPlanNavItem,
+} from '@/lib/navigation';
+import { canSeeWeeklyPlan } from '@/lib/weekly-plan';
 import { dashboard } from '@/routes';
 
 /**
@@ -127,7 +132,14 @@ export function AppSidebar() {
             <SidebarSeparator className="mx-4 group-data-[collapsible=icon]:mx-2" />
 
             <ScrollingNav>
-                <NavSection items={[dashboardNavItem]} matchChildren={false} />
+                <NavSection
+                    items={
+                        canSeeWeeklyPlan(can)
+                            ? [dashboardNavItem, weeklyPlanNavItem]
+                            : [dashboardNavItem]
+                    }
+                    matchChildren={false}
+                />
 
                 {visibleGroups.map((group) => (
                     <NavSection

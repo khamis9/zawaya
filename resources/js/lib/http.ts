@@ -57,6 +57,10 @@ export function postJson<T>(url: string, data: unknown): Promise<T> {
     return request<T>(url, { method: 'POST', body: JSON.stringify(data) });
 }
 
+export function deleteJson<T>(url: string, data: unknown): Promise<T> {
+    return request<T>(url, { method: 'DELETE', body: JSON.stringify(data) });
+}
+
 export function isAbortError(error: unknown): boolean {
     return error instanceof DOMException && error.name === 'AbortError';
 }

@@ -698,3 +698,40 @@ table {
 .sheet-a5 .watermark {
     font-size: 48pt;
 }
+
+/* Weekly plan (A4 portrait): one sheet per section, long sections flow onto the
+   next page with the header row repeated; a day heading stays with its first row. */
+.plan-head h1 {
+    flex: 1;
+}
+
+.plan-generated {
+    font-size: 8.5pt;
+    text-align: end;
+}
+
+.plan-note {
+    margin-block-end: 2mm;
+    font-size: 9.5pt;
+    font-weight: 600;
+}
+
+.plan-subtitle {
+    margin-block: 5mm 2mm;
+    font-size: 11pt;
+    font-weight: 700;
+}
+
+.plan-figures {
+    margin-block-end: 2mm;
+    break-inside: avoid;
+}
+
+.plan .line-sub {
+    font-size: 8.5pt;
+}
+
+/* Dates and amounts never break across lines in the plan's narrow columns. */
+.plan .num {
+    white-space: nowrap;
+}

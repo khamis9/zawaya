@@ -14,6 +14,7 @@ use App\Http\Controllers\FurnitureModelController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\LocaleController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PreformCancellationController;
 use App\Http\Controllers\PreformController;
@@ -26,6 +27,7 @@ use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SupplierOrderController;
 use App\Http\Controllers\SupplierPaymentController;
 use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\WeeklyPlanController;
 use App\Http\Middleware\EnsureLocalEnvironment;
 use App\Http\Middleware\UsePrintLanguage;
 use Illuminate\Http\RedirectResponse;
@@ -41,6 +43,21 @@ Route::put('locale', [LocaleController::class, 'update'])
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');
+
+    // The weekly plan: each section needs its module's permission, so the page
+    // opens for anyone with at least one section (`view-weekly-plan`).
+    Route::controller(WeeklyPlanController::class)->prefix('weekly-plan')->name('weekly-plan.')->group(function () {
+        Route::get('/', 'index')->can('view-weekly-plan')->name('index');
+        Route::post('{week}/regenerate', 'regenerate')->permission(PermissionName::WeeklyPlanRegenerate)->name('regenerate');
+    });
+
+    // Notifications: everyone has their own (the bell and the full list).
+    Route::controller(NotificationController::class)->prefix('notifications')->name('notifications.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('latest', 'latest')->middleware('throttle:120,1')->name('latest');
+        Route::post('read-all', 'readAll')->name('read-all');
+        Route::post('{notification}/read', 'read')->whereUuid('notification')->name('read');
+    });
 
     // The top bar's search. Every module's group is gated by its own view permission.
     Route::get('search', GlobalSearchController::class)->middleware('throttle:120,1')->name('search');
@@ -104,6 +121,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('warehouse', 'warehouseOrders')->permission(PermissionName::WarehouseView)->name('warehouse-orders');
         Route::get('warehouse/stock', 'stockList')->permission(PermissionName::WarehouseView)->name('stock-list');
         Route::get('maintenance', 'maintenanceList')->permission(PermissionName::MaintenanceView)->name('maintenance-list');
+        Route::get('weekly-plan/{week}', 'weeklyPlan')->can('view-weekly-plan')->name('weekly-plan');
         Route::get('suppliers/{supplier}/statement', 'supplierStatement')->withTrashed()->permission(PermissionName::SupplierOrdersView)->name('supplier-statement');
     });
 

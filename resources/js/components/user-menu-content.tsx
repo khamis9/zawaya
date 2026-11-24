@@ -1,4 +1,5 @@
 import { Link, router } from '@inertiajs/react';
+import type { MouseEvent } from 'react';
 import { LogOut, Settings } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -10,6 +11,7 @@ import {
 import { UserInfo } from '@/components/user-info';
 import { useAuth } from '@/hooks/use-auth';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
+import { unsubscribeThisDevice } from '@/hooks/use-push-subscription';
 import { useTranslation } from '@/hooks/use-translation';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
@@ -24,9 +26,16 @@ export function UserMenuContent({ user }: Props) {
     const { roles } = useAuth();
     const cleanup = useMobileNavigation();
 
-    const handleLogout = () => {
+    // A shared showroom tablet must stop getting this person's notifications:
+    // drop the device's push subscription while the session still exists.
+    const handleLogout = (event: MouseEvent) => {
+        event.preventDefault();
         cleanup();
-        router.flushAll();
+
+        void unsubscribeThisDevice().finally(() => {
+            router.flushAll();
+            router.post(logout().url);
+        });
     };
 
     return (

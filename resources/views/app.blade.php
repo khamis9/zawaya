@@ -35,7 +35,13 @@
 
         <link rel="icon" href="/brand/favicon.ico" sizes="any">
         <link rel="icon" href="/brand/favicon-512.png" type="image/png" sizes="512x512">
-        <link rel="apple-touch-icon" href="/brand/favicon-512.png">
+        <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+        {{-- Installable app (Home Screen on phones and tablets), needed for push on iPhone and iPad. --}}
+        <link rel="manifest" href="/manifest.webmanifest">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-title" content="Zawaya">
+        <meta name="apple-mobile-web-app-status-bar-style" content="default">
 
         @fonts
 

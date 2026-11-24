@@ -6,6 +6,7 @@ use App\Actions\Media\SyncImages;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderItem;
+use App\Support\Notifier;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -61,7 +62,7 @@ class SaveProductionOrder
             }
 
             if (! $isNew) {
-                self::logUpdate($order, $before, $itemsBefore, $imageChanges);
+                self::logUpdate($order, $before, $itemsBefore, $imageChanges, $actorId);
             }
 
             return $order;
@@ -111,7 +112,7 @@ class SaveProductionOrder
      * @param  array<string, mixed>  $before
      * @param  list<array{old: string|null, new: string|null}>  $imageChanges
      */
-    private static function logUpdate(ProductionOrder $order, array $before, string $itemsBefore, array $imageChanges): void
+    private static function logUpdate(ProductionOrder $order, array $before, string $itemsBefore, array $imageChanges, ?int $actorId): void
     {
         $after = ProductionOrder::extractChanges($order->refresh());
         $changes = ['attributes' => [], 'old' => []];
@@ -142,6 +143,8 @@ class SaveProductionOrder
         if ($order->sent_at !== null) {
             $order->updated_after_sending_at = now();
             $order->saveQuietly();
+
+            Notifier::productionOrderUpdated($order, $actorId);
         }
 
         activity('production_orders')

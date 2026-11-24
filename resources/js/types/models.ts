@@ -447,6 +447,7 @@ export type ActivitySubjectType =
     | 'supplier_payment'
     | 'stock_item'
     | 'maintenance'
+    | 'weekly_plan'
     | 'record';
 
 export type ActivityEntry = {

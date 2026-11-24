@@ -60,6 +60,7 @@ export const PERMISSIONS = [
     'users.delete',
     'settings.manage',
     'areas.create',
+    'weekly_plan.regenerate',
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

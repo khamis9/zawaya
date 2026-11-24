@@ -5,6 +5,7 @@ import {
     ArchiveRestore,
     ArrowRight,
     ArrowRightLeft,
+    CalendarRange,
     Ban,
     ClipboardCheck,
     History,
@@ -82,6 +83,8 @@ const eventKeys: Record<string, TranslationKey> = {
     moved_to_warehouse: 'activity.events.moved_to_warehouse',
     moved_from_showroom: 'activity.events.moved_from_showroom',
     returned_to_showroom: 'activity.events.returned_to_showroom',
+    generated: 'activity.events.generated',
+    regenerated: 'activity.events.regenerated',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -106,6 +109,8 @@ const eventIcons: Record<string, LucideIcon> = {
     moved_to_warehouse: Warehouse,
     moved_from_showroom: Warehouse,
     returned_to_showroom: Undo2,
+    generated: CalendarRange,
+    regenerated: CalendarRange,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -123,6 +128,7 @@ const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     supplier_payment: 'activity.subjects.supplier_payment',
     stock_item: 'activity.subjects.stock_item',
     maintenance: 'activity.subjects.maintenance',
+    weekly_plan: 'activity.subjects.weekly_plan',
     record: 'activity.subjects.record',
 };
 

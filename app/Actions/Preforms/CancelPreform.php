@@ -6,11 +6,13 @@ use App\Enums\PreformStatus;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\User;
+use App\Support\Notifier;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Cancel a preform and all its production orders. Payments stay recorded as
- * they are; refunds come with customer accounts.
+ * they are; refunds come with customer accounts. The showroom hears about the
+ * preform, the factory about the orders it had received.
  */
 class CancelPreform
 {
@@ -35,7 +37,9 @@ class CancelPreform
                 ->withProperties(['note' => $reason])
                 ->log('cancelled');
 
-            $preform->productionOrders()->whereNull('cancelled_at')->get()->each(function (ProductionOrder $order) use ($reason): void {
+            $orders = $preform->productionOrders()->whereNull('cancelled_at')->get();
+
+            $orders->each(function (ProductionOrder $order) use ($reason): void {
                 $order->cancelled_at = now();
                 $order->cancel_reason = $reason;
                 $order->cancelled_with_preform = true;
@@ -47,6 +51,9 @@ class CancelPreform
                     ->withProperties(['note' => $reason])
                     ->log('cancelled');
             });
+
+            Notifier::preformCancelled($preform, $actor->id);
+            Notifier::productionOrdersCancelled($preform, $orders->toBase(), $actor->id);
         });
     }
 }

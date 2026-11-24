@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\DisplayStatus;
 use App\Enums\PermissionName;
 use App\Enums\ProductCategory;
+use App\Enums\WeeklyPlanSection;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Preform;
@@ -12,6 +13,7 @@ use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\User;
+use App\Models\WeeklyPlan;
 use App\Support\CustomerLedger;
 use App\Support\DeliverySchedule;
 use App\Support\MaintenanceLog;
@@ -24,6 +26,7 @@ use App\Support\StockLog;
 use App\Support\SupplierLedger;
 use App\Support\SupplierOrderLog;
 use App\Support\WarehouseOrderLog;
+use App\Support\WeeklyPlanView;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -284,6 +287,48 @@ class PrintController extends Controller
                 'date' => now(),
             ]),
         ], orientation: 'landscape', filename: 'maintenance-schedule-'.today()->toDateString());
+    }
+
+    /**
+     * The weekly plan, whole or one section (`?section=`), one sheet per
+     * section the viewer may see. The factory prints only its own section,
+     * with no prices; amounts follow `WeeklyPlanView`.
+     */
+    public function weeklyPlan(Request $request, string $week): View|Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $monday = WeeklyPlan::mondayFromQuery($week);
+        abort_if($monday === null, 404);
+
+        $section = $request->query('section');
+        $only = null;
+
+        if ($section !== null) {
+            $chosen = is_string($section) ? WeeklyPlanSection::tryFrom($section) : null;
+            abort_unless($chosen !== null && in_array($chosen, WeeklyPlanSection::visibleTo($user), true), 403);
+            $only = [$chosen];
+        }
+
+        $plan = WeeklyPlan::query()->whereDate('week_start', $monday)->firstOrFail();
+        $view = WeeklyPlanView::for($plan, $user, $only);
+        $seesAmounts = WeeklyPlanView::seesAmounts($user);
+
+        $sheets = array_map(
+            fn (string $key): PrintSheet => new PrintSheet('print.weekly-plan.'.$key, [
+                'plan' => $view,
+                'content' => $view['sections'][$key],
+                'seesAmounts' => $seesAmounts,
+                'factoryView' => $user->seesFactoryViewOnly(),
+            ]),
+            array_keys($view['sections']),
+        );
+
+        return $this->job(
+            __('print.weekly_plan.title'),
+            $sheets,
+            filename: 'weekly-plan-'.$monday->toDateString().($only === null ? '' : '-'.$only[0]->value),
+        );
     }
 
     /**

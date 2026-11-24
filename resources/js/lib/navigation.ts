@@ -2,6 +2,7 @@ import type { RouteDefinition } from '@/wayfinder';
 import type { LucideIcon } from 'lucide-react';
 import {
     BookUser,
+    CalendarRange,
     ClipboardList,
     Factory,
     Handshake,
@@ -34,6 +35,7 @@ import { index as showroomDisplayIndex } from '@/routes/showroom-display';
 import { index as showroomOrdersIndex } from '@/routes/showroom-orders';
 import { index as supplierOrdersIndex } from '@/routes/supplier-orders';
 import { index as suppliersIndex } from '@/routes/suppliers';
+import { index as weeklyPlanIndex } from '@/routes/weekly-plan';
 import { index as warehouseIndex } from '@/routes/warehouse';
 
 export type ModuleKey =
@@ -79,6 +81,20 @@ export const dashboardNavItem = {
     title: 'nav.dashboard',
     href: dashboard,
     icon: LayoutDashboard,
+} as const satisfies {
+    title: TranslationKey;
+    href: () => RouteDefinition<'get'>;
+    icon: LucideIcon;
+};
+
+/**
+ * The weekly plan sits under the dashboard for anyone with at least one of its
+ * sections (canSeeWeeklyPlan in lib/weekly-plan.ts).
+ */
+export const weeklyPlanNavItem = {
+    title: 'nav.weekly_plan',
+    href: weeklyPlanIndex,
+    icon: CalendarRange,
 } as const satisfies {
     title: TranslationKey;
     href: () => RouteDefinition<'get'>;

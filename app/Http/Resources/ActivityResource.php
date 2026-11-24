@@ -17,6 +17,7 @@ use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use App\Models\SupplierPayment;
 use App\Models\User;
+use App\Models\WeeklyPlan;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -233,6 +234,7 @@ class ActivityResource extends JsonResource
             $subject instanceof SupplierPayment => 'supplier_payment',
             $subject instanceof StockItem => 'stock_item',
             $subject instanceof MaintenanceRequest => 'maintenance',
+            $subject instanceof WeeklyPlan => 'weekly_plan',
             default => 'record',
         };
 
@@ -244,6 +246,7 @@ class ActivityResource extends JsonResource
             $subject instanceof SupplierOrder => $subject->displayNumber(),
             $subject instanceof StockItem => $subject->name,
             $subject instanceof MaintenanceRequest => $subject->customer->name,
+            $subject instanceof WeeklyPlan => $subject->week_start->format('d/m/Y'),
             default => (string) $subject->getAttribute('name'),
         };
 

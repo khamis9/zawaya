@@ -14,6 +14,7 @@ use App\Models\Area;
 use App\Models\MaintenanceRequest;
 use App\Support\ActivityHistory;
 use App\Support\MaintenanceLog;
+use App\Support\Notifier;
 use App\Support\Toast;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,7 @@ class MaintenanceController extends Controller
     public function store(SaveMaintenanceRequestRequest $request): RedirectResponse
     {
         $maintenance = SaveMaintenanceRequest::handle(null, $request->attributesForModel(), $request->images(), [], $request->user()?->id);
+        Notifier::maintenanceRequested($maintenance, $request->user()?->id);
 
         Toast::success('maintenance.toasts.created', ['name' => $maintenance->customer->name]);
 

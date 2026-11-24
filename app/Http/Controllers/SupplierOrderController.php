@@ -14,6 +14,7 @@ use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use App\Models\User;
 use App\Support\ActivityHistory;
+use App\Support\Notifier;
 use App\Support\SupplierOrderLog;
 use App\Support\Toast;
 use Illuminate\Http\RedirectResponse;
@@ -85,6 +86,7 @@ class SupplierOrderController extends Controller
     public function received(ReceiveSupplierOrderRequest $request, SupplierOrder $order): RedirectResponse
     {
         ChangeSupplierOrderStatus::receive($order, $request->receivedOn());
+        Notifier::supplierGoodsArrived($order, $request->user()?->id);
 
         Toast::success('supplier_orders.toasts.received', ['number' => $order->displayNumber()]);
 

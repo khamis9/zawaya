@@ -64,6 +64,13 @@ class HandleInertiaRequests extends Middleware
                 'max_image_bytes' => $this->maxImageBytes(),
                 'max_post_bytes' => PhpIni::bytes('post_max_size'),
             ]),
+            // The bell's count, fresh on every visit (the bell refreshes itself in between).
+            'notifications' => [
+                'unread' => $user instanceof User ? $user->unreadNotifications()->count() : 0,
+            ],
+            'push' => Inertia::once(fn (): array => [
+                'vapid_public_key' => config('webpush.vapid.public_key'),
+            ]),
         ];
     }
 

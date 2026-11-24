@@ -48,3 +48,13 @@ void createInertiaApp({
 
 // This will set light / dark mode on load...
 initializeTheme();
+
+// The service worker receives Web Push notifications (public/sw.js). It caches
+// nothing, so registering it on every page load is cheap and harmless.
+if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        void navigator.serviceWorker
+            .register('/sw.js', { scope: '/' })
+            .catch(() => undefined);
+    });
+}

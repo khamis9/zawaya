@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Palette, ShieldCheck, UserRound } from 'lucide-react';
+import { Bell, Palette, ShieldCheck, UserRound } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
 import { PageHeader } from '@/components/page-header';
 import { useCurrentUrl } from '@/hooks/use-current-url';
@@ -8,6 +8,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import type { TranslationKey } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { edit as editAppearance } from '@/routes/appearance';
+import { edit as editNotifications } from '@/routes/notification-settings';
 import { edit as editProfile } from '@/routes/profile';
 import { edit as editSecurity } from '@/routes/security';
 import type { RouteDefinition } from '@/wayfinder';
@@ -20,6 +21,11 @@ const settingsNavItems: {
     { title: 'settings.nav.profile', href: editProfile, icon: UserRound },
     { title: 'settings.nav.security', href: editSecurity, icon: ShieldCheck },
     { title: 'settings.nav.appearance', href: editAppearance, icon: Palette },
+    {
+        title: 'settings.nav.notifications',
+        href: editNotifications,
+        icon: Bell,
+    },
 ];
 
 export default function SettingsLayout({ children }: PropsWithChildren) {

@@ -19,6 +19,54 @@ const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const pad = (value: number): string => String(value).padStart(2, '0');
 
 /**
+ * The business's time zone. Moments in time (created_at, sent_at…) are shown
+ * as the clock reads in Lebanon, whatever the device or the SSR server is set
+ * to, so a tablet on another zone and the server render agree. Calendar dates
+ * (delivery_date…) have no time zone and are never shifted.
+ */
+export const TIME_ZONE = 'Asia/Beirut';
+
+const zonedFormatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+});
+
+type ZonedParts = {
+    year: number;
+    month: number;
+    day: number;
+    hour: number;
+    minute: number;
+};
+
+function zonedParts(date: Date): ZonedParts {
+    const parts: Partial<Record<Intl.DateTimeFormatPartTypes, number>> = {};
+
+    for (const part of zonedFormatter.formatToParts(date)) {
+        if (part.type !== 'literal') {
+            parts[part.type] = Number(part.value);
+        }
+    }
+
+    return {
+        year: parts.year ?? 0,
+        month: parts.month ?? 1,
+        day: parts.day ?? 1,
+        hour: parts.hour ?? 0,
+        minute: parts.minute ?? 0,
+    };
+}
+
+/** A string carrying a moment in time (not a bare yyyy-MM-dd calendar date). */
+const isMoment = (value: string | Date | null | undefined): boolean =>
+    typeof value === 'string' && value !== '' && !DATE_ONLY.test(value);
+
+/**
  * Format a USD amount. Accepts the decimal strings Laravel sends ("1250.00").
  */
 export function formatMoney(
@@ -84,6 +132,12 @@ export function formatDate(value: string | Date | null | undefined): string {
         return '';
     }
 
+    if (isMoment(value)) {
+        const zoned = zonedParts(date);
+
+        return `${pad(zoned.day)}/${pad(zoned.month)}/${zoned.year}`;
+    }
+
     return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
 }
 
@@ -99,7 +153,9 @@ export function formatDateTime(
         return '';
     }
 
-    return `${formatDate(date)} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    const zoned = zonedParts(date);
+
+    return `${pad(zoned.day)}/${pad(zoned.month)}/${zoned.year} ${pad(zoned.hour)}:${pad(zoned.minute)}`;
 }
 
 /**
@@ -110,6 +166,12 @@ export function toIsoDate(value: string | Date | null | undefined): string {
 
     if (date === null) {
         return '';
+    }
+
+    if (isMoment(value)) {
+        const zoned = zonedParts(date);
+
+        return `${zoned.year}-${pad(zoned.month)}-${pad(zoned.day)}`;
     }
 
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -150,10 +212,12 @@ export function parseDisplayDate(input: string): string | null {
 }
 
 /**
- * Today as an ISO date (yyyy-MM-dd) in the device's time zone.
+ * Today as an ISO date (yyyy-MM-dd) in Lebanon, the same day the server calls today.
  */
 export function todayIsoDate(): string {
-    return toIsoDate(new Date());
+    const zoned = zonedParts(new Date());
+
+    return `${zoned.year}-${pad(zoned.month)}-${pad(zoned.day)}`;
 }
 
 /**
@@ -202,4 +266,50 @@ export function startOfWeek(value: string): string {
     const sinceMonday = (date.getDay() + 6) % 7;
 
     return addDays(toIsoDate(date), -sinceMonday);
+}
+
+const RELATIVE_STEPS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
+    ['second', 60],
+    ['minute', 60],
+    ['hour', 24],
+    ['day', 7],
+    ['week', 4.34524],
+    ['month', 12],
+    ['year', Number.POSITIVE_INFINITY],
+];
+
+/**
+ * How long ago a moment was, in the UI language ("5 minutes ago", or
+ * "منذ 5 دقائق" with Western digits). Under a minute reads "now".
+ */
+export function formatRelativeTime(
+    value: string | Date | null | undefined,
+    locale: string,
+    now: Date = new Date(),
+): string {
+    const date = parseDate(value);
+
+    if (date === null) {
+        return '';
+    }
+
+    const formatter = new Intl.RelativeTimeFormat(
+        locale === 'ar' ? 'ar-u-nu-latn' : 'en',
+        { numeric: 'auto' },
+    );
+    let amount = (date.getTime() - now.getTime()) / 1000;
+
+    if (Math.abs(amount) < 60) {
+        return formatter.format(0, 'second');
+    }
+
+    for (const [unit, size] of RELATIVE_STEPS) {
+        if (Math.abs(amount) < size) {
+            return formatter.format(Math.round(amount), unit);
+        }
+
+        amount /= size;
+    }
+
+    return formatDate(date);
 }

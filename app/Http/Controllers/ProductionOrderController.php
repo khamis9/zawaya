@@ -18,6 +18,7 @@ use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\User;
 use App\Support\ActivityHistory;
+use App\Support\Notifier;
 use App\Support\TableQuery;
 use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
@@ -175,6 +176,7 @@ class ProductionOrderController extends Controller
         $drafts = $preform->productionOrders()->whereNull('sent_at')->whereNull('cancelled_at')->get();
 
         $drafts->each(fn (ProductionOrder $order) => $this->markSent($order, $user));
+        Notifier::productionOrdersSent($preform, $drafts, $user->id);
 
         Toast::success('production_orders.toasts.sent_all', ['count' => $drafts->count()]);
 
@@ -224,6 +226,9 @@ class ProductionOrderController extends Controller
         }
 
         $this->markSent($order, $user);
+        /** @var Preform $preform */
+        $preform = $order->preform;
+        Notifier::productionOrdersSent($preform, collect([$order]), $user->id);
 
         Toast::success('production_orders.toasts.sent', ['name' => $order->model_name]);
 
@@ -242,6 +247,9 @@ class ProductionOrderController extends Controller
         }
 
         CancelProductionOrder::handle($order, (string) $request->validated('reason'));
+        /** @var Preform $preform */
+        $preform = $order->preform;
+        Notifier::productionOrdersCancelled($preform, collect([$order]), $request->user()?->id);
 
         Toast::success('production_orders.toasts.cancelled', ['name' => $order->model_name]);
 

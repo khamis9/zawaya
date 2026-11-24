@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Locale;
+use App\Enums\NotificationType;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use Database\Factories\UserFactory;
@@ -17,6 +18,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use NotificationChannels\WebPush\HasPushSubscriptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Models\Role;
@@ -30,6 +32,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property Locale $locale
  * @property bool $is_active
  * @property Carbon|null $last_login_at
+ * @property array<string, bool>|null $notification_preferences
  * @property Carbon|null $email_verified_at
  * @property string $password
  * @property string|null $two_factor_secret
@@ -45,7 +48,7 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, HasRoles, LogsActivity, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
+    use HasFactory, HasPushSubscriptions, HasRoles, LogsActivity, Notifiable, SoftDeletes, TwoFactorAuthenticatable;
 
     /**
      * The model's default values for attributes.
@@ -71,6 +74,7 @@ class User extends Authenticatable implements HasLocalePreference
             'is_active' => 'boolean',
             'password' => 'hashed',
             'two_factor_confirmed_at' => 'datetime',
+            'notification_preferences' => 'array',
         ];
     }
 
@@ -93,6 +97,15 @@ class User extends Authenticatable implements HasLocalePreference
     public function preferredLocale(): string
     {
         return $this->locale->value;
+    }
+
+    /**
+     * Whether this type should also reach the user's devices by push. Every
+     * type is on until the user mutes it; the bell always keeps the entry.
+     */
+    public function wantsPush(NotificationType $type): bool
+    {
+        return $type === NotificationType::Test || ($this->notification_preferences[$type->value] ?? true);
     }
 
     /**

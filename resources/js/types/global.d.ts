@@ -29,6 +29,10 @@ declare module '@inertiajs/core' {
                 /** PHP's limit for one whole request (several photos together). */
                 max_post_bytes: number;
             };
+            /** The bell's unread count at the time of the visit. */
+            notifications: { unread: number };
+            /** Web Push (VAPID) public key; null when push isn't configured. */
+            push: { vapid_public_key: string | null };
             [key: string]: unknown;
         };
         flashDataType: {

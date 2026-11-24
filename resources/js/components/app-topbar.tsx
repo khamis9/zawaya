@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { BrandLogo } from '@/components/brand-logo';
 import { GlobalSearch } from '@/components/global-search';
 import { LanguageToggle } from '@/components/language-toggle';
+import { NotificationBell } from '@/components/notifications/notification-bell';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { SidebarTrigger } from '@/components/ui/sidebar';
 import { UserMenu } from '@/components/user-menu';
@@ -30,6 +31,7 @@ export function AppTopbar() {
             <div className="ms-auto flex items-center gap-0.5 sm:gap-1">
                 <LanguageToggle />
                 <ThemeToggle />
+                <NotificationBell />
                 <div className="ms-1 sm:ms-2">
                     <UserMenu />
                 </div>

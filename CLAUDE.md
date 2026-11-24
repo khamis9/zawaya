@@ -56,6 +56,10 @@ app/Actions/SupplierOrders/ SaveSupplierOrder (lines + totals in cents, locks th
 app/Actions/SupplierPayments/ RecordSupplierPayment (balance limit under lock, advance flag), VoidSupplierPayment
 app/Actions/Warehouse/     ReceiveInWarehouse (handle = receive or change, undo), SaveStockItem, ChangeStockStatus
 app/Actions/Maintenance/   SaveMaintenanceRequest (photos, auto open/scheduled), ChangeMaintenanceStatus
+app/Actions/WeeklyPlans/   GenerateWeeklyPlan (snapshot a week, log it, notify on the first one)
+app/Console/Commands/      RemindTomorrowsDeliveries, RemindOverdueDeliveries, GenerateWeeklyPlanCommand
+                           (scheduled in routes/console.php)
+app/Notifications/         AppNotification (the one notification class: bell + Web Push, queued after commit)
 app/Actions/               TakeDocumentNumber (gapless counters: preforms, receipts)
 app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo),
                            HasImages (several photos)
@@ -64,7 +68,8 @@ app/Enums/                 Locale, RoleName (role → default permissions), Perm
                            PaymentMethod, PaymentKind, ProductionOrderType, ProductionOrderStatus,
                            SupplierOrderStatus (ordered | received | cancelled), SupplierPaymentMethod,
                            StockStatus (in_stock | sold | removed),
-                           MaintenanceStatus (open | scheduled | done | cancelled)
+                           MaintenanceStatus (open | scheduled | done | cancelled), NotificationType,
+                           WeeklyPlanSection (section → permission)
 app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInertiaRequests (shared props),
                            EnsureUserIsActive (signs out deactivated users), EnsureLocalEnvironment
 app/Http/Controllers/      CustomerController, SupplierController, AreaController, FurnitureModelController,
@@ -72,8 +77,9 @@ app/Http/Controllers/      CustomerController, SupplierController, AreaControlle
                            ProductionOrderController, CustomerAccountController, PaymentController,
                            SupplierOrderController, SupplierPaymentController,
                            WarehouseController (receipts), StockItemController (ready stock), MaintenanceController,
-                           DashboardController, LocaleController,
-                           Admin/{User,Role,Settings}Controller, Settings/*
+                           DashboardController, LocaleController, NotificationController (bell + list),
+                           WeeklyPlanController, Admin/{User,Role,Settings}Controller,
+                           Settings/* (incl. NotificationController: push devices, test, per-type switches)
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
 app/Support/               TableQuery (server tables), Money (integer-cents arithmetic), Phone, SearchText,
                            ActivityHistory, Toast, UserSessions, PhpIni, PrintSheet, PrintFormat,
@@ -84,7 +90,10 @@ app/Support/               TableQuery (server tables), Money (integer-cents arit
                            SupplierBalances / SupplierLedger (what we owe suppliers: SQL and PHP), SupplierOrderLog
                            (the supplier orders table definition, shared by the screen and the print),
                            WarehouseOrderLog (form 07's table + the dashboard count), StockLog (ready stock list),
-                           MaintenanceLog (form 06's table + the dashboard count)
+                           MaintenanceLog (form 06's table + the dashboard count), Notifier (who hears about
+                           what), NotificationRecipients (by permission, never the actor), NotificationText (key +
+                           params → text), WeeklyPlanBuilder (the snapshot), WeeklyPlanView (what one viewer sees)
+config/webpush.php         VAPID keys (VAPID_* env vars) for Web Push
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD), PDF rendering
                            (BROWSERSHOT_* env vars)
 config/media-library.php   Public disk; conversions run in the request (QUEUE_CONVERSIONS_BY_DEFAULT=false)
@@ -113,20 +122,27 @@ resources/js/
                            deliveries/ (DeliveryRouteList + DeliveryRow for the Day view, DeliveryDayColumn + DeliveryCard for
                            the strip, delivery-parts shared by both, useDeliveryDrag, dialogs),
                            warehouse/ (WarehouseTabs, ReceiveDialog, StockItemSheet/Card, stock status dialog + badge),
-                           maintenance/ (MaintenanceSheet, status dialog + badge, MaintenanceRequestsTab)
+                           maintenance/ (MaintenanceSheet, status dialog + badge, MaintenanceRequestsTab),
+                           notifications/ (NotificationBell, NotificationItem),
+                           weekly-plan/ (PlanSection and its parts, one component per section)
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
   components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField, AreaField,
                            SwitchField, ChoiceField, MultiChoiceField; date-field.tsx (DateField, DateInput)
   components/ui/           shadcn primitives (customized: logical classes, tokens, translations)
-  hooks/                   use-translation (t()), use-auth (can()), use-zod-form, use-appearance…
+  hooks/                   use-translation (t()), use-auth (can()), use-zod-form, use-appearance,
+                           use-notifications (the bell's state), use-push-subscription (this device's push)…
   layouts/                 root-layout (direction, tooltips, toaster), app-layout, auth-layout, settings/layout
   lib/                     i18n.ts, format.ts, navigation.ts, permissions.ts, permission-labels.ts, http.ts, zod.ts,
-                           catalog.ts (categories, sizes, suggested pieces, prices), image-compress.ts
+                           catalog.ts (categories, sizes, suggested pieces, prices), image-compress.ts,
+                           notifications.ts (types, icons), weekly-plan.ts (sections, permissions, plan types)
   pages/                   One folder per module (pages/customers/index.tsx, show.tsx…), admin/, auth/,
                            settings/, styleguide.tsx
   types/                   global.d.ts (shared props, flash), models.ts (Customer, FurnitureModel, ShowroomDisplayItem,
                            ImageValue, Paginated, TableState…)
-public/brand/              Logos, marks, wordmarks, favicons
+public/brand/              Logos, marks, wordmarks, favicons, app icons (icon-192, icon-maskable-512,
+                           apple-touch-icon, badge-96 for notifications)
+public/sw.js               Service worker: Web Push only, caches nothing
+public/manifest.webmanifest  Installable app (Home Screen), needed for push on iPhone and iPad
 ```
 
 ## Conventions
@@ -138,6 +154,7 @@ public/brand/              Logos, marks, wordmarks, favicons
   - **Prefetch cache is keyed by language.** Inertia caches hover-prefetched pages for 30 s by URL and request parameters only, so a page prefetched in English was served after switching to Arabic (English text, `ltr`, even English translations rewritten into it). `app.tsx` therefore adds an `X-App-Locale` header to every visit and prefetch (`defaults.visitOptions`), which makes the language part of the cache key, and `LanguageToggle` calls `router.flushAll()` after a switch. Any new global request header that changes what the server renders needs the same treatment.
 - **No em or en dashes anywhere** (product, print views, lang files, seeded data, comments, this guide): write commas, colons and periods, and ranges as "to" / "إلى" (`common.date_range`). An empty value is a muted translated "Not set" / "غير محدد" in detail views (`<InfoItem>` provides it to `<Money>` and `<DateDisplay>` through `EmptyValueProvider` in `components/not-set.tsx`; use `<NotSet />` directly elsewhere) and a visually empty cell in tables. `NoDashesTest` fails the build otherwise. The minus sign U+2212 before negative money is not a dash.
 - **Numbers and dates.** Western digits (0-9) in both languages. Money is shown as `$1,250.00` via `<Money>` / `formatMoney()`; dates as `dd/MM/yyyy` via `<DateDisplay>` / `formatDate()`. Tables and figures use the `tabular` utility.
+- **Time zone: Asia/Beirut everywhere.** `config/app.php` (`APP_TIMEZONE`, default Asia/Beirut, and `schedule_timezone`), every scheduled entry (`->timezone('Asia/Beirut')`), and the browser: `lib/format.ts` reads moments in time (an ISO string with a time) through `Intl.DateTimeFormat` with `TIME_ZONE`, so a device set to another zone and the SSR server show Lebanon's clock; calendar dates (`yyyy-MM-dd`) are never shifted. `todayIsoDate()` is Beirut's today, the same day the server calls today. Pass the original value to the formatters (not a `Date` built from it), as `<DateDisplay>` does. `formatRelativeTime()` ("5 minutes ago", Western digits in Arabic) is for the bell.
 - **Entering dates:** always `<DateField>` (`components/form/date-field.tsx`), never `<input type="date">`, whose format follows the device locale (a US tablet would show 11/07/2026 for 7 November). It shows and accepts dd/mm/yyyy (7/11/2026, 07-11-2026, 07.11.26) and has a calendar with Levantine month names in Arabic, Western digits, Monday first and mirrored navigation in RTL, plus Today and Clear. The value is an ISO `yyyy-MM-dd` string: validate with `isoDate()` from `@/lib/zod` and `date_format:Y-m-d` on the server.
 - **Optional and bounded dates:** an empty `DateField` hands over `null` (and the form starts with `''`), so an optional date uses `optionalIsoDate()` from `@/lib/zod`, never `z.union([isoDate(), z.literal('')])` (that failed as "required" after the box was touched). A date the server limits with `before_or_equal:today` uses `pastIsoDate(t('zod.date_future'))` plus `max={todayIsoDate()}` on the field; a date that must not precede another is checked in the schema's `superRefine` (`zod.date_before`) and with `min` on the field.
 - **One rule for required fields:** a field's `*`, its hint, its zod schema and its Form Request must agree. Required means `*` + `min(1)`/non-null in zod + `required` on the server; optional means no `*`, a hint only when it helps ("Optional. …"), `nullable` on the server. `RequiredMark` (`components/form/form-fields.tsx`) draws the asterisk where a form doesn't use the field components (settings, login).
@@ -302,6 +319,16 @@ Users, customers and suppliers set the patterns every later module follows.
   - **List (form 06):** customer, phone, request date, visit date, area, details and status. `filter[status]` defaults to `unfinished` (open + scheduled), with each status, `all` (explicit) and `archived` (with the delete permission); an area filter, a request-date range, search by customer name/phone or details. `MaintenanceLog::table()` is shared with the print (`print.maintenance-list`, A4 landscape, file `maintenance-schedule-<date>.pdf`) and the dashboard's "Open maintenance" (`unfinishedCount()`).
   - **Where it shows:** a *Maintenance* tab on the customer and the preform pages (`MaintenanceRequestsTab`). "Delete" archives a mistaken request, `maintenance.delete` restores it, admin deletes for good.
 - **Dashboard** (`DashboardController`, `pages/dashboard.tsx`): each card is gated by the permission of its module and grouped on the client into titled sections that only render when they have cards (**Orders**: open and pending preforms, deliveries this week, orders in warehouse; **Money**: outstanding balance, collected this month, owed to suppliers; **Operations**: supplier orders awaiting receipt, open maintenance). A section is a wrapping flex row whose cards `grow` (`components/dashboard/`), so any count fills the row evenly, with no grey cell. Each card is computed by that module's own class (`CustomerBalances`, `SupplierBalances`, `DeliverySchedule`, `WarehouseOrderLog::inWarehouseCount()`, `MaintenanceLog::unfinishedCount()`), never a second query; `DashboardTest` checks the figures against the modules.
+- **Notifications** (`App\Notifications\AppNotification`, `App\Support\Notifier`, `NotificationRecipients`, `NotificationController`, `Settings\NotificationController`, `components/notifications/`, `public/sw.js`): standard Web Push with VAPID keys (`laravel-notification-channels/webpush`, no Firebase or any third party) plus Laravel database notifications for the bell.
+  - **One class, stored as data.** `AppNotification(type, params, url, key?, translate?)` keeps a translation key and its parameters (`notifications.text.<type>`, or a variant such as `..._many`), never rendered text; the `type` column is the `NotificationType` value. `NotificationText::render()` turns it into text in the reader's language, for the bell (`NotificationResource`) and for push (queued notifications run in the recipient's `preferredLocale()`). A parameter named in `translate` is itself a key (the order type). Links are relative (`route(..., absolute: false)`). **Texts never carry money**; factory texts name the order type, model, preform number and customer only.
+  - **Queued after commit.** `ShouldQueue` + `afterCommit()` (the database queue; `phpunit.xml` runs it `sync`). `via()` is always `database`, plus `WebPushChannel` when the user has a device and hasn't muted the type (`users.notification_preferences`, a map of muted types: **the switches mute push only**, the bell keeps everything). Expired subscriptions are deleted by the package when a push service rejects them.
+  - **Recipients by permission, never by role name, never the actor** (`NotificationRecipients`: active users holding the permission, admins included; `factoryViewers()` = `production_orders.view` and `seesFactoryViewOnly()`; `showroomViewers()` = the permission and *not* the factory view). The events, all called through `Notifier` with the actor's id: production order sent (`send`, `sendAll` as one notification with the count), updated after sending (`SaveProductionOrder::logUpdate`), cancelled (`cancel`, `RetireProductionOrders` for removed lines, `CancelPreform` for its sent orders) → the factory view only; supplier order received with a preform → `preforms.view` outside the factory ("Goods for preform #N arrived"); new maintenance request → `maintenance.update`; preform cancelled → `preforms.view` outside the factory; tomorrow's deliveries (18:00, only if any, with the count) → `deliveries.view`; overdue deliveries (08:00, only if any) → `deliveries.update`; weekly plan ready → everyone with a section. Overdue customer payments are **not** notified (they are in the weekly plan). `NotificationType::relevantTo()` mirrors these rules for the settings switches; keep both in step, and `NOTIFICATION_TYPES` in `lib/notifications.ts` (`ParityOfSharedListsTest`).
+  - **The bell** (`NotificationBell` in the top bar): the count comes from the shared prop `notifications.unread` on each visit, then `useNotifications` refreshes it with plain JSON (`notifications.latest`, never an Inertia visit, which would cancel one in progress): when the popover opens, when the service worker posts `{type: 'notification'}` after a push, when the tab comes back, and every minute while visible. Mark one (`notifications.read`, 404 for someone else's) or all; the full list is `pages/notifications/index.tsx`.
+  - **Push on a device** (`use-push-subscription.ts`, Settings › Notifications): the service worker is registered on every page (`app.tsx`; it caches nothing), the browser subscribes with the shared `push.vapid_public_key` and posts the subscription; a user can have several devices, and a device belongs to whoever subscribed it last. Signing out first unsubscribes the device (`UserMenuContent`), so a shared showroom tablet stops getting the previous person's pushes. iPhone/iPad only deliver to a web app opened from the Home Screen (iOS 16.4+): the settings page shows the steps instead of the button there. The manifest and icons make the app installable. **Locally on Windows**, PHP's OpenSSL needs a config file to make the EC keys push encryption uses: start the queue worker with `OPENSSL_CONF` pointing at Herd's `extras\ssl\openssl.cnf` (and generate the VAPID keys with Node, see Deployment); Linux needs nothing.
+- **Weekly plan** (`GenerateWeeklyPlan`, `WeeklyPlanBuilder`, `WeeklyPlanView`, `WeeklyPlanController`, `pages/weekly-plan`, `components/weekly-plan/`, `print/weekly-plan/*`): a **snapshot** (`weekly_plans`: `week_start` Monday, `generated_at`, `generated_by`, `data` jsonb), taken every **Sunday at 22:00 (Asia/Beirut)** for the week starting the next day, so it is ready on Monday and doesn't change under people's feet. `php artisan weekly-plan:generate [--week=<any date>]` runs it by hand; an admin (`weekly_plan.regenerate`) can regenerate from the page (logged as `regenerated`; only the first snapshot of a week notifies).
+  - **Raw values only** in the snapshot (ids, names, ISO dates, enum values, decimal strings), so it reads in either language; `jsonb` reorders object keys, so compare with `toEqual` in tests. Each figure comes from its module: production orders of active preforms delivered that week (and overdue ones) not yet received in the warehouse, grouped by day, with type, model, colour, quantities and sent/draft/updated/needs-review; `DeliverySchedule` day by day in route order with `LineSummary`, the in-warehouse flag and the remaining amount; supplier orders still *ordered* expected that week or earlier; maintenance visits of the week and open requests without a date; `Preform::deliverable()->inWarehouse()`; money: to collect on the week's deliveries, customers owing with no payment for 30 days (`WeeklyPlanBuilder::STALE_PAYMENT_DAYS`, counted from the last payment or, if none, the first order), and `SupplierBalances::outstandingCents()`.
+  - **Who sees what** (`WeeklyPlanSection::permission()`, mirrored in `lib/weekly-plan.ts`): factory `production_orders.view`, deliveries `deliveries.view`, suppliers `supplier_orders.view`, maintenance `maintenance.view`, warehouse `warehouse.view`, money `customer_accounts.view`. `WeeklyPlanView::for()` is the only way plan data leaves the server: the factory view gets sent orders only and no review flag or preform id; a delivery's `remaining` needs `preforms.view` outside the factory view; `owed_to_suppliers` needs `supplier_orders.view`. The page and the sidebar entry (under Dashboard) need at least one section (`view-weekly-plan` gate, `canSeeWeeklyPlan()`).
+  - **Print** (`print.weekly-plan`, `/print/weekly-plan/{monday}`, `?section=` for one): one A4 portrait sheet per visible section, Arabic by default; long sections flow onto the next page with the header row repeated (nothing is sized to fill a page). A section the viewer may not see is 403. Files `weekly-plan-<monday>.pdf` and `weekly-plan-<monday>-<section>.pdf`.
 - **Password reset** is disabled (login-only; admins reset passwords). To enable it: add `Features::resetPasswords()` in `config/fortify.php`, recreate the `auth/forgot-password` and `auth/reset-password` pages, and register their views in `FortifyServiceProvider`.
 
 ## Design system: warm minimalism / quiet luxury
@@ -328,6 +355,7 @@ Calm, warm, clear; generous spacing; thin borders, soft shadows, rounded corners
 - **Sidebar.** The collapsed icon rail only shows tooltips on hover; nothing expands or blurs (a hover "peek" was tried and removed: the logo swapping to the full one and the blurred page felt jumpy). It expands, pinned and remembered in the `sidebar_state` cookie, from the top bar toggle, Ctrl/Cmd+B, or a click on the logo mark in the rail (`AppSidebar`; the keyboard still follows the link home).
 - **First page after login must respond.** Check it with `node tests/Browser/post-login.mjs` (needs the app on `APP_URL`, default http://localhost:8000, and the demo users; Puppeteer's headless shell): clean browser context per run, logs in, acts at once, and fails on an inert body (`pointer-events: none`), an open modal layer, a covered sidebar link, a page error or hydration warning. Two causes were found: (1) on phones the sidebar sheet is part of the layout, which survives page visits, so a nav tap left its modal layer open over the new page (`SidebarProvider` now closes it on every `navigate`), and `RootLayout` lifts a stale `pointer-events: none` from the body once no modal layer is open; (2) in `vp dev`, the dependency scan never saw what only lazily loaded pages import (Radix popover and select, the date picker), so the first visit re-bundled, reloaded the page and served old chunk URLs as 504 "Outdated Optimize Dep" until a manual reload: `optimizeDeps.entries` in `vite.config.ts` now covers every page. A stale `bootstrap/ssr` bundle (rebuild with `npm run build:ssr`) would give the same symptom through a hydration mismatch.
 - **Feedback regression check:** `node tests/Browser/feedback.mjs` (same setup as above, plus a built frontend; `SHOTS=<folder>` saves screenshots) drives the Arabic UI at 768px in light theme: a maintenance request saves without a visit date, a display item is sold only with a customer, moved to the warehouse and returned from the stock item, the catalog never says "from", the supplier form has the contact person right after the name, and the search shows money to the admin only. It switches the demo admin to Arabic and back, and leaves test rows behind (maintenance requests, stock items) that you can delete.
+- **Notifications and weekly plan check:** `node tests/Browser/notifications.mjs` (same setup, plus a queue worker, VAPID keys, internet access and a plan for `WEEK`, default 2026-11-30). It needs **full Chrome** in headless mode (the headless shell has no push service; `CHROME_PATH` points at an installed Chrome when Puppeteer's own isn't downloaded). Push only works in Chrome's default context (never incognito), and headless Chrome sends no mouse input to that context's pages, so the admin's buttons are pressed as DOM clicks. It turns push on, sends a test, waits for the service worker to show it and the bell to update, then checks the weekly plan page and print in Arabic for sales (375 and 1024px) and the factory (no amounts). Logging in four times in a row trips the login throttle if you rerun it within a minute.
 - Statuses: `active` → success, `pending` (معلقة) → warning, `archived` → neutral.
 - Building blocks: `PageHeader`, `DataTable`, `ServerDataTable` (table or cards), `StatusBadge`, `EmptyState`, `ConfirmDialog`, form fields, `DateField`, `ImageField`, `CatalogImage`, `ImageLightbox`, `Money`, `DateDisplay`, `PhoneLink`, `InfoCard`, `CustomerPicker`, `ModelPicker`, `AreaCombobox`, sonner toasts. Review them all at **`/styleguide`** (admin, local env only).
 
@@ -352,6 +380,9 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | users (users & roles) | all | none | none | none |
 | areas.create | ✓ | ✓ | none | none |
 | settings.manage | ✓ | none | none | none |
+| weekly_plan.regenerate | ✓ | none | none | none |
+
+The weekly plan itself needs no permission of its own: each section follows its module's `view` permission (see Weekly plan).
 
 ## Deployment
 
@@ -365,6 +396,20 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
   - **Network:** the server must reach its own public address, or set `BROWSERSHOT_BASE_URL` (for example `http://127.0.0.1`). The temp directory must be writable (Browsershot writes its options file there).
   - **Check after deploying:** open a preform, then print menu → Download PDF. A failure shows the translated "The PDF could not be made" page, and the cause is in `storage/logs/laravel.log`.
 - **Photos and fonts:** `public/storage` (the storage link) and `public/build` are served by the web server like any static file; Chromium fetches them over HTTP.
+- **Scheduler (cron).** One cron entry for the user that runs PHP: `* * * * * cd /var/www/zawaya && php artisan schedule:run >> /dev/null 2>&1`. It runs tomorrow's deliveries (18:00), overdue deliveries (08:00) and the weekly plan (Sunday 22:00), all in Asia/Beirut whatever the server's clock. Locally: `php artisan schedule:work`.
+- **Queue worker (supervised).** Notifications and pushes are queued (`QUEUE_CONNECTION=database`). Keep one worker running under Supervisor or systemd and restart it on every deploy (`php artisan queue:restart`). Supervisor example:
+  ```ini
+  [program:zawaya-queue]
+  command=php /var/www/zawaya/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+  user=www-data
+  autostart=true
+  autorestart=true
+  stopwaitsecs=60
+  stdout_logfile=/var/www/zawaya/storage/logs/queue.log
+  ```
+  Locally: `composer run dev` already starts one, or `php artisan queue:work`.
+- **Web Push (VAPID).** Generate the keys once per installation with `php artisan webpush:vapid` (writes `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` to `.env`), set `VAPID_SUBJECT` (a `mailto:` address or https URL the push services can contact), then `php artisan config:cache`. **Never change the keys afterwards**: every subscribed device would stop receiving. On a Windows dev machine where `webpush:vapid` fails with "Unable to create the key", generate them with Node (`crypto.createECDH('prime256v1')`, public and private key as base64url).
+- **HTTPS is required** for service workers and push (browsers allow them on `http://localhost` only). Serve the app over HTTPS in production; a phone opening the dev server by its LAN IP gets the bell but no push. The web server should send `manifest.webmanifest` as `application/manifest+json` (nginx: add it to `mime.types`) and `sw.js` without long caching (`Cache-Control: no-cache`), so a new service worker reaches devices.
 
 ## Commands
 
@@ -380,6 +425,10 @@ php artisan db:seed --class=DemoSeeder  # local only; fills each empty section: 
                             # 15 supplier orders (waiting, received, cancelled; some for preforms), supplier
                             # payments, one paid ahead and one voided
                             # (admin.demo@, sales@, accounting@, factory@zawaya.test; password from DEMO_PASSWORD, default "password")
+php artisan schedule:work   # local scheduler (reminders, Sunday's weekly plan); production uses cron
+php artisan queue:work      # notifications and pushes are queued (composer run dev starts one)
+php artisan weekly-plan:generate [--week=2026-11-30]  # snapshot a week now (default: the coming week)
+php artisan notifications:deliveries-tomorrow / notifications:deliveries-overdue  # the daily reminders by hand
 php artisan test --compact  # Pest (PostgreSQL database zawaya_testing)
 vendor/bin/pint --format agent
 composer types:check        # Larastan
@@ -394,6 +443,7 @@ php artisan wayfinder:generate --with-form
 - **Foundation (done):** design system, EN/AR + RTL, auth (login, 2FA, password confirmation), roles & permissions, app shell, placeholders, building blocks, styleguide.
 - **Phase 1:** users & roles admin, customers, suppliers, models & prices, showroom display, preforms, production orders with images, printing, showroom orders log, delivery schedule (all done).
 - **Phase 2 (all done):** customer accounts & payments (with the delivery drag between days), supplier orders & supplier balances, warehouse, maintenance, dashboard stats.
+- **Phase 3 (done):** notifications (Web Push + bell, daily delivery reminders) and the automatic weekly plan.
 
 ===
 

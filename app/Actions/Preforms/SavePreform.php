@@ -39,7 +39,7 @@ class SavePreform
             $preform->fill($draft->attributes)->save();
             $preform->enableLogging();
 
-            self::syncLines($preform, $draft);
+            self::syncLines($preform, $draft, $actor);
             self::syncFirstPayment($preform, $draft, $actor);
 
             if (! $isNew) {
@@ -50,7 +50,7 @@ class SavePreform
         });
     }
 
-    private static function syncLines(Preform $preform, PreformDraft $draft): void
+    private static function syncLines(Preform $preform, PreformDraft $draft, User $actor): void
     {
         $existing = $preform->lines()->get()->keyBy('id');
         $kept = [];
@@ -76,7 +76,7 @@ class SavePreform
 
         // A removed line's orders no longer apply. Orders go first: deleting a
         // line would detach them from it.
-        RetireProductionOrders::handle($removed, __('production_orders.reasons.line_removed'));
+        RetireProductionOrders::handle($preform, $removed, __('production_orders.reasons.line_removed'), $actor->id);
 
         // A changed line's orders stay with the factory, flagged for review.
         foreach ($changed as [$line, $before]) {

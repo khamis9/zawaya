@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Customer;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -29,6 +30,22 @@ class PrintFormat
     public static function date(?CarbonInterface $date): string
     {
         return $date?->format('d/m/Y') ?? '';
+    }
+
+    /**
+     * An ISO date from a snapshot ("2026-11-30") as 30/11/2026.
+     */
+    public static function isoDate(?string $date): string
+    {
+        return $date === null || $date === '' ? '' : CarbonImmutable::parse($date)->format('d/m/Y');
+    }
+
+    /**
+     * The weekday of an ISO date in the print language ("Monday", "الاثنين").
+     */
+    public static function weekday(string $date): string
+    {
+        return CarbonImmutable::parse($date)->settings(['locale' => app()->getLocale()])->translatedFormat('l');
     }
 
     /**

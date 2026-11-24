@@ -23,6 +23,7 @@ const moduleTitles: Record<PermissionModule, TranslationKey> = {
     users: 'modules.users.title',
     settings: 'modules.settings.title',
     areas: 'modules.areas.title',
+    weekly_plan: 'modules.weekly_plan.title',
 };
 
 const actionLabels: Record<string, TranslationKey> = {
@@ -34,6 +35,7 @@ const actionLabels: Record<string, TranslationKey> = {
     manage: 'permissions.manage',
     cancel: 'permissions.cancel',
     send: 'permissions.send',
+    regenerate: 'permissions.regenerate',
 };
 
 export function permissionModule(permission: Permission): PermissionModule {

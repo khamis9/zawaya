@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Enums\RoleName;
+use App\Enums\WeeklyPlanSection;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -37,6 +38,9 @@ class AppServiceProvider extends ServiceProvider
     protected function configureAuthorization(): void
     {
         Gate::before(fn (User $user): ?bool => $user->hasRole(RoleName::Admin) ? true : null);
+
+        // The weekly plan opens for anyone with at least one of its sections.
+        Gate::define('view-weekly-plan', fn (User $user): bool => WeeklyPlanSection::visibleTo($user) !== []);
     }
 
     /**

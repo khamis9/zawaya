@@ -34,11 +34,12 @@ export function DateDisplay({
 
     return (
         <time
-            dateTime={withTime ? date.toISOString() : toIsoDate(date)}
+            dateTime={withTime ? date.toISOString() : toIsoDate(value)}
             dir="ltr"
             className={cn('whitespace-nowrap tabular', className)}
         >
-            {withTime ? formatDateTime(date) : formatDate(date)}
+            {/* The original value, so a moment in time is read in Beirut time. */}
+            {withTime ? formatDateTime(value) : formatDate(value)}
         </time>
     );
 }

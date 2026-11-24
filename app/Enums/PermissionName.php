@@ -81,6 +81,8 @@ enum PermissionName: string
 
     case AreasCreate = 'areas.create';
 
+    case WeeklyPlanRegenerate = 'weekly_plan.regenerate';
+
     /**
      * All permission names as plain strings.
      *
