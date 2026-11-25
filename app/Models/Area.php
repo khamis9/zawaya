@@ -10,6 +10,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Spatie\Activitylog\Models\Concerns\LogsActivity;
+use Spatie\Activitylog\Support\LogOptions;
 
 /**
  * A place customers, suppliers, deliveries and maintenance visits are in (المنطقة).
@@ -24,7 +26,14 @@ use Illuminate\Support\Carbon;
 class Area extends Model
 {
     /** @use HasFactory<AreaFactory> */
-    use HasFactory;
+    use HasFactory, LogsActivity;
+
+    /**
+     * Deleting is logged by hand (AreaController), so a merge stays one entry.
+     *
+     * @var list<string>
+     */
+    protected static $recordEvents = ['created', 'updated'];
 
     /**
      * Bootstrap the model: keep the normalized search name in sync.
@@ -34,6 +43,15 @@ class Area extends Model
         static::saving(function (Area $area): void {
             $area->search_name = SearchText::normalize($area->name);
         });
+    }
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('areas')
+            ->logOnly(['name'])
+            ->logOnlyDirty()
+            ->dontLogEmptyChanges();
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Enums\Locale;
 use App\Models\User;
+use App\Support\Impersonation;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -66,13 +67,15 @@ class HandleLocale
 
     /**
      * The user's saved preference, then the session, then the app default.
+     * While impersonating, a language the administrator picked wins (it is kept
+     * in the session, never saved on the employee).
      */
     private static function resolve(Request $request): Locale
     {
         $user = $request->user();
 
         if ($user instanceof User) {
-            return $user->locale;
+            return Impersonation::locale() ?? $user->locale;
         }
 
         if (! $request->hasSession()) {

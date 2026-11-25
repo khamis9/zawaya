@@ -20,6 +20,8 @@ export type UseNotifications = {
     refresh: () => void;
     markRead: (id: string) => Promise<void>;
     markAllRead: () => Promise<void>;
+    /** False while impersonating: unread stays unread for its owner. */
+    canMarkRead: boolean;
 };
 
 /**
@@ -29,7 +31,9 @@ export type UseNotifications = {
  * worker posts a message), when the tab comes back, and every minute.
  */
 export function useNotifications(open: boolean): UseNotifications {
-    const shared = usePage().props.notifications.unread;
+    const { notifications, impersonation } = usePage().props;
+    const shared = notifications.unread;
+    const canMarkRead = !impersonation;
     const [unread, setUnread] = useState(shared);
     const [items, setItems] = useState<AppNotification[] | null>(null);
     const [loading, setLoading] = useState(false);
@@ -98,26 +102,33 @@ export function useNotifications(open: boolean): UseNotifications {
         };
     }, [refresh]);
 
-    const markRead = useCallback(async (id: string) => {
-        const now = new Date().toISOString();
-        setItems(
-            (list) =>
-                list?.map((item) =>
-                    item.id === id && item.read_at === null
-                        ? { ...item, read_at: now }
-                        : item,
-                ) ?? null,
-        );
+    const markRead = useCallback(
+        async (id: string) => {
+            if (!canMarkRead) {
+                return;
+            }
 
-        const data = await postJson<{ unread: number }>(
-            readRoute.url(id),
-            {},
-        ).catch(() => null);
+            const now = new Date().toISOString();
+            setItems(
+                (list) =>
+                    list?.map((item) =>
+                        item.id === id && item.read_at === null
+                            ? { ...item, read_at: now }
+                            : item,
+                    ) ?? null,
+            );
 
-        if (data) {
-            setUnread(data.unread);
-        }
-    }, []);
+            const data = await postJson<{ unread: number }>(
+                readRoute.url(id),
+                {},
+            ).catch(() => null);
+
+            if (data) {
+                setUnread(data.unread);
+            }
+        },
+        [canMarkRead],
+    );
 
     const markAllRead = useCallback(async () => {
         const now = new Date().toISOString();
@@ -140,5 +151,13 @@ export function useNotifications(open: boolean): UseNotifications {
         }
     }, []);
 
-    return { unread, items, loading, refresh, markRead, markAllRead };
+    return {
+        unread,
+        items,
+        loading,
+        refresh,
+        markRead,
+        markAllRead,
+        canMarkRead,
+    };
 }

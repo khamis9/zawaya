@@ -2,11 +2,17 @@ import { router } from '@inertiajs/react';
 import type { RowData, SortingState, Updater } from '@tanstack/react-table';
 import { useTable } from '@tanstack/react-table';
 import type { LucideIcon } from 'lucide-react';
-import { FilterX, LayoutGrid, Rows3, Search } from 'lucide-react';
+import { Columns3, FilterX, LayoutGrid, Rows3, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
     Select,
     SelectContent,
@@ -70,6 +76,7 @@ type QueryChanges = Partial<{
     per_page: number;
     page: number;
     view: string;
+    columns: string[];
     filters: Record<string, string | null>;
 }>;
 
@@ -100,6 +107,11 @@ type ServerDataTableProps<TData extends RowData> = {
     groupHeader?: (row: TData, previous: TData | null) => ReactNode;
     /** Orderings offered in the card view. */
     sortOptions?: ReadonlyArray<ServerSortOption>;
+    /**
+     * Columns hidden until switched on, kept in the URL as `?columns=a,b` (the
+     * controller declares them; the page adds the ones in `state.columns`).
+     */
+    columnOptions?: ReadonlyArray<{ key: string; label: string }>;
     emptyIcon?: LucideIcon;
     emptyTitle?: string;
     emptyDescription?: ReactNode;
@@ -134,6 +146,7 @@ export function ServerDataTable<TData extends RowData>({
     grid,
     groupHeader,
     sortOptions = [],
+    columnOptions = [],
     emptyIcon,
     emptyTitle,
     emptyDescription,
@@ -178,6 +191,10 @@ export function ServerDataTable<TData extends RowData>({
                 set('view', changes.view);
             }
 
+            if (changes.columns !== undefined) {
+                set('columns', changes.columns.join(','));
+            }
+
             for (const [key, value] of Object.entries(changes.filters ?? {})) {
                 set(`filter[${key}]`, value);
             }
@@ -199,7 +216,10 @@ export function ServerDataTable<TData extends RowData>({
                     only,
                     replace,
                     preserveState: true,
-                    preserveScroll: changes.page === undefined,
+                    // Switching a column on keeps the page, and the place.
+                    preserveScroll:
+                        changes.page === undefined ||
+                        changes.columns !== undefined,
                     onStart: () => setRefreshing(true),
                     onFinish: () => setRefreshing(false),
                 },
@@ -473,6 +493,46 @@ export function ServerDataTable<TData extends RowData>({
                             <FilterX aria-hidden="true" />
                             {t('table.clear_filters')}
                         </Button>
+                    )}
+                    {columnOptions.length > 0 && view === 'table' && (
+                        <DropdownMenu modal={false}>
+                            <DropdownMenuTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    data-test="table-columns"
+                                >
+                                    <Columns3 aria-hidden="true" />
+                                    {t('table.columns')}
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                {columnOptions.map((option) => (
+                                    <DropdownMenuCheckboxItem
+                                        key={option.key}
+                                        checked={state.columns.includes(
+                                            option.key,
+                                        )}
+                                        onCheckedChange={(checked) =>
+                                            visit({
+                                                columns: checked
+                                                    ? [
+                                                          ...state.columns,
+                                                          option.key,
+                                                      ]
+                                                    : state.columns.filter(
+                                                          (key) =>
+                                                              key !==
+                                                              option.key,
+                                                      ),
+                                                page: meta.current_page,
+                                            })
+                                        }
+                                    >
+                                        {option.label}
+                                    </DropdownMenuCheckboxItem>
+                                ))}
+                            </DropdownMenuContent>
+                        </DropdownMenu>
                     )}
                     {grid && (
                         <ToggleGroup

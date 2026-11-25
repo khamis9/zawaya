@@ -1,5 +1,10 @@
 import { Head, Link } from '@inertiajs/react';
-import { ShieldCheck, UserPlus } from 'lucide-react';
+import {
+    MoreHorizontal,
+    ShieldCheck,
+    UserPlus,
+    UserRoundCheck,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { createDataTableColumnHelper } from '@/components/data-table/features';
 import { ServerDataTable } from '@/components/data-table/server-data-table';
@@ -9,6 +14,14 @@ import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { ImpersonateDialog } from '@/components/users/impersonate-dialog';
+import { PasswordChanged } from '@/components/users/password-changed';
 import { RoleBadge, UserStatusBadge } from '@/components/users/user-badges';
 import { UserSheet } from '@/components/users/user-sheet';
 import { UsersNav } from '@/components/users/users-nav';
@@ -16,19 +29,34 @@ import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { ROLES } from '@/lib/permissions';
 import { index, show } from '@/routes/admin/users';
-import type { ManagedUser, Paginated, TableState } from '@/types';
+import type {
+    ManagedUser,
+    Paginated,
+    PasswordRules,
+    TableState,
+} from '@/types';
 
 type UsersIndexProps = {
     users: Paginated<ManagedUser>;
     table: TableState;
+    password_rules: PasswordRules;
 };
 
 const column = createDataTableColumnHelper<ManagedUser>();
 
-export default function UsersIndex({ users, table }: UsersIndexProps) {
+export default function UsersIndex({
+    users,
+    table,
+    password_rules: passwordRules,
+}: UsersIndexProps) {
     const { t } = useTranslation();
     const { can } = useAuth();
     const [creating, setCreating] = useState(false);
+    const [impersonating, setImpersonating] = useState<ManagedUser | null>(
+        null,
+    );
+    const showPasswordChanged = table.columns.includes('password_changed');
+    const hasRowActions = users.data.some((user) => user.can_impersonate);
 
     const columns = useMemo(
         () =>
@@ -125,8 +153,76 @@ export default function UsersIndex({ users, table }: UsersIndexProps) {
                     ),
                     meta: { hideBelow: 'lg' },
                 }),
+                // Switched on from the "Columns" menu, so shown at any width.
+                ...(showPasswordChanged
+                    ? [
+                          column.accessor('password_changed_at', {
+                              id: 'password_changed',
+                              header: t('fields.password_changed'),
+                              cell: ({ row }) => (
+                                  <span className="text-muted-foreground">
+                                      <PasswordChanged user={row.original} />
+                                  </span>
+                              ),
+                          }),
+                      ]
+                    : []),
+                ...(hasRowActions
+                    ? [
+                          column.display({
+                              id: 'actions',
+                              header: () => (
+                                  <span className="sr-only">
+                                      {t('common.actions')}
+                                  </span>
+                              ),
+                              cell: ({ row }) =>
+                                  row.original.can_impersonate && (
+                                      <DropdownMenu modal={false}>
+                                          <DropdownMenuTrigger asChild>
+                                              <Button
+                                                  variant="ghost"
+                                                  size="icon-sm"
+                                                  data-test="user-actions"
+                                              >
+                                                  <MoreHorizontal aria-hidden="true" />
+                                                  <span className="sr-only">
+                                                      {t('common.actions_for', {
+                                                          name: row.original
+                                                              .name,
+                                                      })}
+                                                  </span>
+                                              </Button>
+                                          </DropdownMenuTrigger>
+                                          <DropdownMenuContent
+                                              align="end"
+                                              className="min-w-48"
+                                          >
+                                              <DropdownMenuItem
+                                                  onSelect={() =>
+                                                      setImpersonating(
+                                                          row.original,
+                                                      )
+                                                  }
+                                              >
+                                                  <UserRoundCheck aria-hidden="true" />
+                                                  {t(
+                                                      'impersonation.log_in_as',
+                                                      {
+                                                          name: row.original
+                                                              .name,
+                                                      },
+                                                  )}
+                                              </DropdownMenuItem>
+                                          </DropdownMenuContent>
+                                      </DropdownMenu>
+                                  ),
+                              meta: { align: 'end' },
+                          }),
+                      ]
+                    : []),
             ]),
-        [t],
+        [t, showPasswordChanged, hasRowActions],
     );
 
     const filters: ServerTableFilter[] = [
@@ -182,12 +278,26 @@ export default function UsersIndex({ users, table }: UsersIndexProps) {
                     label={t('users.title')}
                     searchPlaceholder={t('users.search_placeholder')}
                     filters={filters}
+                    columnOptions={[
+                        {
+                            key: 'password_changed',
+                            label: t('fields.password_changed'),
+                        },
+                    ]}
                     rowHref={(user) => show.url(user.id)}
                     getRowId={(user) => String(user.id)}
                 />
             </PageContainer>
 
-            <UserSheet open={creating} onOpenChange={setCreating} />
+            <UserSheet
+                open={creating}
+                onOpenChange={setCreating}
+                passwordRules={passwordRules}
+            />
+            <ImpersonateDialog
+                user={impersonating}
+                onClose={() => setImpersonating(null)}
+            />
         </>
     );
 }

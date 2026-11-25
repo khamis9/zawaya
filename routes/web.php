@@ -2,6 +2,7 @@
 
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Http\Controllers\Admin\ImpersonationController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
@@ -269,8 +270,18 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('{area}', 'destroy')->permission(PermissionName::SettingsManage)->name('destroy');
     });
 
+    // "Return to my account": reachable by whoever is signed in, because the
+    // session then has the employee's permissions.
+    Route::delete('impersonation', [ImpersonationController::class, 'destroy'])->name('impersonation.destroy');
+
     // Administration
     Route::prefix('admin')->name('admin.')->group(function () {
+        // "Log in as" an employee: administrators only, with their password.
+        Route::post('users/{user}/impersonate', [ImpersonationController::class, 'store'])
+            ->role(RoleName::Admin)
+            ->middleware('throttle:6,1')
+            ->name('users.impersonate');
+
         Route::controller(UserController::class)->prefix('users')->name('users.')->group(function () {
             Route::get('/', 'index')->permission(PermissionName::UsersView)->name('index');
             Route::post('/', 'store')->permission(PermissionName::UsersCreate)->name('store');

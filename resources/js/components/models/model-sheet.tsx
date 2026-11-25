@@ -46,10 +46,13 @@ export function ModelSheet({ open, onOpenChange, ...props }: ModelSheetProps) {
     );
 }
 
+/** The select's "No size" choice (chairs and the like); sent as no size. */
+const NO_SIZE = 'none';
+
 type PieceValues = {
     id: number | null;
     name: string;
-    size_type: LivingRoomSize | null;
+    size_type: LivingRoomSize | typeof NO_SIZE;
     retail_price: string;
     wholesale_price: string;
     cost_price: string;
@@ -85,7 +88,7 @@ function ModelForm({
                         z.object({
                             id: z.number().nullable(),
                             name: z.string().trim().min(1).max(120),
-                            size_type: z.enum(LIVING_ROOM_SIZES).nullable(),
+                            size_type: z.enum([...LIVING_ROOM_SIZES, NO_SIZE]),
                             retail_price: money,
                             wholesale_price: money,
                             cost_price: money,
@@ -94,18 +97,6 @@ function ModelForm({
                     .max(40),
             })
             .superRefine((values, context) => {
-                if (values.category === 'living_rooms') {
-                    values.pieces.forEach((piece, index) => {
-                        if (piece.size_type === null) {
-                            context.addIssue({
-                                code: 'custom',
-                                path: ['pieces', index, 'size_type'],
-                                message: t('models.errors.size_required'),
-                            });
-                        }
-                    });
-                }
-
                 const hasPrice =
                     values.set_retail_price !== '' ||
                     values.pieces.some((piece) => piece.retail_price !== '');
@@ -134,7 +125,7 @@ function ModelForm({
             pieces: (model?.pieces ?? []).map((piece): PieceValues => ({
                 id: piece.id,
                 name: piece.name,
-                size_type: piece.size_type,
+                size_type: piece.size_type ?? NO_SIZE,
                 retail_price: piece.retail_price ?? '',
                 wholesale_price: piece.wholesale_price ?? '',
                 cost_price: piece.cost_price ?? '',
@@ -170,7 +161,7 @@ function ModelForm({
             pieces.append({
                 id: null,
                 name: t(suggestion.name),
-                size_type: suggestion.size_type,
+                size_type: suggestion.size_type ?? NO_SIZE,
                 retail_price: '',
                 wholesale_price: '',
                 cost_price: '',
@@ -197,7 +188,10 @@ function ModelForm({
                 id: piece.id,
                 name: piece.name,
                 size_type:
-                    data.category === 'living_rooms' ? piece.size_type : null,
+                    data.category === 'living_rooms' &&
+                    piece.size_type !== NO_SIZE
+                        ? piece.size_type
+                        : null,
                 retail_price: optional(piece.retail_price),
                 wholesale_price: optional(piece.wholesale_price),
                 ...(canSeeCost
@@ -438,18 +432,22 @@ function ModelForm({
                                                     label={t(
                                                         'fields.size_type',
                                                     )}
-                                                    required
-                                                    placeholder={t(
-                                                        'fields.size_type',
-                                                    )}
-                                                    options={LIVING_ROOM_SIZES.map(
-                                                        (size) => ({
-                                                            value: size,
+                                                    options={[
+                                                        {
+                                                            value: NO_SIZE,
                                                             label: t(
-                                                                `sizes.${size}`,
+                                                                'models.no_size',
                                                             ),
-                                                        }),
-                                                    )}
+                                                        },
+                                                        ...LIVING_ROOM_SIZES.map(
+                                                            (size) => ({
+                                                                value: size,
+                                                                label: t(
+                                                                    `sizes.${size}`,
+                                                                ),
+                                                            }),
+                                                        ),
+                                                    ]}
                                                 />
                                             )}
                                         </div>
@@ -491,7 +489,7 @@ function ModelForm({
                             pieces.append({
                                 id: null,
                                 name: '',
-                                size_type: null,
+                                size_type: NO_SIZE,
                                 retail_price: '',
                                 wholesale_price: '',
                                 cost_price: '',

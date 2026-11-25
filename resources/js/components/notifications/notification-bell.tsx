@@ -20,7 +20,7 @@ import { index as notificationsIndex } from '@/routes/notifications';
 export function NotificationBell() {
     const { t } = useTranslation();
     const [open, setOpen] = useState(false);
-    const { unread, items, loading, markRead, markAllRead } =
+    const { unread, items, loading, markRead, markAllRead, canMarkRead } =
         useNotifications(open);
     const badge = unread > 9 ? '9+' : String(unread);
 
@@ -59,7 +59,7 @@ export function NotificationBell() {
                     <h2 className="text-sm font-semibold">
                         {t('notifications.title')}
                     </h2>
-                    {unread > 0 && (
+                    {unread > 0 && canMarkRead && (
                         <Button
                             type="button"
                             variant="ghost"

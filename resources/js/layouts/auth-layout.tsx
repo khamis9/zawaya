@@ -11,7 +11,7 @@ export default function AuthLayout({
     const { t } = useTranslation();
 
     return (
-        <div className="relative flex min-h-svh flex-col overflow-hidden bg-background">
+        <div className="relative flex min-h-[calc(100svh-var(--impersonation-h))] flex-col overflow-hidden bg-background">
             <BrandLogo
                 variant="mark"
                 decorative

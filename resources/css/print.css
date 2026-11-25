@@ -451,7 +451,29 @@ table {
 }
 
 .half-sizes {
+    display: flex;
+    flex-direction: column;
     border-inline-start: var(--line);
+}
+
+/* With pieces listed underneath, the size quantities take only their row. */
+.half-sizes.with-pieces .size-grid {
+    flex: none;
+    height: 14mm;
+    border-block-end: var(--line);
+}
+
+.size-pieces {
+    margin: 0;
+    padding: 1.5mm;
+    list-style: none;
+    font-size: 11pt;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.size-pieces li + li {
+    margin-block-start: 0.5mm;
 }
 
 .form .box {

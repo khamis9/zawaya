@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
-import { useId, useState } from 'react';
+import { Info } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,20 +15,22 @@ import { Spinner } from '@/components/ui/spinner';
 import { PasswordField } from '@/components/users/password-field';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
+import { describePasswordRules, passwordString } from '@/lib/passwords';
 import { password } from '@/routes/admin/users';
-import type { ManagedUser } from '@/types';
-
-const schema = z.object({ password: z.string().min(8).max(255) });
+import type { ManagedUser, PasswordRules } from '@/types';
 
 /**
- * Set a new password for someone else; they are signed out everywhere.
+ * Set a new password for someone else, typed or generated; they are signed out
+ * everywhere.
  */
 export function ResetPasswordDialog({
     user,
+    passwordRules,
     open,
     onOpenChange,
 }: {
     user: ManagedUser;
+    passwordRules: PasswordRules;
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }) {
@@ -44,9 +47,17 @@ export function ResetPasswordDialog({
                         {t('users.reset_password_description')}
                     </DialogDescription>
                 </DialogHeader>
+                <p className="flex items-start gap-2.5 rounded-lg bg-muted px-4 py-3 text-sm text-muted-foreground">
+                    <Info
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0"
+                    />
+                    {t('users.password_unreadable_note')}
+                </p>
                 {open && (
                     <ResetPasswordForm
                         user={user}
+                        passwordRules={passwordRules}
                         onDone={() => onOpenChange(false)}
                     />
                 )}
@@ -57,14 +68,28 @@ export function ResetPasswordDialog({
 
 function ResetPasswordForm({
     user,
+    passwordRules,
     onDone,
 }: {
     user: ManagedUser;
+    passwordRules: PasswordRules;
     onDone: () => void;
 }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
+    const schema = useMemo(
+        () =>
+            z.object({
+                password: passwordString(
+                    passwordRules,
+                    t('users.password_unmet', {
+                        list: describePasswordRules(passwordRules, t, locale),
+                    }),
+                ),
+            }),
+        [passwordRules, t, locale],
+    );
     const form = useZodForm({ schema, defaultValues: { password: '' } });
 
     const submit = form.handleSubmit((data) =>
@@ -85,6 +110,7 @@ function ResetPasswordForm({
                     control={form.control}
                     name="password"
                     label={t('fields.new_password')}
+                    rules={passwordRules}
                     description={t('users.password_hint')}
                 />
             </form>

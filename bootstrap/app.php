@@ -2,9 +2,11 @@
 
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
+use App\Http\Middleware\HandleImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HandleLocale;
 use App\Http\Responses\ErrorPage;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,12 +28,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
         $middleware->web(append: [
+            HandleImpersonation::class,
             HandleAppearance::class,
             HandleLocale::class,
             EnsureUserIsActive::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
+
+        // An impersonated session is checked before `auth` looks at who is signed in.
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: HandleImpersonation::class);
 
         $middleware->alias([
             'role' => RoleMiddleware::class,

@@ -74,13 +74,16 @@ class GenerateProductionOrders
         $pieces = self::piecesOf($line);
 
         if ($type === ProductionOrderType::LivingRoom) {
+            // A row per size, then the pieces without a size (chairs and the
+            // like) as lines of their own.
             $rows = collect(LivingRoomSize::cases())
                 ->map(fn (LivingRoomSize $size): array => [
                     'size_type' => $size,
                     'name' => null,
                     'quantity' => $pieces->where('size_type', $size)->sum('quantity'),
                 ])
-                ->filter(fn (array $row): bool => $row['quantity'] > 0);
+                ->filter(fn (array $row): bool => $row['quantity'] > 0)
+                ->concat($pieces->whereNull('size_type'));
         } else {
             $rows = $pieces->isEmpty()
                 ? collect([['name' => $line->item_name, 'size_type' => null, 'quantity' => $line->quantity]])

@@ -14,7 +14,8 @@ export default function PasswordInput({
     const [showPassword, setShowPassword] = useState(false);
 
     return (
-        <div className="relative">
+        // The eye sits at the input's own end, whatever the page's direction.
+        <div className="relative" dir={props.dir}>
             <Input
                 type={showPassword ? 'text' : 'password'}
                 className={cn('pe-11', className)}

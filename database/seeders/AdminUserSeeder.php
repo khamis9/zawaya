@@ -24,15 +24,17 @@ class AdminUserSeeder extends Seeder
             throw new RuntimeException('Set ADMIN_EMAIL and ADMIN_PASSWORD in your .env before seeding the administrator.');
         }
 
-        $admin = User::query()->firstOrCreate(
+        $admin = User::query()->firstOrNew(
             ['email' => mb_strtolower((string) $email)],
             [
                 'name' => (string) config('zawaya.admin.name'),
-                'password' => (string) $password,
                 'locale' => Locale::default(),
-                'email_verified_at' => now(),
             ],
         );
+
+        if (! $admin->exists) {
+            $admin->setPassword((string) $password, null)->forceFill(['email_verified_at' => now()])->save();
+        }
 
         $admin->assignRole(RoleName::Admin);
     }

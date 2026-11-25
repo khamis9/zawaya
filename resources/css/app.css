@@ -8,6 +8,19 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * The "You're signed in as ..." banner: while it shows (RootLayout sets
+ * data-impersonating), whatever is pinned to the top or fills the screen
+ * (top bar, sidebar, page shells) moves down or shrinks by its height.
+ */
+:root {
+    --impersonation-h: 0px;
+}
+
+[data-impersonating] {
+    --impersonation-h: 3.5rem;
+}
+
+/*
  * Zawaya design tokens: "warm minimalism / quiet luxury".
  * Layered cream surfaces, ink text, caramel as the single accent.
  * Caramel (#CA9768) never carries text on cream; use --caramel-ink for that.

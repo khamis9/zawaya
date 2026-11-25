@@ -244,6 +244,20 @@ describe('batches', function () {
             ->and(ProductionOrderSheets::for([$marked])[0]->data['fullPage'])->toBeTrue();
     });
 
+    test('pieces without a size share the half page until there are too many', function (int $pieces, bool $fullPage) {
+        $preform = Preform::factory()->for(Customer::factory()->create(['name' => 'Maya', 'address' => 'Main street']))->create();
+        $order = livingRoomOrder(['preform_id' => $preform->id, 'model_name' => 'Milano', 'color' => 'Sage', 'details' => null]);
+
+        foreach (range(1, $pieces) as $number) {
+            $order->items()->create(['name' => "Chair {$number}", 'quantity' => 1, 'position' => $number]);
+        }
+
+        expect(ProductionOrderSheets::for([$order])[0]->data['fullPage'])->toBe($fullPage);
+    })->with([
+        'a few fit' => [4, false],
+        'many take a page' => [14, true],
+    ]);
+
     test('selected orders print together with the pairing rules, in the order picked', function () {
         $first = livingRoomOrder(['model_name' => 'Aaa model']);
         $second = livingRoomOrder(['model_name' => 'Bbb model']);
@@ -278,6 +292,27 @@ describe('order contents', function () {
             ->assertSee('Taupe')
             ->assertSee('Piping on the cushions')
             ->assertSeeInOrder(['Chaise', '7']);
+    });
+
+    test('pieces without a size print as lines under the size quantities', function () {
+        $order = livingRoomOrder();
+        $order->items()->create(['size_type' => LivingRoomSize::Large, 'quantity' => 1, 'position' => 0]);
+        $order->items()->create(['name' => 'Dining chairs', 'quantity' => 6, 'position' => 1]);
+        $factory = printUser(RoleName::Factory);
+
+        $this->actingAs($factory)
+            ->get(route('print.production-order', $order))
+            ->assertOk()
+            ->assertSeeInOrder(['size-quantity', 'size-pieces', '6 ×', 'Dining chairs'], false);
+    });
+
+    test('an order without such pieces keeps the plain size grid', function () {
+        $order = livingRoomOrder();
+        $order->items()->create(['size_type' => LivingRoomSize::Large, 'quantity' => 1]);
+
+        $this->actingAs(printUser(RoleName::Sales))
+            ->get(route('print.production-order', $order))
+            ->assertDontSee('size-pieces', false);
     });
 
     test('at most four photos print, and none when asked for none', function () {

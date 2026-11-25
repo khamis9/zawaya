@@ -13,70 +13,35 @@ import {
 import { Input } from '@/components/ui/input';
 import { useClipboard } from '@/hooks/use-clipboard';
 import { useTranslation } from '@/hooks/use-translation';
-
-const LOWER = 'abcdefghijkmnpqrstuvwxyz';
-const UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-const DIGITS = '23456789';
-const SYMBOLS = '!@#$%*-_=+?';
-
-function pick(characters: string, random: number): string {
-    return characters[random % characters.length];
-}
-
-/**
- * A 16-character password with upper and lower case letters, digits and
- * symbols (meets the production password rules). Look-alike characters
- * (0/O, 1/l/I) are left out so it can be read aloud or copied by hand.
- */
-export function generatePassword(length = 16): string {
-    const all = LOWER + UPPER + DIGITS + SYMBOLS;
-    const random = new Uint32Array(length + 4);
-    crypto.getRandomValues(random);
-
-    const characters = [
-        pick(LOWER, random[0]),
-        pick(UPPER, random[1]),
-        pick(DIGITS, random[2]),
-        pick(SYMBOLS, random[3]),
-        ...Array.from({ length: length - 4 }, (_, index) =>
-            pick(all, random[index + 4]),
-        ),
-    ];
-
-    // Shuffle so the guaranteed characters are not always first.
-    const order = new Uint32Array(characters.length);
-    crypto.getRandomValues(order);
-
-    for (let index = characters.length - 1; index > 0; index--) {
-        const swap = order[index] % (index + 1);
-        [characters[index], characters[swap]] = [
-            characters[swap],
-            characters[index],
-        ];
-    }
-
-    return characters.join('');
-}
+import {
+    describePasswordRules,
+    GENERATED_LENGTH,
+    generatePassword,
+} from '@/lib/passwords';
+import type { PasswordRules } from '@/types';
 
 type PasswordFieldProps<TValues extends FieldValues> = {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     control: Control<TValues, any, any>;
     name: FieldPath<TValues>;
     label: string;
+    rules: PasswordRules;
     description?: string;
 };
 
 /**
- * A password the administrator sets for someone else: generate a strong one,
- * see it, and copy it to hand over.
+ * A password the administrator sets for someone else: type one or generate a
+ * strong one, show it, and copy it to hand over. It is only visible here, now:
+ * once saved it is stored hashed and nobody can read it again.
  */
 export function PasswordField<TValues extends FieldValues>({
     control,
     name,
     label,
+    rules,
     description,
 }: PasswordFieldProps<TValues>) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const id = useId();
     const [visible, setVisible] = useState(false);
     const [copied, copy] = useClipboard();
@@ -94,7 +59,9 @@ export function PasswordField<TValues extends FieldValues>({
                         </span>
                     </FieldLabel>
                     <div className="flex gap-2">
-                        <div className="relative flex-1">
+                        {/* Left to right like its input, so the eye
+                            stays clear of the text in Arabic. */}
+                        <div className="relative flex-1" dir="ltr">
                             <Input
                                 {...field}
                                 id={id}
@@ -105,11 +72,7 @@ export function PasswordField<TValues extends FieldValues>({
                                 spellCheck={false}
                                 aria-required
                                 aria-invalid={fieldState.invalid}
-                                aria-describedby={
-                                    description
-                                        ? `${id}-description`
-                                        : undefined
-                                }
+                                aria-describedby={`${id}-description`}
                                 className="pe-11 font-mono text-[0.8125rem] tracking-wide"
                             />
                             <button
@@ -141,11 +104,16 @@ export function PasswordField<TValues extends FieldValues>({
                             variant="outline"
                             size="icon"
                             onClick={() => {
-                                field.onChange(generatePassword());
+                                field.onChange(
+                                    generatePassword(
+                                        Math.max(GENERATED_LENGTH, rules.min),
+                                    ),
+                                );
                                 setVisible(true);
                             }}
                             aria-label={t('users.generate_password')}
                             title={t('users.generate_password')}
+                            data-test="generate-password"
                         >
                             <WandSparkles aria-hidden="true" />
                         </Button>
@@ -172,11 +140,13 @@ export function PasswordField<TValues extends FieldValues>({
                             )}
                         </Button>
                     </div>
-                    {description && (
-                        <FieldDescription id={`${id}-description`}>
-                            {description}
-                        </FieldDescription>
-                    )}
+                    <FieldDescription id={`${id}-description`}>
+                        {description && <>{description} </>}
+                        {t('users.password_requirements', {
+                            list: describePasswordRules(rules, t, locale),
+                        })}{' '}
+                        {t('users.password_once')}
+                    </FieldDescription>
                     <FieldError errors={[fieldState.error]} />
                 </Field>
             )}

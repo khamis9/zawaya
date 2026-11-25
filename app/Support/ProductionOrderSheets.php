@@ -4,12 +4,13 @@ namespace App\Support;
 
 use App\Enums\ProductionOrderType;
 use App\Models\ProductionOrder;
+use App\Models\ProductionOrderItem;
 
 /**
  * Lays production orders out on sheets of paper. Living-room orders go two per
  * A4 page, in the order given; bedroom and generic ones get their own pages. A
- * living-room order too long for half a page also gets a page of its own, so
- * nothing is ever cut off.
+ * living-room order too long for half a page (details, or pieces without a
+ * size) also gets a page of its own, so nothing is ever cut off.
  */
 class ProductionOrderSheets
 {
@@ -21,6 +22,13 @@ class ProductionOrderSheets
     private const int HALF_PAGE_LINES_WITH_PHOTOS = 9;
 
     private const int CHARACTERS_PER_LINE = 60;
+
+    /**
+     * Lines of pieces without a size that fit under the size quantities.
+     */
+    private const int SIZE_COLUMN_LINES = 9;
+
+    private const int CHARACTERS_PER_SIZE_COLUMN_LINE = 24;
 
     /**
      * The room a "Cancelled" or "Updated after sending" row takes, in lines.
@@ -84,8 +92,19 @@ class ProductionOrderSheets
             : self::HALF_PAGE_LINES;
 
         $marks = (int) ($order->cancelled_at !== null) + (int) ($order->updated_after_sending_at !== null) + (int) ($order->sent_at === null);
+        $taken = self::extraHeaderLines($order) + $marks * self::LINES_PER_MARK;
 
-        return self::lineCount((string) $order->details) + self::extraHeaderLines($order) + $marks * self::LINES_PER_MARK <= $limit;
+        return self::lineCount((string) $order->details) + $taken <= $limit
+            && self::unsizedLineCount($order) + $taken <= self::SIZE_COLUMN_LINES;
+    }
+
+    /**
+     * Lines taken by the pieces without a size ("4 × Chairs").
+     */
+    private static function unsizedLineCount(ProductionOrder $order): int
+    {
+        return (int) $order->items->whereNull('size_type')
+            ->sum(fn (ProductionOrderItem $item): int => max(1, (int) ceil(mb_strlen("{$item->quantity} × {$item->name} {$item->notes}") / self::CHARACTERS_PER_SIZE_COLUMN_LINE)));
     }
 
     private static function lineCount(string $text): int

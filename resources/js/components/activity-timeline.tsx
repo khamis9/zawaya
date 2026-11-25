@@ -10,6 +10,8 @@ import {
     ClipboardCheck,
     History,
     KeyRound,
+    LogIn,
+    LogOut,
     Merge,
     PackageCheck,
     Pencil,
@@ -85,6 +87,8 @@ const eventKeys: Record<string, TranslationKey> = {
     returned_to_showroom: 'activity.events.returned_to_showroom',
     generated: 'activity.events.generated',
     regenerated: 'activity.events.regenerated',
+    impersonation_started: 'activity.events.impersonation_started',
+    impersonation_stopped: 'activity.events.impersonation_stopped',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -111,6 +115,8 @@ const eventIcons: Record<string, LucideIcon> = {
     returned_to_showroom: Undo2,
     generated: CalendarRange,
     regenerated: CalendarRange,
+    impersonation_started: LogIn,
+    impersonation_stopped: LogOut,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -625,6 +631,14 @@ function Entry({
     const Icon = eventIcons[event] ?? History;
 
     let subject: ReactNode = t('activity.this_record');
+    const causer = entry.causer?.name ?? t('activity.system');
+    // "Sara (by Rami)": an administrator did it while logged in as Sara.
+    const who = entry.impersonated_by
+        ? t('activity.causer_impersonated', {
+              causer,
+              admin: entry.impersonated_by.name,
+          })
+        : causer;
 
     if (entry.subject && !isCurrentRecord(entry)) {
         const label =
@@ -676,9 +690,7 @@ function Entry({
                     />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                    {t('activity.by', {
-                        causer: entry.causer?.name ?? t('activity.system'),
-                    })}
+                    {t('activity.by', { causer: who })}
                 </p>
                 {event === 'merged' && (
                     <p className="text-xs text-muted-foreground">

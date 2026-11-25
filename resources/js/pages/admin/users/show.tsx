@@ -1,5 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
-import { Check, KeyRound, Pencil, ShieldCheck, UserRound } from 'lucide-react';
+import {
+    Check,
+    KeyRound,
+    Pencil,
+    ShieldCheck,
+    UserRound,
+    UserRoundCheck,
+} from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
 import { ArchivedNotice } from '@/components/archived-notice';
@@ -13,7 +20,9 @@ import { RecordActions } from '@/components/record-actions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { ImpersonateDialog } from '@/components/users/impersonate-dialog';
 import { ResetPasswordDialog } from '@/components/users/reset-password-dialog';
+import { PasswordChanged } from '@/components/users/password-changed';
 import { RoleBadge, UserStatusBadge } from '@/components/users/user-badges';
 import { UserSheet } from '@/components/users/user-sheet';
 import { useAuth } from '@/hooks/use-auth';
@@ -27,25 +36,30 @@ import type { Permission } from '@/lib/permissions';
 import { edit as editProfile } from '@/routes/profile';
 import { index as rolesIndex } from '@/routes/admin/roles';
 import { destroy, forceDelete, index, restore } from '@/routes/admin/users';
-import type { ActivityEntry, ManagedUser } from '@/types';
+import type { ActivityEntry, ManagedUser, PasswordRules } from '@/types';
 
 type UserShowProps = {
     user: ManagedUser;
     permissions: Permission[];
+    password_rules: PasswordRules;
     activity?: ActivityEntry[];
 };
 
 export default function UserShow({
     user,
     permissions,
+    password_rules: passwordRules,
     activity,
 }: UserShowProps) {
     const { t } = useTranslation();
     const { can, hasRole } = useAuth();
     const [editing, setEditing] = useState(false);
     const [resetting, setResetting] = useState(false);
+    const [impersonating, setImpersonating] = useState(false);
     const archived = user.deleted_at !== null;
     const isAdmin = user.role === 'admin';
+    const canUpdate = can('users.update') && user.can_manage;
+    const canDelete = can('users.delete') && user.can_manage;
 
     return (
         <>
@@ -72,7 +86,19 @@ export default function UserShow({
                     }
                     actions={
                         <>
-                            {!archived && can('users.update') && (
+                            {user.can_impersonate && (
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setImpersonating(true)}
+                                    data-test="impersonate"
+                                >
+                                    <UserRoundCheck aria-hidden="true" />
+                                    {t('impersonation.log_in_as', {
+                                        name: user.name,
+                                    })}
+                                </Button>
+                            )}
+                            {!archived && canUpdate && (
                                 <Button
                                     variant="outline"
                                     onClick={() => setEditing(true)}
@@ -85,7 +111,7 @@ export default function UserShow({
                                 name={user.name}
                                 archived={archived}
                                 archive={
-                                    can('users.delete') && !user.is_current
+                                    canDelete && !user.is_current
                                         ? destroy(user.id)
                                         : undefined
                                 }
@@ -93,9 +119,7 @@ export default function UserShow({
                                     'users.archive_description',
                                 )}
                                 restore={
-                                    can('users.delete')
-                                        ? restore(user.id)
-                                        : undefined
+                                    canDelete ? restore(user.id) : undefined
                                 }
                                 purge={
                                     hasRole('admin')
@@ -104,16 +128,14 @@ export default function UserShow({
                                 }
                                 purgeDescription={t('users.delete_description')}
                             >
-                                {!archived &&
-                                    !user.is_current &&
-                                    can('users.update') && (
-                                        <DropdownMenuItem
-                                            onSelect={() => setResetting(true)}
-                                        >
-                                            <KeyRound aria-hidden="true" />
-                                            {t('users.reset_password')}
-                                        </DropdownMenuItem>
-                                    )}
+                                {!archived && !user.is_current && canUpdate && (
+                                    <DropdownMenuItem
+                                        onSelect={() => setResetting(true)}
+                                    >
+                                        <KeyRound aria-hidden="true" />
+                                        {t('users.reset_password')}
+                                    </DropdownMenuItem>
+                                )}
                             </RecordActions>
                         </>
                     }
@@ -168,6 +190,9 @@ export default function UserShow({
                                 withTime
                                 fallback={t('users.never_logged_in')}
                             />
+                        </InfoItem>
+                        <InfoItem label={t('fields.password_changed')}>
+                            <PasswordChanged user={user} withTime />
                         </InfoItem>
                         <InfoItem label={t('fields.created_at')}>
                             <DateDisplay value={user.created_at} />
@@ -246,20 +271,27 @@ export default function UserShow({
                 />
             </PageContainer>
 
-            {can('users.update') && (
+            {canUpdate && (
                 <>
                     <UserSheet
                         open={editing}
                         onOpenChange={setEditing}
+                        passwordRules={passwordRules}
                         user={user}
                     />
                     <ResetPasswordDialog
                         user={user}
+                        passwordRules={passwordRules}
                         open={resetting}
                         onOpenChange={setResetting}
                     />
                 </>
             )}
+
+            <ImpersonateDialog
+                user={impersonating ? user : null}
+                onClose={() => setImpersonating(false)}
+            />
         </>
     );
 }

@@ -13,7 +13,7 @@ export function AppTopbar() {
     const { t } = useTranslation();
 
     return (
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur-md sm:px-4 md:rounded-t-2xl md:px-5">
+        <header className="sticky top-(--impersonation-h) z-20 flex h-16 shrink-0 items-center gap-2 border-b border-border/70 bg-background/80 px-3 backdrop-blur-md sm:px-4 md:rounded-t-2xl md:px-5">
             <SidebarTrigger className="-ms-1" />
 
             <Link

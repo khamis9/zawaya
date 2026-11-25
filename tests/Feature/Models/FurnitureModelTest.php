@@ -87,13 +87,29 @@ describe('store', function () {
             ->assertSessionHasErrors(['set_retail_price' => __('models.errors.price_required')]);
     });
 
-    test('living-room pieces need a size', function () {
+    test('a living-room piece may have no size, such as chairs', function () {
         $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
             ->post(route('models.store'), modelPayload([
                 'category' => 'living_rooms',
-                'pieces' => [['name' => 'Sofa', 'size_type' => null, 'retail_price' => '900']],
+                'pieces' => [
+                    ['name' => 'Sofa', 'size_type' => 'large', 'retail_price' => '900'],
+                    ['name' => 'Chairs', 'size_type' => null, 'retail_price' => '150'],
+                    ['name' => 'Corner table', 'retail_price' => '80'],
+                ],
             ]))
-            ->assertSessionHasErrors(['pieces.0.size_type' => __('models.errors.size_required')]);
+            ->assertSessionHasNoErrors();
+
+        expect(FurnitureModel::query()->sole()->pieces->map(fn (FurnitureModelPiece $piece) => [$piece->name, $piece->size_type?->value])->all())
+            ->toBe([['Sofa', 'large'], ['Chairs', null], ['Corner table', null]]);
+    });
+
+    test('a living-room piece with an unknown size is refused', function () {
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->post(route('models.store'), modelPayload([
+                'category' => 'living_rooms',
+                'pieces' => [['name' => 'Sofa', 'size_type' => 'huge', 'retail_price' => '900']],
+            ]))
+            ->assertSessionHasErrors('pieces.0.size_type');
     });
 
     test('sizes are dropped from pieces of other categories', function () {

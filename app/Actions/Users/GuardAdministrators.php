@@ -9,7 +9,9 @@ use Illuminate\Validation\ValidationException;
 /**
  * Safety rules for managing accounts:
  * - an admin can't deactivate, demote or archive their own account;
- * - there must always be at least one active administrator.
+ * - there must always be at least one active administrator;
+ * - only an administrator manages administrator accounts or hands out the
+ *   role, even when someone else holds user management through the matrix.
  */
 class GuardAdministrators
 {
@@ -35,6 +37,9 @@ class GuardAdministrators
                 $role !== RoleName::Admin ? 'role' : 'is_active' => __('users.errors.last_admin'),
             ]);
         }
+
+        self::ensureCanManage($actor, $target, 'role');
+        self::ensureCanAssign($actor, $role);
     }
 
     /**
@@ -49,6 +54,37 @@ class GuardAdministrators
         if (self::isLastActiveAdmin($target)) {
             throw ValidationException::withMessages(['user' => __('users.errors.last_admin')]);
         }
+
+        self::ensureCanManage($actor, $target, 'user');
+    }
+
+    /**
+     * Anything done to an administrator's account is for administrators only.
+     *
+     * @throws ValidationException
+     */
+    public static function ensureCanManage(User $actor, User $target, string $field): void
+    {
+        if (! self::mayManage($actor, $target)) {
+            throw ValidationException::withMessages([$field => __('users.errors.admin_only')]);
+        }
+    }
+
+    /**
+     * Only an administrator gives someone the administrator role.
+     *
+     * @throws ValidationException
+     */
+    public static function ensureCanAssign(User $actor, RoleName $role): void
+    {
+        if ($role === RoleName::Admin && ! $actor->isAdmin()) {
+            throw ValidationException::withMessages(['role' => __('users.errors.admin_only')]);
+        }
+    }
+
+    public static function mayManage(User $actor, User $target): bool
+    {
+        return $actor->isAdmin() || ! $target->isAdmin();
     }
 
     /**

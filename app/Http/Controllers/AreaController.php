@@ -94,6 +94,12 @@ class AreaController extends Controller
 
         $area->delete();
 
+        activity('areas')
+            ->performedOn($area)
+            ->event('removed')
+            ->withChanges(['old' => ['name' => $area->name]])
+            ->log('removed');
+
         Toast::success('areas.toasts.deleted', ['name' => $area->name]);
 
         return back();

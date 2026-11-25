@@ -99,12 +99,37 @@ function ImageGrid({ images, alt }: { images: ImageValue[]; alt: string }) {
     );
 }
 
+/** Named rows with their quantity, notes and photos. */
+function PieceList({ items }: { items: FactoryProductionOrder['items'] }) {
+    return (
+        <ul className="grid gap-3 sm:grid-cols-2">
+            {(items ?? []).map((item) => (
+                <li key={item.id} className="space-y-2 rounded-lg border p-3">
+                    <p className="flex items-baseline justify-between gap-3 font-medium">
+                        <bdi>{item.name}</bdi>
+                        <span className="shrink-0 font-semibold tabular">
+                            × {item.quantity}
+                        </span>
+                    </p>
+                    {item.notes && (
+                        <p className="text-sm whitespace-pre-line text-muted-foreground">
+                            <bdi>{item.notes}</bdi>
+                        </p>
+                    )}
+                    <ImageGrid images={item.images} alt={item.name ?? ''} />
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 function OrderPieces({ order }: { order: FactoryProductionOrder }) {
     const { t } = useTranslation();
     const items = order.items ?? [];
 
     if (order.type === 'living_room') {
-        return (
+        const unsized = items.filter((item) => item.size_type === null);
+        const grid = (
             <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {LIVING_ROOM_SIZES.map((size) => {
                     const quantity =
@@ -129,6 +154,13 @@ function OrderPieces({ order }: { order: FactoryProductionOrder }) {
                 })}
             </dl>
         );
+
+        return (
+            <div className="space-y-3">
+                {grid}
+                {unsized.length > 0 && <PieceList items={unsized} />}
+            </div>
+        );
     }
 
     if (items.length === 0) {
@@ -139,26 +171,7 @@ function OrderPieces({ order }: { order: FactoryProductionOrder }) {
         );
     }
 
-    return (
-        <ul className="grid gap-3 sm:grid-cols-2">
-            {items.map((item) => (
-                <li key={item.id} className="space-y-2 rounded-lg border p-3">
-                    <p className="flex items-baseline justify-between gap-3 font-medium">
-                        <bdi>{item.name}</bdi>
-                        <span className="shrink-0 font-semibold tabular">
-                            × {item.quantity}
-                        </span>
-                    </p>
-                    {item.notes && (
-                        <p className="text-sm whitespace-pre-line text-muted-foreground">
-                            <bdi>{item.notes}</bdi>
-                        </p>
-                    )}
-                    <ImageGrid images={item.images} alt={item.name ?? ''} />
-                </li>
-            ))}
-        </ul>
-    );
+    return <PieceList items={items} />;
 }
 
 export default function ProductionOrderShow(props: ProductionOrderShowProps) {

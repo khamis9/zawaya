@@ -1,7 +1,8 @@
 import { DirectionProvider } from '@radix-ui/react-direction';
 import type { ReactNode } from 'react';
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useEffect } from 'react';
+import { ImpersonationBanner } from '@/components/impersonation-banner';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { useTranslation } from '@/hooks/use-translation';
@@ -14,6 +15,7 @@ import { useTranslation } from '@/hooks/use-translation';
  */
 export default function RootLayout({ children }: { children: ReactNode }) {
     const { locale, direction } = useTranslation();
+    const impersonation = usePage().props.impersonation;
 
     useEffect(() => {
         document.documentElement.lang = locale;
@@ -44,7 +46,16 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     return (
         <DirectionProvider dir={direction}>
             <TooltipProvider>
-                {children}
+                {/* On every page, error pages included, so there is always a way back. */}
+                <div
+                    className="contents"
+                    data-impersonating={impersonation ? '' : undefined}
+                >
+                    {impersonation && (
+                        <ImpersonationBanner name={impersonation.name} />
+                    )}
+                    {children}
+                </div>
                 <Toaster />
             </TooltipProvider>
         </DirectionProvider>

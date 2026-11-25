@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import * as z from 'zod';
 import {
     SelectField,
@@ -10,11 +10,13 @@ import { nativeLanguageNames } from '@/components/language-toggle';
 import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
 import { PasswordField } from '@/components/users/password-field';
 import { RoleBadge } from '@/components/users/user-badges';
+import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
+import { describePasswordRules, passwordString } from '@/lib/passwords';
 import { ROLES } from '@/lib/permissions';
 import { store, update } from '@/routes/admin/users';
-import type { ManagedUser } from '@/types';
+import type { ManagedUser, PasswordRules } from '@/types';
 
 const schema = z.object({
     name: z.string().trim().min(1).max(255),
@@ -29,6 +31,7 @@ const schema = z.object({
 export type UserSheetProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    passwordRules: PasswordRules;
     /** Edit this user; omit to create one. */
     user?: ManagedUser | null;
 };
@@ -36,30 +39,61 @@ export type UserSheetProps = {
 /**
  * Create a staff account (with the password the admin sets) or edit one.
  */
-export function UserSheet({ open, onOpenChange, user }: UserSheetProps) {
+export function UserSheet({
+    open,
+    onOpenChange,
+    passwordRules,
+    user,
+}: UserSheetProps) {
     return (
         <ResourceSheet open={open} onOpenChange={onOpenChange}>
-            <UserForm user={user} onClose={() => onOpenChange(false)} />
+            <UserForm
+                user={user}
+                passwordRules={passwordRules}
+                onClose={() => onOpenChange(false)}
+            />
         </ResourceSheet>
     );
 }
 
 function UserForm({
     user,
+    passwordRules,
     onClose,
 }: {
     user?: ManagedUser | null;
+    passwordRules: PasswordRules;
     onClose: () => void;
 }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
+    const { hasRole } = useAuth();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const isSelf = user?.is_current ?? false;
+    // Only an administrator gives someone the administrator role.
+    const roles = ROLES.filter((role) => role !== 'admin' || hasRole('admin'));
+
+    const formSchema = useMemo(
+        () =>
+            user
+                ? schema
+                : schema.extend({
+                      password: passwordString(
+                          passwordRules,
+                          t('users.password_unmet', {
+                              list: describePasswordRules(
+                                  passwordRules,
+                                  t,
+                                  locale,
+                              ),
+                          }),
+                      ),
+                  }),
+        [user, passwordRules, t, locale],
+    );
 
     const form = useZodForm({
-        schema: user
-            ? schema
-            : schema.extend({ password: z.string().min(8).max(255) }),
+        schema: formSchema,
         defaultValues: {
             name: user?.name ?? '',
             email: user?.email ?? '',
@@ -164,7 +198,7 @@ function UserForm({
                         name="role"
                         label={t('fields.role')}
                         required
-                        options={ROLES.map((role) => ({
+                        options={roles.map((role) => ({
                             value: role,
                             label: t(`roles.${role}`),
                         }))}
@@ -187,6 +221,7 @@ function UserForm({
                             control={form.control}
                             name="password"
                             label={t('fields.password')}
+                            rules={passwordRules}
                             description={t('users.password_hint')}
                         />
                     </div>

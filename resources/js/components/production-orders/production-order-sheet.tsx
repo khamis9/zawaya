@@ -78,15 +78,23 @@ function sizeRows(order?: ProductionOrder): ItemRow[] {
     });
 }
 
+/** The named rows: every row without a size. */
 function savedRows(order?: ProductionOrder): ItemRow[] {
-    return (order?.items ?? []).map((item) => ({
-        id: item.id,
-        name: item.name ?? '',
-        size_type: null,
-        quantity: item.quantity,
-        notes: item.notes ?? '',
-        images: emptyMultiImageValue,
-    }));
+    return (order?.items ?? [])
+        .filter((item) => item.size_type === null)
+        .map((item) => ({
+            id: item.id,
+            name: item.name ?? '',
+            size_type: null,
+            quantity: item.quantity,
+            notes: item.notes ?? '',
+            images: emptyMultiImageValue,
+        }));
+}
+
+/** A living room: every size, then its pieces without a size. */
+function livingRoomRows(order?: ProductionOrder): ItemRow[] {
+    return [...sizeRows(order), ...savedRows(order)];
 }
 
 function OrderForm({
@@ -121,14 +129,14 @@ function OrderForm({
                         }),
                     ),
                 })
-                // Bedroom boxes and generic pieces need a name and at least one;
-                // living-room rows are fixed by size and may be 0.
+                // Named rows (bedroom boxes, pieces) need a name and at least
+                // one; living-room size rows are fixed and may be 0.
                 .superRefine((values, context) => {
-                    if (values.type === 'living_room') {
-                        return;
-                    }
-
                     values.items.forEach((item, position) => {
+                        if (item.size_type !== null) {
+                            return;
+                        }
+
                         if (item.name === '') {
                             context.addIssue({
                                 code: 'custom',
@@ -161,7 +169,7 @@ function OrderForm({
             images: emptyMultiImageValue,
             items:
                 initialType === 'living_room'
-                    ? sizeRows(order)
+                    ? livingRoomRows(order)
                     : savedRows(order),
         },
     });
@@ -183,7 +191,7 @@ function OrderForm({
     useEffect(() => {
         if (previousType.current !== type) {
             previousType.current = type;
-            items.replace(type === 'living_room' ? sizeRows() : []);
+            items.replace(type === 'living_room' ? livingRoomRows() : []);
         }
     }, [type, items]);
 
@@ -267,8 +275,12 @@ function OrderForm({
         );
     });
 
+    // Living rooms already have a row per size, pouf included.
     const suggestions = suggestedPiecesFor(
         type === 'bedroom' ? 'bedrooms' : null,
+    ).filter(
+        (piece) =>
+            type !== 'living_room' || piece.name !== 'models.suggested.pouf',
     );
     const savedItem = (id: number | null): ImageValue[] =>
         order?.items?.find((item) => item.id === id)?.images ?? [];
@@ -336,49 +348,54 @@ function OrderForm({
                             {t('production_orders.quantity_per_size')}
                         </legend>
                         <ul className="divide-y rounded-lg border">
-                            {items.fields.map((row, position) => (
-                                <li
-                                    key={row.id}
-                                    className="flex items-center justify-between gap-3 px-3 py-2"
-                                >
-                                    <span className="text-sm font-medium">
-                                        {t(
-                                            `sizes.${row.size_type as LivingRoomSize}`,
-                                        )}
-                                    </span>
-                                    <QuantityStepper
-                                        value={
-                                            quantities[position]?.quantity ?? 0
-                                        }
-                                        getValue={() =>
-                                            form.getValues(
-                                                `items.${position}.quantity`,
-                                            ) ?? 0
-                                        }
-                                        onChange={(next) =>
-                                            form.setValue(
-                                                `items.${position}.quantity`,
-                                                next,
-                                            )
-                                        }
-                                        label={t(
-                                            `sizes.${row.size_type as LivingRoomSize}`,
-                                        )}
-                                    />
-                                </li>
-                            ))}
+                            {items.fields.map((row, position) =>
+                                row.size_type === null ? null : (
+                                    <li
+                                        key={row.id}
+                                        className="flex items-center justify-between gap-3 px-3 py-2"
+                                    >
+                                        <span className="text-sm font-medium">
+                                            {t(
+                                                `sizes.${row.size_type as LivingRoomSize}`,
+                                            )}
+                                        </span>
+                                        <QuantityStepper
+                                            value={
+                                                quantities[position]
+                                                    ?.quantity ?? 0
+                                            }
+                                            getValue={() =>
+                                                form.getValues(
+                                                    `items.${position}.quantity`,
+                                                ) ?? 0
+                                            }
+                                            onChange={(next) =>
+                                                form.setValue(
+                                                    `items.${position}.quantity`,
+                                                    next,
+                                                )
+                                            }
+                                            label={t(
+                                                `sizes.${row.size_type as LivingRoomSize}`,
+                                            )}
+                                        />
+                                    </li>
+                                ),
+                            )}
                         </ul>
                     </fieldset>
                 )}
 
-                {type !== 'living_room' && (
-                    <fieldset className="grid gap-3">
-                        <legend className="mb-2 text-sm font-medium">
-                            {type === 'bedroom'
-                                ? t('production_orders.boxes')
-                                : t('fields.pieces')}
-                        </legend>
-                        {items.fields.map((row, position) => (
+                <fieldset className="grid gap-3">
+                    <legend className="mb-2 text-sm font-medium">
+                        {type === 'bedroom'
+                            ? t('production_orders.boxes')
+                            : type === 'living_room'
+                              ? t('production_orders.other_pieces')
+                              : t('fields.pieces')}
+                    </legend>
+                    {items.fields.map((row, position) =>
+                        row.size_type !== null ? null : (
                             <div
                                 key={row.id}
                                 className="grid gap-3 rounded-lg border p-3"
@@ -453,32 +470,32 @@ function OrderForm({
                                     </>
                                 )}
                             </div>
-                        ))}
-                        <div className="flex flex-wrap gap-2">
+                        ),
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => addRow()}
+                        >
+                            <Plus aria-hidden="true" />
+                            {t('production_orders.add_piece')}
+                        </Button>
+                        {suggestions.map((suggestion) => (
                             <Button
+                                key={suggestion.name}
                                 type="button"
-                                variant="outline"
+                                variant="ghost"
                                 size="sm"
-                                onClick={() => addRow()}
+                                onClick={() => addRow(t(suggestion.name))}
                             >
                                 <Plus aria-hidden="true" />
-                                {t('production_orders.add_piece')}
+                                {t(suggestion.name)}
                             </Button>
-                            {suggestions.map((suggestion) => (
-                                <Button
-                                    key={suggestion.name}
-                                    type="button"
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => addRow(t(suggestion.name))}
-                                >
-                                    <Plus aria-hidden="true" />
-                                    {t(suggestion.name)}
-                                </Button>
-                            ))}
-                        </div>
-                    </fieldset>
-                )}
+                        ))}
+                    </div>
+                </fieldset>
 
                 {itemsError && <FieldError>{itemsError}</FieldError>}
 

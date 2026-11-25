@@ -62,6 +62,8 @@ class ActivityResource extends JsonResource
             'description' => $this->description,
             'at' => $this->created_at?->toIso8601String(),
             'causer' => $this->causer instanceof User ? ['id' => $this->causer->id, 'name' => $this->causer->name] : null,
+            // The administrator who did it while logged in as the causer.
+            'impersonated_by' => $this->properties?->get('impersonated_by'),
             'subject' => $this->subjectSummary(),
             // Context for events without attribute changes (an area merge says what moved).
             'properties' => (object) ($this->properties?->only(['from', 'customers', 'suppliers', 'note'])->all() ?? []),
@@ -216,7 +218,12 @@ class ActivityResource extends JsonResource
         $subject = $this->subject;
 
         if (! $subject instanceof Model) {
-            return null;
+            // A deleted area is gone for good; its name is in the entry.
+            $areaName = $this->resource->subject_type === (new Area)->getMorphClass()
+                ? ($this->resource->attribute_changes?->get('old')['name'] ?? null)
+                : null;
+
+            return $areaName === null ? null : ['type' => 'area', 'id' => null, 'label' => $areaName];
         }
 
         $type = match (true) {

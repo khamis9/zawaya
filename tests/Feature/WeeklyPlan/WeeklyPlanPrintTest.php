@@ -49,6 +49,18 @@ test('the factory prints only its sections, with no prices and no drafts', funct
     expect(sheetsIn($response->content()))->toBe(2);
 });
 
+test('a living room lists its pieces without a size beside the sizes', function () {
+    $due = Preform::factory()->create(['delivery_date' => '2026-12-03']);
+    $order = ProductionOrder::factory()->sent()->create(['preform_id' => $due->id, 'type' => 'living_room', 'model_name' => 'Cedar']);
+    $order->items()->create(['size_type' => 'large', 'quantity' => 1, 'position' => 0]);
+    $order->items()->create(['name' => 'Dining chairs', 'quantity' => 6, 'position' => 1]);
+    $this->artisan('weekly-plan:generate');
+
+    $this->actingAs(User::factory()->withRole(RoleName::Factory)->create())
+        ->get(route('print.weekly-plan', ['week' => '2026-11-30', 'lang' => 'en']))
+        ->assertSeeInOrder(['Cedar', '6 ×', 'Dining chairs']);
+});
+
 test('one section prints alone, and only if the viewer may see it', function () {
     $factory = User::factory()->withRole(RoleName::Factory)->create();
 

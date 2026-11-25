@@ -22,6 +22,8 @@ declare module '@inertiajs/core' {
             direction: Direction;
             translations: Translations;
             auth: Auth;
+            /** Set while an administrator is logged in as this user. */
+            impersonation: { name: string } | null;
             sidebarOpen: boolean;
             uploads: {
                 /** The largest photo the server accepts (our rule or PHP's limit). */

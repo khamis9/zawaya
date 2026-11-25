@@ -11,7 +11,8 @@ use Illuminate\Http\Request;
 
 /**
  * Server-side list state for DataTable "server" mode: search, sorting, filters
- * and pagination read from the query string (?search=&sort=&direction=&filter[x]=&per_page=&page=).
+ * and pagination read from the query string (?search=&sort=&direction=&filter[x]=&per_page=&page=),
+ * plus the view (?view=) and optional columns (?columns=a,b) where a list declares them.
  *
  * Only whitelisted sort keys and filters are applied, so URL input never reaches SQL directly.
  *
@@ -58,6 +59,9 @@ class TableQuery
     private array $views = [];
 
     private ?string $defaultView = null;
+
+    /** @var list<string> */
+    private array $optionalColumns = [];
 
     /**
      * @param  Builder<TModel>  $query
@@ -166,6 +170,19 @@ class TableQuery
     }
 
     /**
+     * Columns the table hides until asked for (?columns=a,b).
+     *
+     * @param  list<string>  $columns
+     * @return $this
+     */
+    public function columns(array $columns): static
+    {
+        $this->optionalColumns = $columns;
+
+        return $this;
+    }
+
+    /**
      * The query with the search and filters from the URL applied, before sorting
      * and paging. Useful for counting or grouping what the table shows.
      *
@@ -235,7 +252,7 @@ class TableQuery
      * `filters` holds the effective values (defaults included); `filter_defaults`
      * lets the UI tell a chosen filter from a default one.
      *
-     * @return array{search: string, sort: string|null, direction: 'asc'|'desc', filters: array<string, string>, filter_defaults: array<string, string>, per_page: int, per_page_options: list<int>, view: string|null}
+     * @return array{search: string, sort: string|null, direction: 'asc'|'desc', filters: array<string, string>, filter_defaults: array<string, string>, per_page: int, per_page_options: list<int>, view: string|null, columns: list<string>}
      */
     public function state(): array
     {
@@ -259,6 +276,7 @@ class TableQuery
             'per_page' => in_array($perPage, $this->perPageOptions, true) ? $perPage : $this->defaultPerPage,
             'per_page_options' => $this->perPageOptions,
             'view' => $view !== null && in_array($view, $this->views, true) ? $view : $this->defaultView,
+            'columns' => array_values(array_intersect($this->optionalColumns, explode(',', (string) $this->stringInput('columns')))),
         ];
     }
 

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -35,6 +36,9 @@ use Spatie\Permission\Traits\HasRoles;
  * @property array<string, bool>|null $notification_preferences
  * @property Carbon|null $email_verified_at
  * @property string $password
+ * @property Carbon|null $password_changed_at
+ * @property int|null $password_changed_by
+ * @property-read User|null $passwordChangedBy
  * @property string|null $two_factor_secret
  * @property string|null $two_factor_recovery_codes
  * @property Carbon|null $two_factor_confirmed_at
@@ -73,6 +77,7 @@ class User extends Authenticatable implements HasLocalePreference
             'locale' => Locale::class,
             'is_active' => 'boolean',
             'password' => 'hashed',
+            'password_changed_at' => 'datetime',
             'two_factor_confirmed_at' => 'datetime',
             'notification_preferences' => 'array',
         ];
@@ -89,6 +94,30 @@ class User extends Authenticatable implements HasLocalePreference
             ->logOnly(['name', 'email', 'phone', 'locale', 'is_active'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
+    }
+
+    /**
+     * Set a new password and remember when and by whom (null for the system).
+     * Every real change goes through here; the caller saves. A hash upgrade at
+     * sign-in is not a change, which is why this isn't a model hook.
+     */
+    public function setPassword(#[\SensitiveParameter] string $password, ?User $changedBy): static
+    {
+        return $this->forceFill([
+            'password' => $password,
+            'password_changed_at' => now(),
+            'password_changed_by' => $changedBy?->id,
+        ]);
+    }
+
+    /**
+     * Who last set the password (archived accounts included).
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function passwordChangedBy(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'password_changed_by')->withTrashed();
     }
 
     /**

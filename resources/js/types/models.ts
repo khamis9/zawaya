@@ -412,8 +412,25 @@ export type ManagedUser = {
     last_login_at: string | null;
     created_at: string;
     deleted_at: string | null;
+    /** Null when the password was set before this was recorded. */
+    password_changed_at: string | null;
+    password_changed_by: Reference | null;
     /** Whether this is the signed-in user's own account. */
     is_current: boolean;
+    /** Only administrators manage administrator accounts. */
+    can_manage: boolean;
+    /** The viewer may "Log in as" this account. */
+    can_impersonate: boolean;
+};
+
+/** What Password::defaults() asks for (App\Support\PasswordRules). */
+export type PasswordRules = {
+    min: number;
+    mixed_case: boolean;
+    letters: boolean;
+    numbers: boolean;
+    symbols: boolean;
+    uncompromised: boolean;
 };
 
 export type RoleSummary = {
@@ -456,6 +473,8 @@ export type ActivityEntry = {
     description: string;
     at: string;
     causer: Reference | null;
+    /** The administrator who did it while logged in as the causer. */
+    impersonated_by: Reference | null;
     subject: {
         type: ActivitySubjectType;
         id: number | string | null;
@@ -503,6 +522,8 @@ export type TableState = {
     per_page_options: number[];
     /** "grid" or "table" for lists that offer both. */
     view: string | null;
+    /** The optional columns switched on (lists that offer some). */
+    columns: string[];
 };
 
 /** A preform line in a few words (App\Support\LineSummary). */

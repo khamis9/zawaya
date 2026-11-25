@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Palette, ShieldCheck, UserRound } from 'lucide-react';
 import type { PropsWithChildren } from 'react';
@@ -31,6 +31,11 @@ const settingsNavItems: {
 export default function SettingsLayout({ children }: PropsWithChildren) {
     const { t } = useTranslation();
     const { isCurrentOrParentUrl } = useCurrentUrl();
+    // The password and two-factor settings are the employee's own.
+    const impersonating = Boolean(usePage().props.impersonation);
+    const items = settingsNavItems.filter(
+        (item) => !impersonating || item.href !== editSecurity,
+    );
 
     return (
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-8 px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
@@ -45,7 +50,7 @@ export default function SettingsLayout({ children }: PropsWithChildren) {
                         className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0"
                         aria-label={t('settings.title')}
                     >
-                        {settingsNavItems.map((item) => {
+                        {items.map((item) => {
                             const href = item.href();
                             const isActive = isCurrentOrParentUrl(href);
 

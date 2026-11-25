@@ -15,7 +15,8 @@ use Illuminate\Validation\Validator;
 
 /**
  * Create or update a catalog model. It needs a full-set retail price or at
- * least one piece with a retail price. Living-room pieces need a size type.
+ * least one piece with a retail price. A living-room piece may have a size type
+ * (sofas, pouf, chaise longue) or none (chairs and the like).
  * Cost prices are only taken from users with `models.view_cost`.
  */
 class SaveFurnitureModelRequest extends FormRequest
@@ -48,26 +49,12 @@ class SaveFurnitureModelRequest extends FormRequest
             'pieces' => ['sometimes', 'array', 'max:40'],
             'pieces.*.id' => ['nullable', 'integer'],
             'pieces.*.name' => ['required', 'string', 'max:120'],
-            'pieces.*.size_type' => [
-                Rule::requiredIf(fn (): bool => $this->input('category') === ProductCategory::LivingRooms->value),
-                'nullable',
-                Rule::enum(LivingRoomSize::class),
-            ],
+            'pieces.*.size_type' => ['nullable', Rule::enum(LivingRoomSize::class)],
             'pieces.*.retail_price' => $price,
             'pieces.*.wholesale_price' => $price,
             'pieces.*.cost_price' => $price,
             'photo' => ['nullable', File::image()->types(['jpg', 'jpeg', 'png', 'webp'])->max(self::MAX_PHOTO_KB)],
             'remove_photo' => ['sometimes', 'boolean'],
-        ];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    public function messages(): array
-    {
-        return [
-            'pieces.*.size_type.required' => __('models.errors.size_required'),
         ];
     }
 

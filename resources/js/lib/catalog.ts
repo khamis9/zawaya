@@ -65,8 +65,8 @@ const COMMON_PIECES: SuggestedPiece[] = (['pouf', 'chairs'] as const).map(
 
 /**
  * The suggested pieces for a category: its own usual pieces, then the ones
- * every category gets (pouf, chairs), without repeating a name. Living-room
- * pieces still need a size, so "Chairs" there asks for one.
+ * every category gets (pouf, chairs), without repeating a name. A living-room
+ * piece may have no size, as "Chairs" does.
  */
 export function suggestedPiecesFor(
     category: ProductCategory | null,

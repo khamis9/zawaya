@@ -42,8 +42,9 @@ class SaveProductionOrderRequest extends FormRequest
             'remove_images.*' => ['integer'],
             'items' => ['nullable', 'array', 'max:60'],
             'items.*.id' => ['nullable', 'integer'],
-            'items.*.name' => [$isLivingRoom ? 'nullable' : 'required', 'string', 'max:120'],
-            'items.*.size_type' => [$isLivingRoom ? 'required' : 'nullable', Rule::enum(LivingRoomSize::class), ...($isLivingRoom ? ['distinct'] : [])],
+            // A living-room row is a size, or a named piece without one.
+            'items.*.name' => [...($isLivingRoom ? ['nullable', 'required_without:items.*.size_type'] : ['required']), 'string', 'max:120'],
+            'items.*.size_type' => ['nullable', Rule::enum(LivingRoomSize::class), ...($isLivingRoom ? ['distinct'] : [])],
             'items.*.quantity' => ['required', 'integer', 'min:'.($isLivingRoom ? 0 : 1), 'max:999'],
             'items.*.notes' => ['nullable', 'string', 'max:2000'],
             'items.*.images' => ['nullable', 'array', 'max:8'],
@@ -107,7 +108,7 @@ class SaveProductionOrderRequest extends FormRequest
     }
 
     /**
-     * Rows to keep. Living-room sizes with a quantity of 0 are not stored.
+     * Rows to keep. Living-room rows with a quantity of 0 are not stored.
      *
      * @return list<array{id: int|null, attributes: array<string, mixed>, images: list<UploadedFile>, remove_images: list<int>}>
      */
@@ -118,6 +119,9 @@ class SaveProductionOrderRequest extends FormRequest
 
         /** @var array<int, array<string, mixed>> $validated */
         $validated = $this->validated('items', []);
+        // validated() lists rows in the order their keys were first seen, not
+        // as sent (a size row without a name key would move to the end).
+        ksort($validated);
 
         foreach ($validated as $index => $item) {
             if ($isLivingRoom && (int) $item['quantity'] === 0) {
@@ -125,12 +129,14 @@ class SaveProductionOrderRequest extends FormRequest
             }
 
             $files = $this->file("items.{$index}.images", []);
+            $size = $isLivingRoom ? ($item['size_type'] ?? null) : null;
 
             $items[] = [
                 'id' => filled($item['id'] ?? null) ? (int) $item['id'] : null,
                 'attributes' => [
-                    'name' => $isLivingRoom ? null : $item['name'],
-                    'size_type' => $isLivingRoom ? $item['size_type'] : null,
+                    // A size row is named by its size.
+                    'name' => $size === null ? $item['name'] : null,
+                    'size_type' => $size,
                     'quantity' => (int) $item['quantity'],
                     'notes' => $item['notes'] ?? null,
                 ],

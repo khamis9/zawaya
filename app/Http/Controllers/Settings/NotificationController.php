@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\NotificationPreferencesRequest;
 use App\Http\Requests\Settings\PushSubscriptionRequest;
 use App\Models\User;
+use App\Support\Impersonation;
 use App\Support\Notifier;
 use App\Support\Toast;
 use Illuminate\Http\RedirectResponse;
@@ -62,9 +63,15 @@ class NotificationController extends Controller
         return response()->noContent();
     }
 
+    /**
+     * Stop this device's push (also done when signing out). While
+     * impersonating, the device is the administrator's, so it is their
+     * subscription that goes.
+     */
     public function unsubscribe(PushSubscriptionRequest $request): HttpResponse
     {
-        self::user($request)->deletePushSubscription((string) $request->validated('endpoint'));
+        $owner = Impersonation::trustedImpersonator() ?? self::user($request);
+        $owner->deletePushSubscription((string) $request->validated('endpoint'));
 
         return response()->noContent();
     }

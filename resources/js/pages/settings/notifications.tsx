@@ -1,4 +1,4 @@
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     BellOff,
     BellRing,
@@ -35,15 +35,26 @@ type Props = {
 
 export default function NotificationSettings({ types, devices }: Props) {
     const { t } = useTranslation();
+    // This device, and which pushes arrive, belong to each person alone.
+    const impersonating = Boolean(usePage().props.impersonation);
 
     return (
         <>
             <Head title={t('settings.notifications.page_title')} />
 
-            <div className="space-y-12">
-                <DeviceSection devices={devices} />
-                {types.length > 0 && <TypesSection types={types} />}
-            </div>
+            {impersonating ? (
+                <Alert>
+                    <Info aria-hidden="true" />
+                    <AlertDescription>
+                        {t('impersonation.notifications_locked')}
+                    </AlertDescription>
+                </Alert>
+            ) : (
+                <div className="space-y-12">
+                    <DeviceSection devices={devices} />
+                    {types.length > 0 && <TypesSection types={types} />}
+                </div>
+            )}
         </>
     );
 }

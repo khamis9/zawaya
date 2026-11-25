@@ -1,5 +1,5 @@
 import { RequiredMark } from '@/components/form/form-fields';
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
 import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
 import Heading from '@/components/heading';
 import InputError from '@/components/input-error';
@@ -13,6 +13,7 @@ import { useTranslation } from '@/hooks/use-translation';
 export default function Profile() {
     const { t } = useTranslation();
     const user = useAuthenticatedUser();
+    const impersonating = Boolean(usePage().props.impersonation);
 
     return (
         <>
@@ -68,12 +69,32 @@ export default function Profile() {
                                     defaultValue={user.email}
                                     name="email"
                                     required
+                                    readOnly={impersonating}
+                                    aria-describedby={
+                                        impersonating
+                                            ? 'email-locked'
+                                            : undefined
+                                    }
+                                    className={
+                                        impersonating
+                                            ? 'bg-muted text-muted-foreground'
+                                            : undefined
+                                    }
                                     autoComplete="username"
                                     placeholder={t('fields.email_placeholder')}
                                     aria-invalid={
                                         errors.email ? true : undefined
                                     }
                                 />
+
+                                {impersonating && (
+                                    <p
+                                        id="email-locked"
+                                        className="text-sm text-muted-foreground"
+                                    >
+                                        {t('impersonation.errors.email')}
+                                    </p>
+                                )}
 
                                 <InputError message={errors.email} />
                             </div>

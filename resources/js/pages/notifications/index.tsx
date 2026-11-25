@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Bell, CheckCheck, ChevronLeft, ChevronRight } from 'lucide-react';
 import { EmptyState } from '@/components/empty-state';
 import { NotificationItem } from '@/components/notifications/notification-item';
@@ -24,9 +24,15 @@ export default function NotificationsIndex({
     unread,
 }: Props) {
     const { t } = useTranslation();
+    // Read-only while impersonating: unread stays unread for its owner.
+    const canMarkRead = !usePage().props.impersonation;
     const reload = () => router.reload({ only: ['notifications', 'unread'] });
 
     const markRead = async (id: string) => {
+        if (!canMarkRead) {
+            return;
+        }
+
         await postJson(read.url(id), {}).catch(() => null);
         reload();
     };
@@ -48,7 +54,7 @@ export default function NotificationsIndex({
                     title={t('notifications.title')}
                     description={t('notifications.description')}
                     actions={
-                        unread > 0 ? (
+                        unread > 0 && canMarkRead ? (
                             <Button
                                 type="button"
                                 variant="outline"

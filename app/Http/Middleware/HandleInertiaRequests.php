@@ -7,6 +7,7 @@ use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Http\Requests\SaveFurnitureModelRequest;
 use App\Models\User;
+use App\Support\Impersonation;
 use App\Support\PhpIni;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -59,6 +60,8 @@ class HandleInertiaRequests extends Middleware
                 'roles' => $user instanceof User ? $user->getRoleNames()->values()->all() : [],
                 'permissions' => $user instanceof User ? $this->permissionsFor($user) : [],
             ],
+            // Set while an administrator is logged in as this user (the banner).
+            'impersonation' => $user instanceof User && Impersonation::isActive() ? ['name' => $user->name] : null,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'uploads' => Inertia::once(fn (): array => [
                 'max_image_bytes' => $this->maxImageBytes(),
@@ -109,7 +112,9 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * The permission names the frontend uses to decide what to show.
+     * The permission names the frontend uses to decide what to show. An
+     * impersonated session never offers user and role administration, whatever
+     * the employee's role (HandleImpersonation refuses it).
      *
      * @return list<string>
      */
@@ -119,8 +124,11 @@ class HandleInertiaRequests extends Middleware
             return PermissionName::values();
         }
 
+        $impersonated = Impersonation::isActive();
+
         return array_values($user->getAllPermissions()
             ->map(fn (Permission $permission): string => $permission->name)
+            ->reject(fn (string $name): bool => $impersonated && str_starts_with($name, 'users.'))
             ->all());
     }
 }
