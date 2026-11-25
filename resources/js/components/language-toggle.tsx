@@ -20,8 +20,18 @@ const shortNames: Record<Locale, string> = {
 /**
  * Switches between English and Arabic. The choice is saved on the user
  * (or in the session for guests) and the page re-renders in place.
+ *
+ * The full language name shows from the `sm` breakpoint, or, with
+ * `inTopbar`, once the top bar itself is wide enough (its width depends on
+ * whether the sidebar is open, not only on the window).
  */
-export function LanguageToggle({ className }: { className?: string }) {
+export function LanguageToggle({
+    className,
+    inTopbar = false,
+}: {
+    className?: string;
+    inTopbar?: boolean;
+}) {
     const { t, locale } = useTranslation();
     const [isSwitching, setIsSwitching] = useState(false);
     const target: Locale = locale === 'ar' ? 'en' : 'ar';
@@ -56,10 +66,22 @@ export function LanguageToggle({ className }: { className?: string }) {
             )}
         >
             <Languages aria-hidden="true" />
-            <span lang={target} className="hidden text-foreground sm:inline">
+            <span
+                lang={target}
+                className={cn(
+                    'hidden text-foreground',
+                    inTopbar ? '@lg/topbar:inline' : 'sm:inline',
+                )}
+            >
                 {nativeLanguageNames[target]}
             </span>
-            <span lang={target} className="text-foreground sm:hidden">
+            <span
+                lang={target}
+                className={cn(
+                    'text-foreground',
+                    inTopbar ? '@lg/topbar:hidden' : 'sm:hidden',
+                )}
+            >
                 {shortNames[target]}
             </span>
         </Button>
