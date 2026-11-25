@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Spinner } from '@/components/ui/spinner';
 import { UsersNav } from '@/components/users/users-nav';
-import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatNumber } from '@/lib/format';
 import {
@@ -23,6 +22,8 @@ import type { RoleSummary } from '@/types';
 type RolesIndexProps = {
     roles: RoleSummary[];
     permissions: Permission[];
+    /** Only an administrator edits the matrix; others who may view users read it. */
+    editable: boolean;
 };
 
 type Draft = Record<RoleName, Set<Permission>>;
@@ -37,12 +38,14 @@ function sameSet(a: Set<Permission>, b: readonly Permission[]): boolean {
     return a.size === b.length && b.every((permission) => a.has(permission));
 }
 
-export default function RolesIndex({ roles, permissions }: RolesIndexProps) {
+export default function RolesIndex({
+    roles,
+    permissions,
+    editable,
+}: RolesIndexProps) {
     const { t } = useTranslation();
-    const { can } = useAuth();
     const [draft, setDraft] = useState<Draft>(() => draftFrom(roles));
     const [saving, setSaving] = useState(false);
-    const editable = can('users.update');
     const groups = useMemo(() => groupPermissions(permissions), [permissions]);
 
     // Fresh server state (after saving, or another admin's change) replaces the draft.
@@ -304,7 +307,7 @@ export default function RolesIndex({ roles, permissions }: RolesIndexProps) {
                         aria-hidden="true"
                         className="size-3.5 text-caramel-ink"
                     />
-                    {t('roles.admin_locked')}
+                    {t(editable ? 'roles.admin_locked' : 'roles.admin_only')}
                 </p>
             </PageContainer>
 

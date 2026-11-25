@@ -1067,6 +1067,7 @@
     "roles.accounting": "Accounting",
     "roles.admin": "Administrator",
     "roles.admin_locked": "Administrators always have every permission.",
+    "roles.admin_only": "Administrators always have every permission. Only an administrator can change what a role can do.",
     "roles.description": "Choose what each role can see and do. Changes apply to everyone with that role as soon as you save.",
     "roles.factory": "Factory",
     "roles.permission_column": "Permission",

@@ -83,6 +83,32 @@ test('roles without the users permission cannot change the matrix', function () 
         ->assertForbidden();
 });
 
+test('only an administrator edits the matrix, a user manager sees it read-only', function () {
+    // A sales employee given the whole users module through the matrix.
+    $manager = User::factory()->withRole(RoleName::Sales)->create();
+    $manager->givePermissionTo([PermissionName::UsersView->value, PermissionName::UsersUpdate->value]);
+    $sales = Role::findByName(RoleName::Sales->value);
+    $before = $sales->permissions->pluck('name')->sort()->values()->all();
+
+    $this->actingAs($manager)
+        ->get(route('admin.roles.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('editable', false));
+
+    // Granting their own role costs and money is refused.
+    $this->actingAs($manager)
+        ->put(route('admin.roles.update', $sales), [
+            'permissions' => [...$before, PermissionName::ModelsViewCost->value, PermissionName::CustomerAccountsView->value],
+        ])
+        ->assertForbidden();
+
+    expect($sales->fresh()->permissions->pluck('name')->sort()->values()->all())->toBe($before)
+        ->and(Activity::query()->where('log_name', 'roles')->exists())->toBeFalse();
+
+    $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+        ->get(route('admin.roles.index'))
+        ->assertInertia(fn (Assert $page) => $page->where('editable', true));
+});
+
 test('seeding again keeps the permissions an administrator changed', function () {
     $role = Role::findByName(RoleName::Sales->value);
     $role->syncPermissions([PermissionName::CustomersView->value]);

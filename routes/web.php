@@ -296,8 +296,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('roles', [RoleController::class, 'index'])
             ->permission(PermissionName::UsersView)
             ->name('roles.index');
+        // Only an administrator edits the matrix: anyone else holding
+        // users.update could otherwise grant themselves costs or money.
         Route::put('roles/{role}', [RoleController::class, 'update'])
-            ->permission(PermissionName::UsersUpdate)
+            ->role(RoleName::Admin)
             ->name('roles.update');
 
         Route::get('settings', [SettingsController::class, 'index'])

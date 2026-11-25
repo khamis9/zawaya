@@ -6,21 +6,28 @@ use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateRolePermissionsRequest;
+use App\Models\User;
 use App\Support\Toast;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 /**
- * The fixed roles and their editable permission matrix. The admin role always
- * holds every permission and cannot be edited.
+ * The fixed roles and their permission matrix. The admin role always holds
+ * every permission and cannot be edited. Only an administrator edits the other
+ * roles (the update route requires the admin role); anyone who may view users
+ * sees the matrix read-only.
  */
 class RoleController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
+        /** @var User $user */
+        $user = $request->user();
+
         $roles = Role::query()->with('permissions')->withCount('users')->get()->keyBy('name');
 
         return Inertia::render('admin/roles/index', [
@@ -34,6 +41,7 @@ class RoleController extends Controller
                     : ($roles[$roleName->value]?->permissions->pluck('name')->values()->all() ?? []),
             ], RoleName::cases()),
             'permissions' => PermissionName::values(),
+            'editable' => $user->hasRole(RoleName::Admin->value),
         ]);
     }
 
