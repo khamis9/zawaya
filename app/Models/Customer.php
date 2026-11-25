@@ -148,6 +148,7 @@ class Customer extends Model
         return $this->preforms()->withTrashed()->exists()
             || $this->payments()->exists()
             || $this->maintenanceRequests()->withTrashed()->exists()
-            || $this->soldDisplayItems()->withTrashed()->exists();
+            || $this->soldDisplayItems()->withTrashed()->exists()
+            || $this->supplierOrders()->withTrashed()->exists();
     }
 }

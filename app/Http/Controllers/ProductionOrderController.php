@@ -22,8 +22,10 @@ use App\Support\Notifier;
 use App\Support\TableQuery;
 use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -165,18 +167,29 @@ class ProductionOrderController extends Controller
      */
     public function sendAll(Request $request, Preform $preform): RedirectResponse
     {
-        if (! $preform->isEditable()) {
+        /** @var User $user */
+        $user = $request->user();
+
+        // Under the preform's lock, so a double tap sends (and notifies) once.
+        $drafts = DB::transaction(function () use ($preform, $user): ?Collection {
+            if (! $preform->refreshLocked()->isEditable()) {
+                return null;
+            }
+
+            $drafts = $preform->productionOrders()->whereNull('sent_at')->whereNull('cancelled_at')->get()
+                ->filter(fn (ProductionOrder $order): bool => $this->markSent($order, $user))
+                ->values();
+
+            Notifier::productionOrdersSent($preform, $drafts, $user->id);
+
+            return $drafts;
+        });
+
+        if ($drafts === null) {
             Toast::error('production_orders.errors.preform_read_only');
 
             return back();
         }
-
-        /** @var User $user */
-        $user = $request->user();
-        $drafts = $preform->productionOrders()->whereNull('sent_at')->whereNull('cancelled_at')->get();
-
-        $drafts->each(fn (ProductionOrder $order) => $this->markSent($order, $user));
-        Notifier::productionOrdersSent($preform, $drafts, $user->id);
 
         Toast::success('production_orders.toasts.sent_all', ['count' => $drafts->count()]);
 
@@ -219,16 +232,27 @@ class ProductionOrderController extends Controller
         $user = $request->user();
         $this->ensureVisible($order, $user);
 
-        if (! $order->isEditable() || $order->sent_at !== null) {
+        /** @var Preform $preform */
+        $preform = $order->preform;
+
+        $sent = DB::transaction(function () use ($order, $preform, $user): bool {
+            $preform->refreshLocked();
+            $order->refresh();
+
+            if (! $order->isEditable() || ! $this->markSent($order, $user)) {
+                return false;
+            }
+
+            Notifier::productionOrdersSent($preform, collect([$order]), $user->id);
+
+            return true;
+        });
+
+        if (! $sent) {
             Toast::error('production_orders.errors.cannot_send');
 
             return back();
         }
-
-        $this->markSent($order, $user);
-        /** @var Preform $preform */
-        $preform = $order->preform;
-        Notifier::productionOrdersSent($preform, collect([$order]), $user->id);
 
         Toast::success('production_orders.toasts.sent', ['name' => $order->model_name]);
 
@@ -240,16 +264,30 @@ class ProductionOrderController extends Controller
      */
     public function cancel(CancelProductionOrderRequest $request, ProductionOrder $order): RedirectResponse
     {
-        if (! $order->canBeCancelled()) {
+        /** @var Preform $preform */
+        $preform = $order->preform;
+
+        // Under the preform's lock: a second tap finds it cancelled already,
+        // and a delivered (archived) preform's orders stay as they are.
+        $cancelled = DB::transaction(function () use ($request, $order, $preform): bool {
+            $preform->refreshLocked();
+            $order->refresh();
+
+            if (! $order->canBeCancelled()) {
+                return false;
+            }
+
+            CancelProductionOrder::handle($order, (string) $request->validated('reason'));
+            Notifier::productionOrdersCancelled($preform, collect([$order]), $request->user()?->id);
+
+            return true;
+        });
+
+        if (! $cancelled) {
             Toast::error('production_orders.errors.cannot_cancel');
 
             return back();
         }
-
-        CancelProductionOrder::handle($order, (string) $request->validated('reason'));
-        /** @var Preform $preform */
-        $preform = $order->preform;
-        Notifier::productionOrdersCancelled($preform, collect([$order]), $request->user()?->id);
 
         Toast::success('production_orders.toasts.cancelled', ['name' => $order->model_name]);
 
@@ -268,6 +306,12 @@ class ProductionOrderController extends Controller
             return back();
         }
 
+        if (! $order->preform?->isEditable()) {
+            Toast::error('production_orders.errors.preform_read_only');
+
+            return back();
+        }
+
         $order->delete();
 
         Toast::success('production_orders.toasts.archived', ['name' => $order->model_name]);
@@ -275,8 +319,30 @@ class ProductionOrderController extends Controller
         return to_route('production-orders.index');
     }
 
+    /**
+     * Only onto a preform that can still change, and never as a second live
+     * order for a line that got a new one meanwhile.
+     */
     public function restore(ProductionOrder $order): RedirectResponse
     {
+        if (! $order->preform?->isEditable()) {
+            Toast::error('production_orders.errors.preform_read_only');
+
+            return back();
+        }
+
+        $lineTaken = $order->preform_line_id !== null && ProductionOrder::query()
+            ->where('preform_line_id', $order->preform_line_id)
+            ->whereKeyNot($order->id)
+            ->whereNull('cancelled_at')
+            ->exists();
+
+        if ($lineTaken) {
+            Toast::error('production_orders.errors.line_has_order');
+
+            return back();
+        }
+
         $order->restore();
 
         Toast::success('production_orders.toasts.restored', ['name' => $order->model_name]);
@@ -298,20 +364,40 @@ class ProductionOrderController extends Controller
             return back();
         }
 
-        $order->forceDelete();
+        // One by one, so each row's photos are deleted with it (the database
+        // cascade would skip the model events and leave the files).
+        DB::transaction(function () use ($order): void {
+            $order->items()->get()->each->delete();
+            $order->forceDelete();
+        });
 
         Toast::success('production_orders.toasts.deleted', ['name' => $order->model_name]);
 
         return to_route('production-orders.index', ['filter' => ['status' => 'deleted']]);
     }
 
-    private function markSent(ProductionOrder $order, User $user): void
+    /**
+     * Send a draft, only if it is still one: a second request never moves
+     * `sent_at`, logs "sent" again or notifies the factory twice.
+     */
+    private function markSent(ProductionOrder $order, User $user): bool
     {
-        $order->sent_at = now();
-        $order->sent_by = $user->id;
-        $order->saveQuietly();
+        $now = now();
+        $updated = ProductionOrder::query()
+            ->whereKey($order->id)
+            ->whereNull('sent_at')
+            ->whereNull('cancelled_at')
+            ->update(['sent_at' => $now, 'sent_by' => $user->id]);
+
+        if ($updated === 0) {
+            return false;
+        }
+
+        $order->forceFill(['sent_at' => $now, 'sent_by' => $user->id])->syncOriginal();
 
         activity('production_orders')->performedOn($order)->event('sent')->log('sent');
+
+        return true;
     }
 
     /**

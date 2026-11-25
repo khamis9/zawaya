@@ -30,6 +30,7 @@ use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -197,13 +198,23 @@ class PreformController extends Controller
 
     public function update(SavePreformRequest $request, Preform $preform): RedirectResponse
     {
-        if (! $preform->isEditable()) {
+        // Checked again under the row lock: a status change or a payment
+        // committed meanwhile must not be overwritten.
+        $saved = DB::transaction(function () use ($request, $preform): bool {
+            if (! $preform->refreshLocked()->isEditable()) {
+                return false;
+            }
+
+            SavePreform::handle($preform, $request->draft(), $request->user());
+
+            return true;
+        });
+
+        if (! $saved) {
             Toast::error('preforms.errors.read_only');
 
             return to_route('preforms.show', $preform);
         }
-
-        SavePreform::handle($preform, $request->draft(), $request->user());
 
         Toast::success('preforms.toasts.updated', ['number' => $preform->displayNumber()]);
 
@@ -217,15 +228,25 @@ class PreformController extends Controller
     {
         $target = $request->status();
 
-        if (! $preform->status->canMoveTo($target)) {
+        // Under the row lock, so a double tap or a cancel at the same moment
+        // finds the status the first request left.
+        $changed = DB::transaction(function () use ($request, $preform, $target): bool {
+            if ($preform->refreshLocked()->trashed() || ! $preform->status->canMoveTo($target)) {
+                return false;
+            }
+
+            $target === PreformStatus::Archived
+                ? DeliverPreform::handle($preform, $request->validated('note'), $request->collectedAmount(), $request->collectedMethod(), $request->user())
+                : ChangePreformStatus::handle($preform, $target, $request->validated('note'));
+
+            return true;
+        });
+
+        if (! $changed) {
             Toast::error('preforms.errors.invalid_status_change');
 
             return back();
         }
-
-        $target === PreformStatus::Archived
-            ? DeliverPreform::handle($preform, $request->validated('note'), $request->collectedAmount(), $request->collectedMethod(), $request->user())
-            : ChangePreformStatus::handle($preform, $target, $request->validated('note'));
 
         Toast::success('preforms.toasts.status_'.$target->value, ['number' => $preform->displayNumber()]);
 
@@ -238,17 +259,29 @@ class PreformController extends Controller
      */
     public function destroy(Preform $preform): RedirectResponse
     {
-        if ($preform->payments()->exists() || $preform->productionOrders()->sent()->exists()) {
+        // Locked first: a payment being recorded holds the same lock, so it is
+        // either committed (and seen here) or waits until the preform is gone.
+        $deleted = DB::transaction(function () use ($preform): bool {
+            $preform->refreshLocked();
+
+            if ($preform->trashed() || $preform->payments()->exists() || $preform->productionOrders()->sent()->exists()) {
+                return false;
+            }
+
+            $preform->disableLogging();
+            $preform->delete();
+            $preform->enableLogging();
+
+            activity('preforms')->performedOn($preform)->event('removed')->log('removed');
+
+            return true;
+        });
+
+        if (! $deleted) {
             Toast::error('preforms.errors.cannot_delete');
 
             return back();
         }
-
-        $preform->disableLogging();
-        $preform->delete();
-        $preform->enableLogging();
-
-        activity('preforms')->performedOn($preform)->event('removed')->log('removed');
 
         Toast::success('preforms.toasts.deleted', ['number' => $preform->displayNumber()]);
 

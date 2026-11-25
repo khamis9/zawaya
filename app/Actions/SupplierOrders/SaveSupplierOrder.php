@@ -10,6 +10,7 @@ use App\Models\SupplierOrderLine;
 use App\Models\User;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Create or update a supplier order with its lines. Every figure is worked out
@@ -32,10 +33,25 @@ class SaveSupplierOrder
     public static function handle(?SupplierOrder $order, array $attributes, array $lines, User $actor): SupplierOrder
     {
         return DB::transaction(function () use ($order, $attributes, $lines, $actor): SupplierOrder {
-            Supplier::withTrashed()->lockForUpdate()->findOrFail($attributes['supplier_id']);
-
             $isNew = $order === null;
+
+            // Both balances change when an order moves to another supplier:
+            // lock the old and the new one, in id order, before the order.
+            $supplierIds = collect([
+                $attributes['supplier_id'],
+                $isNew ? null : SupplierOrder::withTrashed()->whereKey($order->id)->value('supplier_id'),
+            ])->filter()->unique()->sort()->values();
+
+            foreach ($supplierIds as $supplierId) {
+                Supplier::withTrashed()->lockForUpdate()->findOrFail($supplierId);
+            }
+
             $order = $isNew ? new SupplierOrder : SupplierOrder::withTrashed()->lockForUpdate()->findOrFail($order->id);
+
+            // Received or cancelled meanwhile: no longer editable.
+            if (! $isNew && ! $order->isEditable()) {
+                throw ValidationException::withMessages(['supplier_id' => __('supplier_orders.errors.read_only')]);
+            }
             $before = $isNew ? [] : SupplierOrder::extractChanges($order);
             $linesBefore = $isNew ? [] : self::snapshots($order);
 

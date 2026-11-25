@@ -5,12 +5,15 @@ namespace App\Actions\Preforms;
 use App\Actions\ProductionOrders\FlagOrdersForReview;
 use App\Actions\ProductionOrders\RetireProductionOrders;
 use App\Enums\PaymentKind;
+use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
 use App\Models\User;
 use App\Support\LineScope;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Create or update a preform with its lines and first payment, in one
@@ -33,6 +36,7 @@ class SavePreform
                 $preform->number = TakePreformNumber::handle();
                 $preform->created_by = $actor->id;
             } else {
+                self::ensurePaymentsFit($preform, $draft);
                 $preform->disableLogging();
             }
 
@@ -48,6 +52,25 @@ class SavePreform
 
             return $preform;
         });
+    }
+
+    /**
+     * PreparePreform checked the first payment against the new total before
+     * the transaction; an instalment recorded since then would let the two
+     * add up past it. Checked again here, with the preform row locked by the
+     * caller (RecordPayment takes the same lock).
+     */
+    private static function ensurePaymentsFit(Preform $preform, PreformDraft $draft): void
+    {
+        $otherPayments = $preform->payments()
+            ->counted()
+            ->where('kind', '!=', PaymentKind::FirstPayment)
+            ->get()
+            ->sum(fn (Payment $payment): int => $payment->signedCents());
+
+        if (Money::toCents($draft->firstPayment) + $otherPayments > Money::toCents((string) $draft->attributes['total'])) {
+            throw ValidationException::withMessages(['first_payment' => __('preforms.errors.payment_too_large')]);
+        }
     }
 
     private static function syncLines(Preform $preform, PreformDraft $draft, User $actor): void

@@ -152,6 +152,16 @@ describe('status', function () {
         expect($item->fresh()->status)->toBe(DisplayStatus::OnDisplay);
     });
 
+    test('an item is not sold or moved before it was put on display', function (string $status) {
+        $item = ShowroomDisplayItem::factory()->create(['displayed_on' => '2026-11-05']);
+
+        $this->actingAs(displaySeller())
+            ->put(route('showroom-display.status', $item), ['status' => $status, 'date' => '2026-11-04', 'customer_id' => Customer::factory()->create()->id])
+            ->assertSessionHasErrors(['date' => __('showroom_display.errors.before_displayed')]);
+
+        expect($item->fresh()->status)->toBe(DisplayStatus::OnDisplay);
+    })->with(['sold', 'removed']);
+
     test('marks an item sold to a customer on a date and logs it', function () {
         $item = ShowroomDisplayItem::factory()->create();
         $customer = Customer::factory()->create();

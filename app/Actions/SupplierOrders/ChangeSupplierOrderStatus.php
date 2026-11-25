@@ -104,7 +104,10 @@ class ChangeSupplierOrderStatus
     private static function change(SupplierOrder $order, callable $apply): SupplierOrder
     {
         return DB::transaction(function () use ($order, $apply): SupplierOrder {
-            Supplier::withTrashed()->lockForUpdate()->findOrFail($order->supplier_id);
+            // The supplier as stored now, not as loaded: an edit may have
+            // moved the order to another supplier since.
+            $supplierId = SupplierOrder::withTrashed()->whereKey($order->id)->value('supplier_id');
+            Supplier::withTrashed()->lockForUpdate()->findOrFail($supplierId);
 
             /** @var SupplierOrder $fresh */
             $fresh = SupplierOrder::withTrashed()->lockForUpdate()->findOrFail($order->id);

@@ -4,6 +4,7 @@ use App\Enums\CustomerType;
 use App\Enums\RoleName;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\SupplierOrder;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -271,6 +272,18 @@ describe('archive, restore and delete', function () {
         $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
             ->delete(route('customers.force-delete', $customer))
             ->assertInertiaFlash('toast.message', __('common.archive_first'));
+
+        expect(Customer::withTrashed()->find($customer->id))->not->toBeNull();
+    });
+
+    test('a customer with only a supplier order is refused with a message, not a database error', function () {
+        $customer = Customer::factory()->create();
+        SupplierOrder::factory()->create(['customer_id' => $customer->id]);
+        $customer->delete();
+
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->delete(route('customers.force-delete', $customer))
+            ->assertInertiaFlash('toast.message', __('customers.errors.has_linked_data'));
 
         expect(Customer::withTrashed()->find($customer->id))->not->toBeNull();
     });

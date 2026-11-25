@@ -207,7 +207,10 @@ class UserController extends Controller
             return back();
         }
 
+        // Their bell and their devices have no foreign key to go with them.
         $user->syncRoles([]);
+        $user->notifications()->delete();
+        $user->pushSubscriptions()->delete();
         $user->forceDelete();
 
         Toast::success('users.toasts.deleted', ['name' => $user->name]);

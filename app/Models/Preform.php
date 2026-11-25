@@ -245,6 +245,23 @@ class Preform extends Model
         return ! $this->trashed() && $this->status->isEditable();
     }
 
+    /**
+     * Re-read this preform under a row lock, inside the caller's transaction,
+     * so a rule checked on it (status, payments, editable) still holds when
+     * the change commits. Two taps on "Mark delivered", or a cancel and a
+     * delivery at the same moment, then run one after the other and the
+     * second sees what the first did. Loaded relations are dropped.
+     */
+    public function refreshLocked(): static
+    {
+        $fresh = static::withTrashed()->lockForUpdate()->whereKey($this->getKey())->firstOrFail();
+
+        $this->setRawAttributes($fresh->getAttributes(), true);
+        $this->setRelations([]);
+
+        return $this;
+    }
+
     public function isInWarehouse(): bool
     {
         return $this->warehouse_received_on !== null;

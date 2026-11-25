@@ -18,6 +18,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -604,5 +605,52 @@ describe('deleting', function () {
         $this->actingAs(orderSalesUser())
             ->delete(route('production-orders.destroy', ProductionOrder::factory()->create()))
             ->assertForbidden();
+    });
+});
+
+describe('read-only preforms and lost files', function () {
+    test('a sent order of a delivered preform can no longer be cancelled, and a draft no longer deleted', function () {
+        $preform = Preform::factory()->archived()->create();
+        $sent = ProductionOrder::factory()->for($preform)->sent()->create();
+        $draft = ProductionOrder::factory()->for($preform)->create();
+        $seller = orderSalesUser();
+
+        $this->actingAs($seller)
+            ->post(route('production-orders.cancel', $sent), ['reason' => 'Changed mind'])
+            ->assertInertiaFlash('toast.message', __('production_orders.errors.cannot_cancel'));
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->delete(route('production-orders.destroy', $draft))
+            ->assertInertiaFlash('toast.message', __('production_orders.errors.preform_read_only'));
+
+        expect($sent->fresh()->cancelled_at)->toBeNull()
+            ->and($draft->fresh()->trashed())->toBeFalse();
+    });
+
+    test('a deleted draft is not restored next to the new order of its line', function () {
+        $preform = Preform::factory()->create();
+        $line = lineOn($preform, []);
+        $old = ProductionOrder::factory()->for($preform)->create(['preform_line_id' => $line->id]);
+        $old->delete();
+        ProductionOrder::factory()->for($preform)->create(['preform_line_id' => $line->id]);
+
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->put(route('production-orders.restore', $old))
+            ->assertInertiaFlash('toast.message', __('production_orders.errors.line_has_order'));
+
+        expect($old->fresh()->trashed())->toBeTrue();
+    });
+
+    test('purging a draft deletes its rows\' photos too', function () {
+        Storage::fake('public');
+        $order = ProductionOrder::factory()->create(['type' => ProductionOrderType::Bedroom]);
+        $bed = $order->items()->create(['name' => 'Bed', 'quantity' => 1, 'position' => 0]);
+        $bed->addMedia(UploadedFile::fake()->image('bed.jpg'))->toMediaCollection('images');
+        $order->delete();
+
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->delete(route('production-orders.force-delete', $order));
+
+        expect(ProductionOrder::withTrashed()->find($order->id))->toBeNull()
+            ->and(Media::query()->count())->toBe(0);
     });
 });

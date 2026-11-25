@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use NotificationChannels\WebPush\HasPushSubscriptions;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -202,7 +203,12 @@ class User extends Authenticatable implements HasLocalePreference
             || $this->createdSuppliers()->withTrashed()->exists()
             || $this->createdPreforms()->withTrashed()->exists()
             || $this->soldPreforms()->withTrashed()->exists()
-            || $this->receivedPayments()->exists();
+            || $this->receivedPayments()->exists()
+            // Money records name who voided, paid or cancelled them; the
+            // database refuses to lose that (restrict foreign keys).
+            || DB::table('payments')->where('voided_by', $this->id)->exists()
+            || DB::table('supplier_payments')->where('paid_by', $this->id)->orWhere('voided_by', $this->id)->exists()
+            || DB::table('supplier_orders')->where('cancelled_by', $this->id)->exists();
     }
 
     /**

@@ -205,6 +205,7 @@ class ProductionOrder extends Model implements HasMedia
      */
     public function canBeCancelled(): bool
     {
-        return $this->sent_at !== null && $this->cancelled_at === null && ! $this->trashed();
+        return $this->sent_at !== null && $this->cancelled_at === null && ! $this->trashed()
+            && $this->preform?->isEditable() === true;
     }
 }

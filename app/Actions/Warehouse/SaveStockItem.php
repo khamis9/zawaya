@@ -7,6 +7,7 @@ use App\Models\FurnitureModel;
 use App\Models\StockItem;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Create or update a piece of ready stock with its photo. A catalogue model
@@ -30,6 +31,11 @@ class SaveStockItem
             $isNew = $item === null;
             $item ??= new StockItem;
             $before = $isNew ? [] : StockItem::extractChanges($item);
+
+            // Sold or taken out on a date: the date in can't move past it.
+            if (! $isNew && $item->status_changed_on !== null && (string) $attributes['stocked_on'] > $item->status_changed_on->toDateString()) {
+                throw ValidationException::withMessages(['stocked_on' => __('warehouse.stock.errors.after_status_change')]);
+            }
 
             if (! $isNew) {
                 $item->disableLogging();

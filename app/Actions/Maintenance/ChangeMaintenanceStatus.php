@@ -40,7 +40,7 @@ class ChangeMaintenanceStatus
             $fresh->disableLogging();
 
             match ($target) {
-                MaintenanceStatus::Scheduled => $fresh->visit_on = Carbon::parse((string) $date),
+                MaintenanceStatus::Scheduled => self::schedule($fresh, (string) $date),
                 MaintenanceStatus::Done => self::complete($fresh, (string) $date, $note),
                 MaintenanceStatus::Cancelled => $fresh->cancel_reason = $note,
                 MaintenanceStatus::Open => self::reopen($fresh),
@@ -80,6 +80,18 @@ class ChangeMaintenanceStatus
             MaintenanceStatus::Open => in_array($request->status, [MaintenanceStatus::Scheduled, MaintenanceStatus::Done, MaintenanceStatus::Cancelled], true),
             MaintenanceStatus::Scheduled, MaintenanceStatus::Done, MaintenanceStatus::Cancelled => $request->isEditable(),
         };
+    }
+
+    /**
+     * The same rule as the form: a visit can't come before the request.
+     */
+    private static function schedule(MaintenanceRequest $request, string $date): void
+    {
+        if ($date < $request->requested_on->toDateString()) {
+            throw ValidationException::withMessages(['date' => __('maintenance.errors.visit_before_requested')]);
+        }
+
+        $request->visit_on = Carbon::parse($date);
     }
 
     private static function complete(MaintenanceRequest $request, string $date, ?string $note): void

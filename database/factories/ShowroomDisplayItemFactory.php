@@ -26,7 +26,8 @@ class ShowroomDisplayItemFactory extends Factory
             'sale_unit' => SaleUnit::Set,
             'color' => fake()->randomElement(['Beige', 'Walnut', 'Off-white', 'Charcoal grey', 'Olive green']),
             'price' => number_format(fake()->numberBetween(120, 600) * 10, 2, '.', ''),
-            'displayed_on' => now()->subDays(fake()->numberBetween(1, 120))->toDateString(),
+            // Fixed and early: tests sell or move items on fixed dates in late 2026.
+            'displayed_on' => fake()->dateTimeBetween('2026-01-01', '2026-06-30')->format('Y-m-d'),
             'status' => DisplayStatus::OnDisplay,
             'status_changed_on' => null,
             'notes' => null,

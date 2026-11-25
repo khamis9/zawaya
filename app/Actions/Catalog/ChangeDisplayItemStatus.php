@@ -38,6 +38,11 @@ class ChangeDisplayItemStatus
                 throw ValidationException::withMessages(['status' => __('showroom_display.errors.invalid_status_change')]);
             }
 
+            // It can't be sold or moved before it was put on the floor.
+            if ($target !== DisplayStatus::OnDisplay && $date < $fresh->displayed_on->toDateString()) {
+                throw ValidationException::withMessages(['date' => __('showroom_display.errors.before_displayed')]);
+            }
+
             return match ($target) {
                 DisplayStatus::Sold => self::sell($fresh, $date, $customerId, $preformId),
                 DisplayStatus::Removed => MoveDisplayItemToWarehouse::handle($fresh, $date, $userId),

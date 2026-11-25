@@ -239,6 +239,17 @@ describe('statuses', function () {
         expect($request->refresh()->status)->toBe(MaintenanceStatus::Open);
     });
 
+    test('a visit scheduled from the status menu can not come before the request, as in the form', function () {
+        $admin = mtUser(RoleName::Admin);
+        $request = MaintenanceRequest::factory()->create(['requested_on' => '2026-11-08']);
+
+        $this->actingAs($admin)
+            ->put(route('maintenance.status', $request), ['status' => 'scheduled', 'date' => '2026-11-07'])
+            ->assertSessionHasErrors(['date' => __('maintenance.errors.visit_before_requested')]);
+
+        expect($request->refresh()->status)->toBe(MaintenanceStatus::Open);
+    });
+
     test('scheduling needs a date; cancelling needs a reason and keeps the request on record', function () {
         $admin = mtUser(RoleName::Admin);
         $request = MaintenanceRequest::factory()->create();

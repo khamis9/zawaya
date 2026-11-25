@@ -3,7 +3,11 @@
 use App\Enums\Locale;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Enums\SupplierOrderStatus;
 use App\Models\Customer;
+use App\Models\Payment;
+use App\Models\SupplierOrder;
+use App\Models\SupplierPayment;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
@@ -333,16 +337,38 @@ describe('archive and delete', function () {
         expect(User::withTrashed()->find($user->id))->not->toBeNull();
     });
 
-    test('an archived user without records is deleted permanently by an administrator', function () {
+    test('a user named on money records is refused with a message, not a database error', function (string $record) {
+        $admin = User::factory()->withRole(RoleName::Admin)->create();
+        $user = User::factory()->withRole(RoleName::Accounting)->create();
+
+        match ($record) {
+            'supplier payment' => SupplierPayment::factory()->create(['paid_by' => $user->id]),
+            'voided payment' => Payment::factory()->create(['voided_at' => now(), 'voided_by' => $user->id, 'void_reason' => 'Twice']),
+            'cancelled supplier order' => SupplierOrder::factory()->create(['status' => SupplierOrderStatus::Cancelled, 'cancelled_by' => $user->id]),
+        };
+        $user->delete();
+
+        $this->actingAs($admin)
+            ->delete(route('admin.users.force-delete', $user))
+            ->assertInertiaFlash('toast.message', __('users.errors.has_linked_data'));
+
+        expect(User::withTrashed()->find($user->id))->not->toBeNull();
+    })->with(['supplier payment', 'voided payment', 'cancelled supplier order']);
+
+    test('an archived user without records is deleted permanently by an administrator, with their bell and devices', function () {
         $admin = User::factory()->withRole(RoleName::Admin)->create();
         $user = User::factory()->withRole(RoleName::Sales)->create();
+        $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => 'test', 'data' => []]);
+        $user->updatePushSubscription('https://fcm.googleapis.com/fcm/send/abc', 'key', 'token');
         $user->delete();
 
         $this->actingAs($admin)
             ->delete(route('admin.users.force-delete', $user))
             ->assertRedirect(route('admin.users.index', ['filter' => ['status' => 'archived']]));
 
-        expect(User::withTrashed()->find($user->id))->toBeNull();
+        expect(User::withTrashed()->find($user->id))->toBeNull()
+            ->and(DB::table('notifications')->where('notifiable_id', $user->id)->exists())->toBeFalse()
+            ->and(DB::table('push_subscriptions')->where('subscribable_id', $user->id)->exists())->toBeFalse();
     });
 
     test('only administrators can delete permanently', function () {

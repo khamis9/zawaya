@@ -18,6 +18,7 @@ use App\Support\DeliverySchedule;
 use App\Support\Toast;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -103,11 +104,21 @@ class DeliveryController extends Controller
      */
     public function delivered(DeliveryNoteRequest $request, Preform $preform): RedirectResponse
     {
-        if (! $this->isDeliverable($preform)) {
+        // Under the row lock: a second tap (or another device) finds the
+        // preform already delivered instead of collecting the money twice.
+        $delivered = DB::transaction(function () use ($request, $preform): bool {
+            if (! $this->isDeliverable($preform->refreshLocked())) {
+                return false;
+            }
+
+            DeliverPreform::handle($preform, $request->note(), $request->collectedAmount(), $request->collectedMethod(), $request->user());
+
+            return true;
+        });
+
+        if (! $delivered) {
             return $this->refuse();
         }
-
-        DeliverPreform::handle($preform, $request->note(), $request->collectedAmount(), $request->collectedMethod(), $request->user());
 
         Toast::success('deliveries.toasts.delivered', ['number' => $preform->displayNumber()]);
 
@@ -119,11 +130,19 @@ class DeliveryController extends Controller
      */
     public function postpone(DeliveryNoteRequest $request, Preform $preform): RedirectResponse
     {
-        if (! $this->isDeliverable($preform)) {
+        $postponed = DB::transaction(function () use ($request, $preform): bool {
+            if (! $this->isDeliverable($preform->refreshLocked())) {
+                return false;
+            }
+
+            ChangePreformStatus::handle($preform, PreformStatus::Pending, $request->note());
+
+            return true;
+        });
+
+        if (! $postponed) {
             return $this->refuse();
         }
-
-        ChangePreformStatus::handle($preform, PreformStatus::Pending, $request->note());
 
         Toast::success('deliveries.toasts.postponed', ['number' => $preform->displayNumber()]);
 
@@ -132,7 +151,7 @@ class DeliveryController extends Controller
 
     private function isDeliverable(Preform $preform): bool
     {
-        return $preform->status === PreformStatus::Active;
+        return $preform->status === PreformStatus::Active && ! $preform->trashed();
     }
 
     private function refuse(): RedirectResponse

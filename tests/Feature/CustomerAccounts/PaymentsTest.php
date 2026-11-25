@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\Preforms\PreformDraft;
+use App\Actions\Preforms\SavePreform;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PreformStatus;
@@ -10,6 +12,8 @@ use App\Models\Preform;
 use App\Models\User;
 use App\Support\ActivityHistory;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
@@ -155,6 +159,21 @@ describe('voiding', function () {
         expect($preform->fresh()->remainingAmount())->toBe('650.00');
     });
 
+    test('voiding a refund is refused once the preform was paid again, so it is never paid past its total', function () {
+        // Paid in full, cancelled and refunded, restored, paid in full again.
+        $preform = Preform::factory()->create();
+        paymentOn($preform, '1000.00', PaymentKind::FirstPayment);
+        $refund = paymentOn($preform, '1000.00', PaymentKind::Refund);
+        paymentOn($preform, '1000.00');
+
+        $this->actingAs(payer())
+            ->post(route('payments.void', $refund), ['reason' => 'Refund entered by mistake'])
+            ->assertSessionHasErrors(['reason' => __('payments.errors.void_overpays', ['number' => $preform->displayNumber()])]);
+
+        expect($refund->fresh()->isVoided())->toBeFalse()
+            ->and($preform->fresh()->remainingAmount())->toBe('0.00');
+    });
+
     test('money that was already refunded can not be voided', function () {
         $preform = Preform::factory()->cancelled()->create();
         $payment = paymentOn($preform, '300.00');
@@ -165,6 +184,29 @@ describe('voiding', function () {
             ->assertSessionHasErrors('reason');
 
         expect($payment->fresh()->isVoided())->toBeFalse();
+    });
+});
+
+describe('editing a preform while money comes in', function () {
+    test('an instalment recorded after the edit was checked still counts against the new total', function () {
+        $preform = Preform::factory()->create();
+        paymentOn($preform, '200.00', PaymentKind::FirstPayment);
+
+        // The edit lowering the total to $600 was validated with only the
+        // first payment; meanwhile accounting records $700.
+        $draft = new PreformDraft(
+            attributes: [...$preform->only(['customer_id', 'seller_id', 'order_date', 'delivery_date', 'notes']), 'subtotal' => '600.00', 'discount_type' => null, 'discount_value' => null, 'discount_amount' => '0.00', 'total' => '600.00'],
+            lines: [],
+            firstPayment: '200.00',
+            paymentMethod: PaymentMethod::Cash,
+        );
+        paymentOn($preform, '700.00');
+
+        expect(fn () => DB::transaction(fn () => SavePreform::handle($preform->refreshLocked(), $draft, payer(RoleName::Sales))))
+            ->toThrow(ValidationException::class);
+
+        expect($preform->fresh()->total)->toBe('1000.00')
+            ->and($preform->fresh()->remainingAmount())->toBe('100.00');
     });
 });
 
