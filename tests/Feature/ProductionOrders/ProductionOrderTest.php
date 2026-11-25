@@ -230,6 +230,41 @@ describe('saving by hand', function () {
             ->and($other->fresh()->getMedia('images'))->toHaveCount(1);
     });
 
+    test('a bedroom box keeps its photos on an edit, is sent with them and loses only the one removed', function () {
+        Storage::fake('public');
+        $order = ProductionOrder::factory()->create(['type' => ProductionOrderType::Bedroom]);
+        $bed = $order->items()->create(['name' => 'Bed', 'quantity' => 1, 'position' => 0]);
+        $wardrobe = $order->items()->create(['name' => 'Wardrobe', 'quantity' => 1, 'position' => 1]);
+        $headboard = $bed->addMedia(UploadedFile::fake()->image('headboard.jpg'))->toMediaCollection('images');
+        $legs = $bed->addMedia(UploadedFile::fake()->image('legs.jpg'))->toMediaCollection('images');
+        $doors = $wardrobe->addMedia(UploadedFile::fake()->image('doors.jpg'))->toMediaCollection('images');
+        $seller = orderSalesUser();
+
+        // The edit sheet finds each box's saved photos by the box's id.
+        $this->actingAs($seller)
+            ->get(route('production-orders.show', $order))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('order.items.0.id', $bed->id)
+                ->has('order.items.0.images', 2)
+                ->where('order.items.1.id', $wardrobe->id)
+                ->where('order.items.1.images.0.id', $doors->id));
+
+        // The wardrobe's photo id sent with the bed is out of reach.
+        $this->actingAs($seller)
+            ->post(route('production-orders.update', $order), [
+                '_method' => 'put',
+                'model_name' => $order->model_name,
+                'items' => [
+                    ['id' => $bed->id, 'name' => 'Bed', 'quantity' => 1, 'remove_images' => [$legs->id, $doors->id]],
+                    ['id' => $wardrobe->id, 'name' => 'Wardrobe', 'quantity' => 1],
+                ],
+            ])
+            ->assertSessionHasNoErrors();
+
+        expect($bed->fresh()->getMedia('images')->pluck('id')->all())->toBe([$headboard->id])
+            ->and($wardrobe->fresh()->getMedia('images')->pluck('id')->all())->toBe([$doors->id]);
+    });
+
     test('living-room sizes at zero are not stored', function () {
         $preform = Preform::factory()->create();
 

@@ -282,8 +282,12 @@ function OrderForm({
         (piece) =>
             type !== 'living_room' || piece.name !== 'models.suggested.pouf',
     );
+    // A row's saved id lives in the form values: `items.fields[n].id` is the
+    // key react-hook-form generates for rendering, never the item's id.
     const savedItem = (id: number | null): ImageValue[] =>
-        order?.items?.find((item) => item.id === id)?.images ?? [];
+        id === null
+            ? []
+            : (order?.items?.find((item) => item.id === id)?.images ?? []);
 
     return (
         <ResourceSheetForm
@@ -460,7 +464,9 @@ function OrderForm({
                                             name={`items.${position}.images`}
                                             label={t('fields.images')}
                                             current={savedItem(
-                                                row.id as number | null,
+                                                form.getValues(
+                                                    `items.${position}.id`,
+                                                ),
                                             )}
                                             alt={
                                                 quantities[position]?.name ?? ''
