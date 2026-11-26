@@ -186,7 +186,7 @@ describe('update', function () {
                 'set_retail_price' => '5200',
                 'set_wholesale_price' => $model->set_wholesale_price,
                 'set_cost_price' => $model->set_cost_price,
-                'pieces' => [['id' => $bed->id, 'name' => 'Bed', 'retail_price' => '1900', 'wholesale_price' => $bed->wholesale_price, 'cost_price' => $bed->cost_price]],
+                'pieces' => [['id' => $bed->id, 'name' => 'Bed', 'retail_price' => '1905', 'wholesale_price' => $bed->wholesale_price, 'cost_price' => $bed->cost_price]],
             ]));
 
         $entry = Activity::query()->where('subject_id', $model->id)->where('event', 'updated')->sole();
@@ -195,7 +195,7 @@ describe('update', function () {
         expect($changes['old']['set_retail_price'])->toBe('4800.00')
             ->and($changes['attributes']['set_retail_price'])->toBe('5200.00')
             ->and($changes['old']['pieces'][$bed->id]['retail_price'])->toBe($bed->retail_price)
-            ->and($changes['attributes']['pieces'][$bed->id]['retail_price'])->toBe('1900.00');
+            ->and($changes['attributes']['pieces'][$bed->id]['retail_price'])->toBe('1905.00');
     });
 
     test('a user without cost access keeps the existing costs when saving', function () {
