@@ -298,7 +298,8 @@ html:lang(ar) {
 
 /*
  * Gives a text link (a name in a table, a breadcrumb, a phone number) a 44px
- * tall tap area on touch screens without changing its layout.
+ * tap area on touch screens without changing its layout: 44px tall, and at
+ * least 44px wide for short links such as "#2" (otherwise 0.5rem each side).
  */
 @utility touch-hitbox {
     position: relative;
@@ -307,7 +308,8 @@ html:lang(ar) {
         &::after {
             content: '';
             position: absolute;
-            inset: -0.75rem -0.5rem;
+            inset-block: -0.75rem;
+            inset-inline: min(-0.5rem, calc((100% - 2.75rem) / 2));
         }
     }
 }

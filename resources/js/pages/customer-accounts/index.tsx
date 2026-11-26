@@ -199,7 +199,7 @@ export default function CustomerAccountsIndex({
                     {figures.map((figure) => (
                         <div
                             key={figure.key}
-                            className="flex flex-col gap-1 bg-card p-4 sm:p-5"
+                            className="@container flex flex-col gap-1 bg-card p-4 sm:p-5"
                         >
                             <dt className="text-sm text-muted-foreground">
                                 {figure.label}
@@ -207,7 +207,7 @@ export default function CustomerAccountsIndex({
                             <dd>
                                 <Money
                                     amount={figure.amount}
-                                    className="block font-heading text-2xl leading-tight font-semibold text-caramel-ink"
+                                    className="block font-heading text-lg leading-tight font-semibold text-caramel-ink @[8rem]:text-xl @[10rem]:text-2xl"
                                 />
                                 <span className="mt-1 block text-xs text-muted-foreground">
                                     {figure.hint}

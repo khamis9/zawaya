@@ -31,6 +31,6 @@ final class NotificationText
 
         $text = __($key, $params, $locale);
 
-        return is_string($text) ? $text : $key;
+        return is_string($text) ? Bidi::isolateLtrRuns($text) : $key;
     }
 }

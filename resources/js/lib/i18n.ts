@@ -32,5 +32,32 @@ export function translate(
         line = line.replaceAll(`:${name}`, String(replacements[name]));
     }
 
-    return line;
+    return isolateLtrRuns(line);
+}
+
+/** Unicode bidi controls, by code point (invisible in source otherwise). */
+const LRI = String.fromCodePoint(0x2066); // LTR isolate
+const PDI = String.fromCodePoint(0x2069); // pop directional isolate
+const MINUS = String.fromCodePoint(0x2212);
+
+/** Arabic letters: a line containing one is laid out right to left. */
+const ARABIC = new RegExp(
+    `[${String.fromCodePoint(0x0600)}-${String.fromCodePoint(0x06ff)}]`,
+);
+
+/** A preform or order number (#12) or an amount ($1,250.00, −$30.00). */
+const LTR_RUN = new RegExp(
+    String.raw`(?<!${LRI})(#\s?\d[\d,]*|${MINUS}?\$\s?\d[\d,]*(?:\.\d+)?)`,
+    'g',
+);
+
+/**
+ * Inside Arabic text the bidi algorithm puts `#` and `$` on the wrong side
+ * of the digits that follow ("12#", "671.00$"). Wrapping each number or
+ * amount in an LTR isolate keeps it as written, the way <Money> and the
+ * `#N` cells already show. English text is left as it is. The server does
+ * the same for its messages (App\Support\Bidi).
+ */
+export function isolateLtrRuns(line: string): string {
+    return ARABIC.test(line) ? line.replace(LTR_RUN, `${LRI}$1${PDI}`) : line;
 }

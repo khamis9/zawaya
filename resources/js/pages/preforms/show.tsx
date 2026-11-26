@@ -58,6 +58,7 @@ import { ReceiveDialog } from '@/components/warehouse/receive-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatMoney } from '@/lib/format';
+import { isolateLtrRuns } from '@/lib/i18n';
 import { toCents } from '@/lib/preforms';
 import { show as customerShow } from '@/routes/customers';
 import { destroy, edit, index, restore } from '@/routes/preforms';
@@ -545,7 +546,7 @@ export default function PreformShow({
 
     return (
         <>
-            <Head title={`${t('preforms.singular')} ${name}`} />
+            <Head title={isolateLtrRuns(`${t('preforms.singular')} ${name}`)} />
 
             <PageContainer>
                 <PageHeader
@@ -553,7 +554,7 @@ export default function PreformShow({
                         { title: t('modules.preforms.title'), href: index() },
                         { title: name, href: '' },
                     ]}
-                    title={`${t('preforms.singular')} ${name}`}
+                    title={isolateLtrRuns(`${t('preforms.singular')} ${name}`)}
                     meta={
                         deleted ? (
                             <StatusBadge variant="neutral">
@@ -867,10 +868,16 @@ export default function PreformShow({
                                         )}
                                     </dt>
                                     <dd>
-                                        <span dir="ltr">−</span>
-                                        <Money
-                                            amount={preform.discount_amount}
-                                        />
+                                        {/* One LTR run, so the minus stays before the amount in Arabic. */}
+                                        <bdi
+                                            dir="ltr"
+                                            className="whitespace-nowrap"
+                                        >
+                                            −
+                                            <Money
+                                                amount={preform.discount_amount}
+                                            />
+                                        </bdi>
                                     </dd>
                                 </div>
                             )}

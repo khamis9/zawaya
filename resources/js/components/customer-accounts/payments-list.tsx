@@ -173,10 +173,11 @@ export function PaymentsList({
                                         'text-muted-foreground line-through',
                                 )}
                             >
-                                {isOutgoing(payment) && (
-                                    <span dir="ltr">−</span>
-                                )}
-                                <Money amount={payment.amount} />
+                                {/* One LTR run, so the minus stays before the amount in Arabic. */}
+                                <bdi dir="ltr" className="whitespace-nowrap">
+                                    {isOutgoing(payment) && '−'}
+                                    <Money amount={payment.amount} />
+                                </bdi>
                             </p>
                             {(canPrint || canVoid) && (
                                 <DropdownMenu modal={false}>

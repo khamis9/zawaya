@@ -24,7 +24,7 @@ export function StatCard({
 }: StatCardProps) {
     return (
         <li className="min-w-0 grow basis-48">
-            <dl className="flex h-full flex-col gap-4 rounded-xl border bg-card p-5 shadow-soft sm:p-6">
+            <dl className="@container flex h-full flex-col gap-4 rounded-xl border bg-card p-5 shadow-soft sm:p-6">
                 <div className="flex items-center justify-between gap-3">
                     <dt className="text-sm font-medium text-muted-foreground">
                         {label}
@@ -36,7 +36,8 @@ export function StatCard({
                     />
                 </div>
                 <dd className="space-y-1">
-                    <span className="block font-heading text-4xl leading-none font-semibold text-caramel-ink tabular">
+                    {/* Sized by the card's own width: a six-figure amount fits a narrow card (tablet with the sidebar open). */}
+                    <span className="block font-heading text-2xl leading-none font-semibold text-caramel-ink tabular @[12rem]:text-3xl @[15rem]:text-4xl">
                         {value === null ? (
                             <NotSet className="text-xl font-medium text-muted-foreground" />
                         ) : isMoney ? (

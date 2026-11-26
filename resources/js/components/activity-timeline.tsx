@@ -641,10 +641,14 @@ function Entry({
         : causer;
 
     if (entry.subject && !isCurrentRecord(entry)) {
+        // Payments are labelled by their amount, shown like every amount.
         const label =
             entry.subject.type === 'role'
                 ? t(`roles.${entry.subject.label as RoleName}`)
-                : entry.subject.label;
+                : entry.subject.type === 'payment' ||
+                    entry.subject.type === 'supplier_payment'
+                  ? formatMoney(entry.subject.label)
+                  : entry.subject.label;
         const text = t(subjectKeys[entry.subject.type], { name: label });
         const href = subjectHref(entry.subject);
 

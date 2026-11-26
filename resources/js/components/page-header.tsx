@@ -41,8 +41,9 @@ export function PageHeader({
                         </p>
                     )}
                 </div>
+                {/* max-w-full: wider than the row (a phone, or the preform's three actions on a tablet), the buttons wrap instead of running off the clipped edge. */}
                 {actions && (
-                    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:ms-auto">
+                    <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 sm:ms-auto">
                         {actions}
                     </div>
                 )}

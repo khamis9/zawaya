@@ -37,7 +37,7 @@ class Toast
     {
         Inertia::flash('toast', array_filter([
             'type' => $type,
-            'message' => __($key, $replace),
+            'message' => Bidi::isolateLtrRuns((string) __($key, $replace)),
             'action' => $action,
         ], fn (mixed $value): bool => $value !== null));
     }

@@ -91,7 +91,7 @@ export default function NotificationsIndex({
                                 filter === tab.value ? 'page' : undefined
                             }
                             className={cn(
-                                'flex-1 rounded-md px-3 py-1.5 text-center text-sm font-medium transition-colors duration-150 sm:flex-none pointer-coarse:py-2.5',
+                                'flex flex-1 items-center justify-center rounded-md px-3 py-1.5 text-center text-sm font-medium transition-colors duration-150 sm:flex-none pointer-coarse:min-h-11 pointer-coarse:py-2.5',
                                 filter === tab.value
                                     ? 'bg-card text-foreground shadow-sm'
                                     : 'text-muted-foreground hover:text-foreground',

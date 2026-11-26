@@ -232,7 +232,7 @@ export default function WeeklyPlanIndex({
                                         <a
                                             key={section}
                                             href={`#plan-${section}`}
-                                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:text-foreground pointer-coarse:py-2.5"
+                                            className="inline-flex items-center gap-1.5 rounded-full border border-border bg-card px-3 py-1.5 text-sm text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:text-foreground pointer-coarse:min-h-11 pointer-coarse:py-2.5"
                                         >
                                             <Icon
                                                 aria-hidden="true"

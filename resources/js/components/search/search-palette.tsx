@@ -39,16 +39,20 @@ type SearchPaletteProps = {
     onOpenChange: (open: boolean) => void;
 };
 
-/** The pieces of a row's second line, joined by a dot. */
+/**
+ * The pieces of a row's second line, joined by a dot. Only the first piece
+ * (a name or phone) may be cut; dates and amounts keep their width and the
+ * line wraps when a phone is too narrow for all of them.
+ */
 function Line({ children }: { children: ReactNode[] }) {
     const parts = children.filter(Boolean);
 
     return (
-        <span className="flex min-w-0 items-center gap-x-1.5 text-xs text-muted-foreground">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
             {parts.map((part, index) => (
                 <span
                     key={index}
-                    className="flex min-w-0 items-center gap-1.5 first:truncate"
+                    className="flex shrink-0 items-center gap-1.5 whitespace-nowrap first:max-w-full first:min-w-0 first:shrink first:truncate"
                 >
                     {index > 0 && <span aria-hidden="true">·</span>}
                     {part}

@@ -28,7 +28,7 @@ import { show as productionOrderShow } from '@/routes/production-orders';
 import { show as supplierOrderShow } from '@/routes/supplier-orders';
 
 const linkClass =
-    'font-medium text-foreground underline-offset-4 hover:text-caramel-ink hover:underline';
+    'touch-hitbox font-medium text-foreground underline-offset-4 hover:text-caramel-ink hover:underline';
 
 /** "#16", linked to the preform for people who may open it. */
 function PreformNumber({ id, number }: { id?: number | null; number: number }) {
