@@ -5,11 +5,11 @@ namespace App\Http\Requests;
 use App\Enums\LivingRoomSize;
 use App\Enums\ProductionOrderType;
 use App\Models\ProductionOrder;
+use App\Support\PhotoRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\Validator;
 
 /**
@@ -29,7 +29,7 @@ class SaveProductionOrderRequest extends FormRequest
     public function rules(): array
     {
         $isLivingRoom = $this->orderType() === ProductionOrderType::LivingRoom;
-        $image = File::image()->types(['jpg', 'jpeg', 'png', 'webp'])->max(SaveFurnitureModelRequest::MAX_PHOTO_KB);
+        $image = PhotoRule::make();
 
         return [
             'type' => [$this->order() === null ? 'required' : 'nullable', Rule::enum(ProductionOrderType::class)],

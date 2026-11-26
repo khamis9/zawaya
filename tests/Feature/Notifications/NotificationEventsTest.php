@@ -256,7 +256,7 @@ describe('delivery', function () {
 
         expect($notification->via($this->admin))->toBe(['database']);
 
-        $this->admin->updatePushSubscription('https://push.example.test/abc', 'key', 'token', 'aes128gcm');
+        $this->admin->updatePushSubscription('https://fcm.googleapis.com/fcm/send/abc', 'key', 'token', 'aes128gcm');
         expect($notification->via($this->admin->fresh()))->toBe(['database', WebPushChannel::class]);
 
         $this->admin->forceFill(['notification_preferences' => ['maintenance_requested' => false]])->save();

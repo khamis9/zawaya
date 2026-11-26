@@ -6,7 +6,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import type { TranslationKey } from '@/lib/i18n';
 import { dashboard, login } from '@/routes';
 
-export type ErrorStatus = 403 | 404 | 419 | 500 | 503;
+export type ErrorStatus = 403 | 404 | 419 | 429 | 500 | 503;
 
 const messages: Record<
     ErrorStatus,
@@ -15,6 +15,7 @@ const messages: Record<
     403: { title: 'errors.403.title', description: 'errors.403.description' },
     404: { title: 'errors.404.title', description: 'errors.404.description' },
     419: { title: 'errors.419.title', description: 'errors.419.description' },
+    429: { title: 'errors.429.title', description: 'errors.429.description' },
     500: { title: 'errors.500.title', description: 'errors.500.description' },
     503: { title: 'errors.503.title', description: 'errors.503.description' },
 };

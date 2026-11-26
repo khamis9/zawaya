@@ -10,6 +10,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 
@@ -30,6 +31,19 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->configureAuthorization();
+        $this->configureRouteParameters();
+    }
+
+    /**
+     * Record ids in URLs are digits: "/preforms/abc" or an id too large for
+     * bigint is a 404, not a database error (a 500, logged as an error).
+     */
+    protected function configureRouteParameters(): void
+    {
+        Route::patterns(array_fill_keys(
+            ['area', 'customer', 'item', 'maintenance', 'model', 'order', 'payment', 'preform', 'role', 'supplier', 'user'],
+            '[0-9]{1,18}',
+        ));
     }
 
     /**

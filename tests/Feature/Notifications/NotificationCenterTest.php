@@ -81,7 +81,7 @@ describe('notification settings', function () {
     test('a device subscribes and unsubscribes; a user can have several', function () {
         $user = User::factory()->create();
 
-        foreach (['https://push.example.test/one', 'https://push.example.test/two'] as $endpoint) {
+        foreach (['https://fcm.googleapis.com/fcm/send/one', 'https://fcm.googleapis.com/fcm/send/two'] as $endpoint) {
             $this->actingAs($user)->postJson(route('notification-settings.subscribe'), [
                 'endpoint' => $endpoint,
                 'keys' => ['p256dh' => 'public-key', 'auth' => 'auth-token'],
@@ -91,16 +91,16 @@ describe('notification settings', function () {
 
         expect($user->pushSubscriptions()->count())->toBe(2);
 
-        $this->actingAs($user)->deleteJson(route('notification-settings.unsubscribe'), ['endpoint' => 'https://push.example.test/one'])
+        $this->actingAs($user)->deleteJson(route('notification-settings.unsubscribe'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/one'])
             ->assertNoContent();
 
-        expect($user->pushSubscriptions()->pluck('endpoint')->all())->toBe(['https://push.example.test/two']);
+        expect($user->pushSubscriptions()->pluck('endpoint')->all())->toBe(['https://fcm.googleapis.com/fcm/send/two']);
     });
 
     test('a shared device belongs to whoever turned notifications on last', function () {
         $first = User::factory()->create();
         $second = User::factory()->create();
-        $subscription = ['endpoint' => 'https://push.example.test/tablet', 'keys' => ['p256dh' => 'k', 'auth' => 'a']];
+        $subscription = ['endpoint' => 'https://fcm.googleapis.com/fcm/send/tablet', 'keys' => ['p256dh' => 'k', 'auth' => 'a']];
 
         $this->actingAs($first)->postJson(route('notification-settings.subscribe'), $subscription);
         $this->actingAs($second)->postJson(route('notification-settings.subscribe'), $subscription);
@@ -109,9 +109,24 @@ describe('notification settings', function () {
             ->and($second->pushSubscriptions()->count())->toBe(1);
     });
 
+    test('only a browser push service is accepted as an endpoint, never an address of the server\'s own network', function (string $endpoint) {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson(route('notification-settings.subscribe'), ['endpoint' => $endpoint, 'keys' => ['p256dh' => 'k', 'auth' => 'a']])
+            ->assertJsonValidationErrors('endpoint');
+
+        expect($user->pushSubscriptions()->count())->toBe(0);
+    })->with([
+        'http://127.0.0.1:5432/x',
+        'https://169.254.169.254/latest/meta-data',
+        'https://fcm.googleapis.com.evil.test/x',
+        'http://fcm.googleapis.com/fcm/send/x',
+    ]);
+
     test('a subscription needs its keys', function () {
         $this->actingAs(User::factory()->create())
-            ->postJson(route('notification-settings.subscribe'), ['endpoint' => 'https://push.example.test/x'])
+            ->postJson(route('notification-settings.subscribe'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/x'])
             ->assertJsonValidationErrors(['keys.p256dh', 'keys.auth']);
     });
 

@@ -497,29 +497,29 @@ describe('notifications', function () {
     });
 
     test('the administrator\'s device is never bound to the employee', function () {
-        $this->admin->updatePushSubscription('https://push.example.test/admin-laptop', 'key', 'token');
-        $this->employee->updatePushSubscription('https://push.example.test/employee-phone', 'key', 'token');
+        $this->admin->updatePushSubscription('https://fcm.googleapis.com/fcm/send/admin-laptop', 'key', 'token');
+        $this->employee->updatePushSubscription('https://fcm.googleapis.com/fcm/send/employee-phone', 'key', 'token');
         startImpersonating($this->admin, $this->employee);
 
         $this->postJson(route('notification-settings.subscribe'), [
-            'endpoint' => 'https://push.example.test/admin-laptop',
+            'endpoint' => 'https://fcm.googleapis.com/fcm/send/admin-laptop',
             'keys' => ['p256dh' => 'key', 'auth' => 'token'],
         ])->assertForbidden();
         $this->post(route('notification-settings.test'))->assertForbidden();
         $this->put(route('notification-settings.update'), ['push' => ['preform_cancelled' => false]])->assertForbidden();
 
-        expect($this->admin->pushSubscriptions()->pluck('endpoint')->all())->toBe(['https://push.example.test/admin-laptop'])
-            ->and($this->employee->pushSubscriptions()->pluck('endpoint')->all())->toBe(['https://push.example.test/employee-phone'])
+        expect($this->admin->pushSubscriptions()->pluck('endpoint')->all())->toBe(['https://fcm.googleapis.com/fcm/send/admin-laptop'])
+            ->and($this->employee->pushSubscriptions()->pluck('endpoint')->all())->toBe(['https://fcm.googleapis.com/fcm/send/employee-phone'])
             ->and($this->employee->fresh()->notification_preferences)->toBeNull();
     });
 
     test('signing out drops the administrator\'s device, not the employee\'s', function () {
-        $this->admin->updatePushSubscription('https://push.example.test/admin-laptop', 'key', 'token');
-        $this->employee->updatePushSubscription('https://push.example.test/employee-phone', 'key', 'token');
+        $this->admin->updatePushSubscription('https://fcm.googleapis.com/fcm/send/admin-laptop', 'key', 'token');
+        $this->employee->updatePushSubscription('https://fcm.googleapis.com/fcm/send/employee-phone', 'key', 'token');
         startImpersonating($this->admin, $this->employee);
 
         // What the browser does before it signs out.
-        $this->deleteJson(route('notification-settings.unsubscribe'), ['endpoint' => 'https://push.example.test/admin-laptop'])->assertNoContent();
+        $this->deleteJson(route('notification-settings.unsubscribe'), ['endpoint' => 'https://fcm.googleapis.com/fcm/send/admin-laptop'])->assertNoContent();
 
         expect($this->admin->pushSubscriptions()->count())->toBe(0)
             ->and($this->employee->pushSubscriptions()->count())->toBe(1);

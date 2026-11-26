@@ -22,6 +22,7 @@ class SyncPhoto
 
         if ($file !== null) {
             self::allowLargeImages();
+            StripPhotoMetadata::handle($file);
 
             $media = $record->addMedia($file)
                 ->usingName(Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 120, ''))

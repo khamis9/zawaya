@@ -350,6 +350,8 @@
     "errors.404.title": "We couldn't find that page",
     "errors.419.description": "For your security, your session timed out. Go back and try again.",
     "errors.419.title": "This page has expired",
+    "errors.429.description": "For your security, there is a limit on how often this can be tried. Wait a minute, then try again.",
+    "errors.429.title": "Too many attempts",
     "errors.500.description": "The problem has been recorded. Please try again in a moment.",
     "errors.500.title": "Something went wrong on our side",
     "errors.503.description": "Zawaya is being updated. Please check back in a few minutes.",

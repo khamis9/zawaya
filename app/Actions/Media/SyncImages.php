@@ -31,6 +31,7 @@ class SyncImages
 
         foreach ($files as $file) {
             SyncPhoto::allowLargeImages();
+            StripPhotoMetadata::handle($file);
 
             $added[] = $record->addMedia($file)
                 ->usingName(Str::limit(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME), 120, ''))

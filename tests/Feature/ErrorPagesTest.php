@@ -68,6 +68,7 @@ test('branded pages keep their status code', function (int $status) {
     'forbidden' => 403,
     'not found' => 404,
     'page expired' => 419,
+    'too many requests' => 429,
     'server error' => 500,
     'maintenance' => 503,
 ]);
@@ -111,7 +112,21 @@ test('json clients still receive json errors', function () {
 });
 
 test('other statuses keep laravel default handling', function () {
-    $this->get('/_test/error/429')
-        ->assertTooManyRequests()
+    $this->get('/_test/error/402')
+        ->assertStatus(402)
         ->assertDontSee('id="app"', false);
 });
+
+test('a record id that is not a number is a 404, not a database error', function (string $url) {
+    $this->seed(RolesAndPermissionsSeeder::class);
+    config(['app.debug' => false]);
+
+    $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+        ->get($url)
+        ->assertNotFound();
+})->with([
+    '/preforms/abc',
+    '/customers/1abc',
+    '/print/preforms/abc',
+    '/preforms/999999999999999999999',
+]);

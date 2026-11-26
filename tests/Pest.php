@@ -51,16 +51,16 @@ expect()->extend('toBeOne', function () {
 /**
  * Stands in for headless Chromium. Returns what the renderer was asked for.
  *
- * @return object{url: ?string, cookie: ?string}
+ * @return object{url: ?string, cookies: ?array<string, string>}
  */
 function fakePdfRenderer(): object
 {
-    $asked = (object) ['url' => null, 'cookie' => null];
+    $asked = (object) ['url' => null, 'cookies' => null];
 
     test()->mock(PdfRenderer::class, function ($mock) use ($asked) {
-        $mock->shouldReceive('render')->andReturnUsing(function (string $url, string $cookie) use ($asked): string {
+        $mock->shouldReceive('render')->andReturnUsing(function (string $url, array $cookies) use ($asked): string {
             $asked->url = $url;
-            $asked->cookie = $cookie;
+            $asked->cookies = $cookies;
 
             return '%PDF-1.7 fake';
         });

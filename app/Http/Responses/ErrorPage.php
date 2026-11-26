@@ -9,7 +9,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 /**
- * Renders branded, translated Inertia error pages (403, 404, 419, 500, 503)
+ * Renders branded, translated Inertia error pages (403, 404, 419, 429, 500, 503)
  * for both full page loads and Inertia visits.
  */
 class ErrorPage
@@ -19,7 +19,7 @@ class ErrorPage
      *
      * @var list<int>
      */
-    public const array STATUSES = [403, 404, 419, 500, 503];
+    public const array STATUSES = [403, 404, 419, 429, 500, 503];
 
     /**
      * Turn an exception response into the error page, or return null to keep

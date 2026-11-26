@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\AddSecurityHeaders;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleImpersonation;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HandleLocale;
+use App\Http\Middleware\ThrottlePasswordConfirmation;
 use App\Http\Responses\ErrorPage;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -27,7 +29,16 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // APP_URL's host and its subdomains, plus TRUSTED_HOSTS (config/app.php).
+        // Laravel skips the check in local and in tests.
+        $middleware->trustHosts(at: fn (): array => array_map(
+            fn (string $host): string => '^'.preg_quote($host).'$',
+            config('app.trusted_hosts'),
+        ));
+
         $middleware->web(append: [
+            AddSecurityHeaders::class,
+            ThrottlePasswordConfirmation::class,
             HandleImpersonation::class,
             HandleAppearance::class,
             HandleLocale::class,

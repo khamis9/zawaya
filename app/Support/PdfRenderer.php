@@ -16,9 +16,11 @@ use Spatie\Browsershot\Browsershot;
 class PdfRenderer
 {
     /**
+     * @param  array<string, string>  $cookies  the visitor's session cookie (name => raw value)
+     *
      * @throws \Throwable when Chromium can't render the page in time
      */
-    public function render(string $url, string $cookie): string
+    public function render(string $url, #[\SensitiveParameter] array $cookies): string
     {
         $settings = config('zawaya.pdf');
 
@@ -27,7 +29,9 @@ class PdfRenderer
             // The options carry the visitor's session cookie: keep them off the
             // command line, where a failure would copy them into the log.
             ->writeOptionsToFile()
-            ->setExtraHttpHeaders(['Cookie' => $cookie])
+            // Set for the page's own host only: Chromium never sends it to any
+            // other address the page or a redirect leads to.
+            ->useCookies($cookies)
             ->timeout($settings['timeout'])
             ->waitUntilNetworkIdle()
             // The print page marks itself ready once fonts are in and short

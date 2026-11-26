@@ -3,11 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Models\MaintenanceRequest;
+use App\Support\PhotoRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\File;
 
 /**
  * An after-sales request: the customer, optionally one of their own preforms,
@@ -27,7 +27,7 @@ class SaveMaintenanceRequestRequest extends FormRequest
     public function rules(): array
     {
         $existing = $this->maintenance();
-        $image = File::image()->types(['jpg', 'jpeg', 'png', 'webp'])->max(SaveFurnitureModelRequest::MAX_PHOTO_KB);
+        $image = PhotoRule::make();
 
         return [
             // An archived customer can't get a new request, but an existing one keeps theirs.

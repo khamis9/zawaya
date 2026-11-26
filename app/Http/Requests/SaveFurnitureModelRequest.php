@@ -6,11 +6,11 @@ use App\Enums\LivingRoomSize;
 use App\Enums\PermissionName;
 use App\Enums\ProductCategory;
 use App\Models\FurnitureModel;
+use App\Support\PhotoRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\Validator;
 
 /**
@@ -53,7 +53,7 @@ class SaveFurnitureModelRequest extends FormRequest
             'pieces.*.retail_price' => $price,
             'pieces.*.wholesale_price' => $price,
             'pieces.*.cost_price' => $price,
-            'photo' => ['nullable', File::image()->types(['jpg', 'jpeg', 'png', 'webp'])->max(self::MAX_PHOTO_KB)],
+            'photo' => ['nullable', PhotoRule::make()],
             'remove_photo' => ['sometimes', 'boolean'],
         ];
     }

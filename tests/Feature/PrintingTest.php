@@ -555,12 +555,15 @@ describe('pdf', function () {
         $preform = Preform::factory()->create();
         ProductionOrder::factory()->sent()->for($preform)->create();
 
+        $session = config('session.cookie');
+
         $this->actingAs(printUser(RoleName::Admin))
-            ->withHeader('Cookie', 'zawaya_session=abc123')
+            ->withHeader('Cookie', "remember_web_abc=keep-me-home; {$session}=abc123; XSRF-TOKEN=xyz")
             ->get(route('print.preform-orders', [$preform, 'format' => 'pdf', 'download' => 1, 'lang' => 'en', 'photos' => 0, 'cancelled' => 1]))
             ->assertOk();
 
-        expect($asked->cookie)->toBe('zawaya_session=abc123');
+        // Only the session cookie goes to Chromium, never "remember me" or the rest.
+        expect($asked->cookies)->toBe([$session => 'abc123']);
 
         parse_str((string) parse_url((string) $asked->url, PHP_URL_QUERY), $query);
 

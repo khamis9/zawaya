@@ -388,8 +388,12 @@ class PrintController extends Controller
         $base = rtrim($settings['base_url'] ?: $request->getSchemeAndHttpHost(), '/');
         $page = $request->getBaseUrl().$request->getPathInfo().($query === [] ? '' : '?'.http_build_query($query));
 
+        // Only the session cookie, as the browser sent it (still encrypted).
+        $sessionCookie = (string) config('session.cookie');
+        $cookies = array_filter([$sessionCookie => $this->rawCookie($request, $sessionCookie)]);
+
         try {
-            $pdf = app(PdfRenderer::class)->render($base.$page, (string) $request->headers->get('Cookie', ''));
+            $pdf = app(PdfRenderer::class)->render($base.$page, $cookies);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -405,6 +409,23 @@ class PrintController extends Controller
             ),
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    /**
+     * A cookie's value exactly as the browser sent it. `$request->cookie()`
+     * holds the decrypted value, which the app would not accept back.
+     */
+    private function rawCookie(Request $request, string $name): ?string
+    {
+        foreach (explode(';', (string) $request->headers->get('Cookie', '')) as $pair) {
+            [$key, $value] = array_pad(explode('=', trim($pair), 2), 2, null);
+
+            if ($key === $name && $value !== null && $value !== '') {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     /**

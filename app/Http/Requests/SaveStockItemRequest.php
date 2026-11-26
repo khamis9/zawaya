@@ -3,11 +3,11 @@
 namespace App\Http\Requests;
 
 use App\Models\StockItem;
+use App\Support\PhotoRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\File;
 
 /**
  * Add ready stock or edit it: a catalogue model or a free-text name, how many,
@@ -40,7 +40,7 @@ class SaveStockItemRequest extends FormRequest
             'stocked_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'location' => ['nullable', 'string', 'max:200'],
             'notes' => ['nullable', 'string', 'max:2000'],
-            'photo' => ['nullable', File::image()->types(['jpg', 'jpeg', 'png', 'webp'])->max(SaveFurnitureModelRequest::MAX_PHOTO_KB)],
+            'photo' => ['nullable', PhotoRule::make()],
             'remove_photo' => ['sometimes', 'boolean'],
         ];
     }

@@ -56,6 +56,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Trusted hosts
+    |--------------------------------------------------------------------------
+    |
+    | Outside local, requests are only answered for APP_URL's host (and its
+    | subdomains) plus these extra host names or IPs, comma separated (for
+    | example the server's address on the shop's network). Anything else gets
+    | a 400, so a forged Host header can't steer the URLs the app builds or the
+    | address the PDF renderer opens.
+    |
+    */
+
+    'trusted_hosts' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('TRUSTED_HOSTS', ''))))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
