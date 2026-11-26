@@ -159,6 +159,8 @@ describe('setting a password', function () {
     });
 
     test('the first administrator\'s password is recorded as set by the system, once', function () {
+        // A fresh installation: the seeder only creates an administrator when there is none.
+        $this->admin->syncRoles([]);
         config(['zawaya.admin.email' => 'first@zawaya.test', 'zawaya.admin.password' => 'seeded-password']);
         $this->travelTo('2026-11-01 08:00:00');
         $this->seed(AdminUserSeeder::class);

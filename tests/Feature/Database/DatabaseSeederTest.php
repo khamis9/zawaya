@@ -5,9 +5,11 @@ use App\Enums\RoleName;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\User;
+use Database\Seeders\AdminUserSeeder;
 use Database\Seeders\DemoSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 
 beforeEach(function () {
     config([
@@ -49,6 +51,26 @@ test('seeding again keeps one administrator and does not reset a changed passwor
     $admin = User::query()->sole();
 
     expect(Hash::check('changed-in-the-app', $admin->password))->toBeTrue();
+});
+
+test('once an administrator exists, later deploys seed without the credentials in .env', function () {
+    $this->seed();
+    config(['zawaya.admin.email' => null, 'zawaya.admin.password' => null]);
+
+    $this->seed();
+
+    expect(User::query()->sole()->hasRole(RoleName::Admin))->toBeTrue();
+});
+
+test('a weak first administrator password is refused in production', function () {
+    $this->seed(RolesAndPermissionsSeeder::class);
+    config(['zawaya.admin.password' => 'password']);
+    // The app's rules, as AppServiceProvider sets them for production (without the online leak check).
+    Password::defaults(fn () => Password::min(12)->mixedCase()->letters()->numbers()->symbols());
+
+    expect(fn () => app(AdminUserSeeder::class)->run())->toThrow(RuntimeException::class, 'ADMIN_PASSWORD is too weak');
+
+    expect(User::query()->count())->toBe(0);
 });
 
 test('seeding stops with a clear message when the admin credentials are missing', function () {
