@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { ChevronDown, FileDown, Printer } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -18,9 +19,12 @@ import {
 import { useIsIos } from '@/hooks/use-is-ios';
 import { useTranslation } from '@/hooks/use-translation';
 
-/** Query parameters every print route understands. Arabic is the default. */
+/**
+ * Query parameters every print route understands. Without `lang` a document
+ * prints in the default language of the system settings.
+ */
 export type PrintQuery = {
-    lang?: 'en';
+    lang?: 'ar' | 'en';
     photos?: 0;
     amounts?: 0;
     cancelled?: 1;
@@ -65,14 +69,17 @@ export function PrintMenu({
 }: PrintMenuProps) {
     const { t } = useTranslation();
     const isIos = useIsIos();
-    const [language, setLanguage] = useState<'ar' | 'en'>('ar');
+    const defaultLanguage = usePage().props.print.default_language ?? 'ar';
+    // Null until someone picks one here: the server's default applies.
+    const [chosenLanguage, setLanguage] = useState<'ar' | 'en' | null>(null);
+    const language = chosenLanguage ?? defaultLanguage;
     const [withoutPhotos, setWithoutPhotos] = useState(false);
     const [withoutAmounts, setWithoutAmounts] = useState(false);
     const [withCancelled, setWithCancelled] = useState(false);
     const [primary, ...others] = actions;
 
     const query: PrintQuery = {
-        ...(language === 'en' ? { lang: 'en' as const } : {}),
+        ...(chosenLanguage ? { lang: chosenLanguage } : {}),
         ...(photos && withoutPhotos ? { photos: 0 as const } : {}),
         ...(amounts && withoutAmounts ? { amounts: 0 as const } : {}),
         ...(cancelled && withCancelled ? { cancelled: 1 as const } : {}),

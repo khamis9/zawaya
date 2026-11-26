@@ -15,11 +15,11 @@ return [
     |
     */
 
-    // In production SSR needs the bundle (`npm run build:ssr`) and a supervised
-    // `php artisan inertia:start-ssr`; without them pages are rendered in the
-    // browser only. INERTIA_SSR_ENABLED=false skips trying the SSR server.
+    // Zawaya runs without SSR: pages are rendered in the browser. Turning it
+    // on (INERTIA_SSR_ENABLED=true) needs the bundle (`npm run build:ssr`) and
+    // a supervised `php artisan inertia:start-ssr`.
     'ssr' => [
-        'enabled' => (bool) env('INERTIA_SSR_ENABLED', true),
+        'enabled' => (bool) env('INERTIA_SSR_ENABLED', false),
         'url' => env('INERTIA_SSR_URL', 'http://127.0.0.1:13714'),
         // 'bundle' => base_path('bootstrap/ssr/ssr.mjs'),
 

@@ -5,6 +5,7 @@ namespace App\Actions\Preforms;
 use App\Actions\ProductionOrders\FlagOrdersForReview;
 use App\Actions\ProductionOrders\RetireProductionOrders;
 use App\Enums\PaymentKind;
+use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\PreformLine;
@@ -18,7 +19,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Create or update a preform with its lines and first payment, in one
  * transaction. An update is one activity entry (changed fields and a line-by-line
- * diff); the payment logs its own changes.
+ * diff); the payment logs its own changes. A change of customer also moves what
+ * was recorded for the preform (MoveRecordsToCustomer).
  *
  * Line ids survive an edit, so production orders stay linked to their lines.
  */
@@ -31,12 +33,15 @@ class SavePreform
             $preform ??= new Preform;
             $before = $isNew ? [] : Preform::extractChanges($preform);
             $linesBefore = $isNew ? [] : self::lineSnapshots($preform);
+            $customerBefore = $isNew ? null : $preform->customer_id;
 
             if ($isNew) {
                 $preform->number = TakePreformNumber::handle();
                 $preform->created_by = $actor->id;
             } else {
                 self::ensurePaymentsFit($preform, $draft);
+                self::ensureDatesFit($preform, $draft);
+                self::ensureCustomerCanChange($preform, $draft);
                 $preform->disableLogging();
             }
 
@@ -45,6 +50,14 @@ class SavePreform
 
             self::syncLines($preform, $draft, $actor);
             self::syncFirstPayment($preform, $draft, $actor);
+
+            if ($customerBefore !== null && $customerBefore !== $preform->customer_id) {
+                MoveRecordsToCustomer::handle(
+                    $preform,
+                    Customer::withTrashed()->findOrFail($customerBefore),
+                    Customer::withTrashed()->findOrFail($preform->customer_id),
+                );
+            }
 
             if (! $isNew) {
                 self::logUpdate($preform, $before, $linesBefore);
@@ -70,6 +83,26 @@ class SavePreform
 
         if (Money::toCents($draft->firstPayment) + $otherPayments > Money::toCents((string) $draft->attributes['total'])) {
             throw ValidationException::withMessages(['first_payment' => __('preforms.errors.payment_too_large')]);
+        }
+    }
+
+    /**
+     * The order date and the customer are checked again under the same lock: a
+     * payment or a move recorded since PreparePreform ran would be missed.
+     */
+    private static function ensureDatesFit(Preform $preform, PreformDraft $draft): void
+    {
+        $orderDate = (string) $draft->attributes['order_date'];
+
+        if ($orderDate > $preform->order_date->toDateString() && $preform->hasPaymentDatedBefore($orderDate)) {
+            throw ValidationException::withMessages(['order_date' => __('preforms.errors.order_date_after_payment')]);
+        }
+    }
+
+    private static function ensureCustomerCanChange(Preform $preform, PreformDraft $draft): void
+    {
+        if ((int) $draft->attributes['customer_id'] !== $preform->customer_id && $preform->hasTransfers()) {
+            throw ValidationException::withMessages(['customer_id' => __('preforms.errors.customer_has_transfers')]);
         }
     }
 
@@ -135,11 +168,6 @@ class SavePreform
             'method' => $draft->paymentMethod ?? $first->method,
             'paid_on' => $orderDate,
         ]);
-
-        $preform->payments()
-            ->where('customer_id', '!=', $preform->customer_id)
-            ->get()
-            ->each->update(['customer_id' => $preform->customer_id]);
     }
 
     /**

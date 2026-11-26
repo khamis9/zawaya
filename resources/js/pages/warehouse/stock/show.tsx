@@ -8,7 +8,6 @@ import {
     NotebookText,
     PackageMinus,
     Pencil,
-    Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
@@ -22,6 +21,7 @@ import { PageHeader } from '@/components/page-header';
 import { RecordActions } from '@/components/record-actions';
 import { RecordTabs } from '@/components/record-tabs';
 import { Button } from '@/components/ui/button';
+import { UndoIcon } from '@/components/undo-icon';
 import { canReturnToShowroom } from '@/components/warehouse/stock-item-card';
 import { ReturnToShowroomDialog } from '@/components/warehouse/return-to-showroom-dialog';
 import { StockItemSheet } from '@/components/warehouse/stock-item-sheet';
@@ -91,10 +91,7 @@ export default function StockShow({ item, activity }: StockShowProps) {
                             )}
                             {canReturnToShowroom(item, can) && (
                                 <Button onClick={() => setReturning(true)}>
-                                    <Undo2
-                                        aria-hidden="true"
-                                        className="rtl:-scale-x-100"
-                                    />
+                                    <UndoIcon aria-hidden="true" />
                                     {t('warehouse.stock.return_to_showroom')}
                                 </Button>
                             )}

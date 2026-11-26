@@ -14,8 +14,9 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Record money received on a live preform (an instalment, or what was
- * collected on delivery). The preform row is locked while its remaining is
- * checked, so two payments entered at once can't together exceed it.
+ * collected on delivery), dated no earlier than the preform. The preform row
+ * is locked while its remaining is checked, so two payments entered at once
+ * can't together exceed it.
  */
 class RecordPayment
 {
@@ -43,6 +44,9 @@ class RecordPayment
                 throw ValidationException::withMessages([$field => __('payments.errors.amount_required')]);
             }
 
+            // A form with its own date field reports it there.
+            self::ensureNotBeforeOrder($locked, $paidOn, $field === 'amount' ? 'paid_on' : $field);
+
             if ($cents > $locked->owedCents()) {
                 throw ValidationException::withMessages([$field => __('payments.errors.more_than_remaining', [
                     'amount' => PrintFormat::money($locked->remainingAmount()),
@@ -59,6 +63,19 @@ class RecordPayment
                 'note' => $note,
             ]);
         });
+    }
+
+    /**
+     * No payment, refund or move is dated before its preform's order date.
+     */
+    public static function ensureNotBeforeOrder(Preform $preform, string $paidOn, string $field = 'paid_on'): void
+    {
+        if ($paidOn < $preform->order_date->toDateString()) {
+            throw ValidationException::withMessages([$field => __('payments.errors.before_order_date', [
+                'date' => PrintFormat::date($preform->order_date),
+                'number' => $preform->displayNumber(),
+            ])]);
+        }
     }
 
     /**

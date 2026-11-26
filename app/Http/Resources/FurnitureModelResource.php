@@ -8,8 +8,10 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A catalog model. Cost prices are only included for users with
- * `models.view_cost`; for everyone else the keys are absent, not null.
+ * A catalog model. Retail and wholesale prices are only included for users
+ * with `models.view` (the picker is also used by people without it), and cost
+ * prices only with `models.view_cost`; for everyone else the keys are absent,
+ * not null.
  *
  * @mixin FurnitureModel
  */
@@ -21,21 +23,24 @@ class FurnitureModelResource extends JsonResource
     public function toArray(Request $request): array
     {
         $photo = $this->photo();
+        $seesPrices = (bool) $request->user()?->can(PermissionName::ModelsView->value);
 
         return [
             'id' => $this->id,
             'name' => $this->name,
             'category' => $this->category->value,
             'description' => $this->description,
-            'set_retail_price' => $this->set_retail_price,
-            'set_wholesale_price' => $this->set_wholesale_price,
+            // Whether it sells as a full set (everyone who picks a model needs this).
+            'sells_set' => $this->set_retail_price !== null,
+            'set_retail_price' => $this->when($seesPrices, fn () => $this->set_retail_price),
+            'set_wholesale_price' => $this->when($seesPrices, fn () => $this->set_wholesale_price),
             'set_cost_price' => $this->when(
                 (bool) $request->user()?->can(PermissionName::ModelsViewCost->value),
                 fn () => $this->set_cost_price,
             ),
             // The one price shown everywhere: the set price, else the sum of the pieces.
-            'price' => $this->whenLoaded('pieces', fn () => $this->retailPrice()),
-            'wholesale_price' => $this->whenLoaded('pieces', fn () => $this->wholesalePrice()),
+            'price' => $this->when($seesPrices, fn () => $this->whenLoaded('pieces', fn () => $this->retailPrice())),
+            'wholesale_price' => $this->when($seesPrices, fn () => $this->whenLoaded('pieces', fn () => $this->wholesalePrice())),
             'pieces' => FurnitureModelPieceResource::collection($this->whenLoaded('pieces')),
             'pieces_count' => $this->whenCounted('pieces'),
             'is_active' => $this->is_active,

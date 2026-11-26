@@ -27,8 +27,8 @@ class UpdateDisplayStatusRequest extends FormRequest
 
         return [
             'status' => ['required', Rule::enum(DisplayStatus::class)],
-            // Moved to the warehouse is the day the stock came in, so not in the future.
-            'date' => ['required', 'date_format:Y-m-d', ...($status === DisplayStatus::Removed ? ['before_or_equal:today'] : [])],
+            // A sale or a move to the warehouse has happened: not in the future.
+            'date' => ['required', 'date_format:Y-m-d', ...($status === DisplayStatus::OnDisplay ? [] : ['before_or_equal:today'])],
             // A sale needs a buyer; the preform, if any, is one of theirs.
             'customer_id' => [$status === DisplayStatus::Sold ? 'required' : 'nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             'preform_id' => ['nullable', 'integer', Rule::exists('preforms', 'id')->where(

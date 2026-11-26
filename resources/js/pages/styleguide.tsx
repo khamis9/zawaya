@@ -210,6 +210,7 @@ const sampleModel: FurnitureModel = {
     name: 'Milano',
     category: 'living_rooms',
     description: null,
+    sells_set: false,
     set_retail_price: null,
     set_wholesale_price: null,
     price: '650.00',
@@ -266,6 +267,7 @@ function MediaExamples() {
                             id: -1,
                             name: 'Cedar Royal',
                             category: 'bedrooms',
+                            sells_set: true,
                             set_retail_price: '5400.00',
                             is_active: false,
                         }}

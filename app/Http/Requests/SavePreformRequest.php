@@ -6,6 +6,7 @@ use App\Actions\Preforms\PreformDraft;
 use App\Actions\Preforms\PreparePreform;
 use App\Enums\DiscountType;
 use App\Enums\PaymentMethod;
+use App\Enums\PermissionName;
 use App\Enums\SaleUnit;
 use App\Models\Customer;
 use App\Models\Preform;
@@ -123,7 +124,14 @@ class SavePreformRequest extends FormRequest
                 }
 
                 $customer = Customer::withTrashed()->findOrFail($this->integer('customer_id'));
-                $result = PreparePreform::handle($this->all(), $customer, $this->preform());
+                // Blank prices are filled from the catalog only for people who may
+                // see its prices; otherwise saving would reveal them.
+                $result = PreparePreform::handle(
+                    $this->all(),
+                    $customer,
+                    $this->preform(),
+                    catalogPrices: (bool) $this->user()?->can(PermissionName::ModelsView->value),
+                );
 
                 foreach ($result['errors'] as $field => $message) {
                     $validator->errors()->add($field, $message);

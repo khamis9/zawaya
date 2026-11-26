@@ -35,6 +35,13 @@ class SaveSupplierOrder
         return DB::transaction(function () use ($order, $attributes, $lines, $actor): SupplierOrder {
             $isNew = $order === null;
 
+            // A preform brings its customer with it. It is locked first, before
+            // any supplier or order, so a change of its customer can't slip in
+            // between (that change locks the preform, then its orders).
+            if ($attributes['preform_id'] !== null) {
+                $attributes['customer_id'] = Preform::withTrashed()->lockForUpdate()->findOrFail($attributes['preform_id'])->customer_id;
+            }
+
             // Both balances change when an order moves to another supplier:
             // lock the old and the new one, in id order, before the order.
             $supplierIds = collect([
@@ -54,11 +61,6 @@ class SaveSupplierOrder
             }
             $before = $isNew ? [] : SupplierOrder::extractChanges($order);
             $linesBefore = $isNew ? [] : self::snapshots($order);
-
-            // A preform brings its customer with it.
-            if ($attributes['preform_id'] !== null) {
-                $attributes['customer_id'] = Preform::withTrashed()->findOrFail($attributes['preform_id'])->customer_id;
-            }
 
             $prepared = self::prepare($lines);
 

@@ -6,6 +6,7 @@ use App\Enums\Locale;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Http\Requests\SaveFurnitureModelRequest;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\Impersonation;
 use App\Support\PhpIni;
@@ -74,6 +75,12 @@ class HandleInertiaRequests extends Middleware
             'push' => Inertia::once(fn (): array => [
                 'vapid_public_key' => config('webpush.vapid.public_key'),
             ]),
+            // The language a document prints in when none is chosen (the print menu).
+            'print' => [
+                'default_language' => fn (): ?string => $user instanceof User
+                    ? SystemSetting::current()->default_print_language->value
+                    : null,
+            ],
         ];
     }
 

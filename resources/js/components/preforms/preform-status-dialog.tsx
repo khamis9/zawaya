@@ -76,7 +76,7 @@ function StatusForm({
     const form = useZodForm({
         schema: z.object({
             note: z.string().trim().max(2000),
-            ...collectedSchema(t, preform.remaining),
+            ...collectedSchema(t, preform),
         }),
         defaultValues: {
             note: '',

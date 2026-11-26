@@ -72,6 +72,9 @@ class UserController extends Controller
                 ? PermissionName::values()
                 : $user->getAllPermissions()->pluck('name')->values()->all(),
             'password_rules' => PasswordRules::describe(),
+            // Permanent deletion is offered only for an archived account that
+            // nothing records (forceDelete checks again).
+            'can_purge' => $user->trashed() && (bool) $request->user()?->isAdmin() && ! $user->hasLinkedData(),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::involving($user, $request->user()))),
         ]);
     }
@@ -162,7 +165,7 @@ class UserController extends Controller
 
     /**
      * Archive (soft delete) the account. It can be restored, or permanently deleted
-     * once archived if no records depend on it.
+     * once archived if nothing records what its owner did.
      */
     public function destroy(Request $request, User $user): RedirectResponse
     {

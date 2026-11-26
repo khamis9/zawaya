@@ -35,6 +35,8 @@ declare module '@inertiajs/core' {
             notifications: { unread: number };
             /** Web Push (VAPID) public key; null when push isn't configured. */
             push: { vapid_public_key: string | null };
+            /** The language documents print in when none is chosen; null for guests. */
+            print: { default_language: Locale | null };
             [key: string]: unknown;
         };
         flashDataType: {

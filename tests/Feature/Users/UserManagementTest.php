@@ -19,6 +19,10 @@ use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
+    // Role changes and password resets ask for the password first. These tests
+    // are about what happens once it is confirmed (SensitiveUserChangesTest
+    // covers the asking).
+    $this->withSession(['auth.password_confirmed_at' => time()]);
 });
 
 /**
@@ -275,7 +279,9 @@ describe('password reset', function () {
         $user = User::factory()->withRole(RoleName::Sales)->create(['remember_token' => 'old-token']);
         storeSessionFor($user);
 
+        // Confirmed again: the other session driver starts empty.
         $this->actingAs($admin)
+            ->withSession(['auth.password_confirmed_at' => time()])
             ->put(route('admin.users.password', $user), ['password' => 'brand-new-password'])
             ->assertSessionHasNoErrors();
 

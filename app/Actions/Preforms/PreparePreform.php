@@ -23,6 +23,9 @@ use Illuminate\Support\Collection;
  *
  * Editing keeps the snapshots of lines whose model didn't change, so catalog
  * changes never alter an existing preform.
+ *
+ * Without `$catalogPrices` (a writer who may not see them) a blank price is an
+ * error rather than filled from the catalog; saved prices are still kept.
  */
 class PreparePreform
 {
@@ -40,15 +43,19 @@ class PreparePreform
     /** @var Collection<int, PreformLine> */
     private Collection $existingLines;
 
-    private function __construct(private readonly Customer $customer, private readonly ?Preform $preform) {}
+    private function __construct(
+        private readonly Customer $customer,
+        private readonly ?Preform $preform,
+        private readonly bool $catalogPrices,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $input  input that passed the request's rules
      * @return array{draft: PreformDraft|null, errors: array<string, string>}
      */
-    public static function handle(array $input, Customer $customer, ?Preform $preform = null): array
+    public static function handle(array $input, Customer $customer, ?Preform $preform = null, bool $catalogPrices = true): array
     {
-        return (new self($customer, $preform))->prepare($input);
+        return (new self($customer, $preform, $catalogPrices))->prepare($input);
     }
 
     /**
@@ -89,6 +96,8 @@ class PreparePreform
         $method = filled($input['payment_method'] ?? null) ? PaymentMethod::from((string) $input['payment_method']) : null;
 
         $this->checkFirstPayment($firstPayment, $method, $total);
+        $this->checkOrderDate((string) $input['order_date']);
+        $this->checkCustomer();
 
         if ($this->errors !== []) {
             return ['draft' => null, 'errors' => $this->errors];
@@ -175,7 +184,7 @@ class PreparePreform
 
         $price = filled($line['unit_price'] ?? null)
             ? (string) $line['unit_price']
-            : ($keepsSnapshot ? $existing->unit_price : null) ?? $this->catalogSetPrice($model);
+            : ($keepsSnapshot ? $existing->unit_price : null) ?? ($this->catalogPrices ? $this->catalogSetPrice($model) : null);
 
         if ($price === null) {
             $this->errors["lines.{$index}.unit_price"] = __('preforms.errors.price_required');
@@ -248,7 +257,7 @@ class PreparePreform
             $seen[] = $key;
             $price = filled($row['unit_price'] ?? null)
                 ? (string) $row['unit_price']
-                : $snapshot->unit_price ?? $catalog?->priceFor($this->customer->type);
+                : $snapshot->unit_price ?? ($this->catalogPrices ? $catalog?->priceFor($this->customer->type) : null);
 
             if ($price === null) {
                 $this->errors["lines.{$index}.pieces"] = __('preforms.errors.price_required');
@@ -339,6 +348,28 @@ class PreparePreform
         }
 
         return $type === DiscountType::Percent ? Money::percentOf($subtotal, $value) : Money::toCents($value);
+    }
+
+    /**
+     * A new order date may not pass a payment already recorded. An unchanged
+     * date is left alone, so older records stay editable.
+     */
+    private function checkOrderDate(string $orderDate): void
+    {
+        if ($this->preform !== null
+            && $orderDate > $this->preform->order_date->toDateString()
+            && $this->preform->hasPaymentDatedBefore($orderDate)) {
+            $this->errors['order_date'] = __('preforms.errors.order_date_after_payment');
+        }
+    }
+
+    private function checkCustomer(): void
+    {
+        if ($this->preform !== null
+            && $this->preform->customer_id !== $this->customer->id
+            && $this->preform->hasTransfers()) {
+            $this->errors['customer_id'] = __('preforms.errors.customer_has_transfers');
+        }
     }
 
     private function checkFirstPayment(int $firstPayment, ?PaymentMethod $method, int $total): void

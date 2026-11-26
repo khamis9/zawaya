@@ -122,13 +122,14 @@ export function modelPrice(
 /**
  * Prefill price for a customer type. Wholesale falls back to retail
  * (mirrors FurnitureModel::setPriceFor / FurnitureModelPiece::priceFor).
+ * Null when there is none, or when the viewer isn't sent prices.
  */
 export function priceFor(
-    retail: string | null,
-    wholesale: string | null,
+    retail: string | null | undefined,
+    wholesale: string | null | undefined,
     type: CustomerType,
 ): string | null {
-    return type === 'wholesale' ? (wholesale ?? retail) : retail;
+    return (type === 'wholesale' ? (wholesale ?? retail) : retail) ?? null;
 }
 
 /** The sum of retail prices for chosen pieces and quantities, as a decimal string. */
@@ -142,7 +143,7 @@ export function piecesRetailTotal(
     for (const piece of pieces) {
         const quantity = quantities[piece.id] ?? 0;
 
-        if (quantity > 0 && piece.retail_price !== null) {
+        if (quantity > 0 && piece.retail_price != null) {
             cents += Math.round(Number(piece.retail_price) * 100) * quantity;
             any = true;
         }

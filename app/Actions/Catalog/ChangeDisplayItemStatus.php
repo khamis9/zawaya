@@ -62,9 +62,11 @@ class ChangeDisplayItemStatus
         $preform = null;
 
         if ($preformId !== null) {
+            // Locked, so the preform can't move to another customer meanwhile.
             $preform = Preform::query()
                 ->where('customer_id', $customer->id)
                 ->where('status', '!=', PreformStatus::Cancelled)
+                ->lockForUpdate()
                 ->find($preformId);
 
             if ($preform === null) {

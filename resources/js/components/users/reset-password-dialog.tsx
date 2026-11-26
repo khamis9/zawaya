@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
 import { PasswordField } from '@/components/users/password-field';
+import { usePasswordConfirmation } from '@/hooks/use-password-confirmation';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { describePasswordRules, passwordString } from '@/lib/passwords';
@@ -92,15 +93,20 @@ function ResetPasswordForm({
     );
     const form = useZodForm({ schema, defaultValues: { password: '' } });
 
+    const { confirmThen, checking, passwordDialog } = usePasswordConfirmation();
+
+    // Resetting a password asks for the administrator's own first.
     const submit = form.handleSubmit((data) =>
-        router.put(password.url(user.id), data, {
-            preserveScroll: true,
-            preserveState: true,
-            onStart: () => setSubmitting(true),
-            onFinish: () => setSubmitting(false),
-            onSuccess: () => onDone(),
-            onError: (errors) => form.setServerErrors(errors),
-        }),
+        confirmThen(() =>
+            router.put(password.url(user.id), data, {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setSubmitting(true),
+                onFinish: () => setSubmitting(false),
+                onSuccess: () => onDone(),
+                onError: (errors) => form.setServerErrors(errors),
+            }),
+        ),
     );
 
     return (
@@ -123,11 +129,16 @@ function ResetPasswordForm({
                 >
                     {t('common.cancel')}
                 </Button>
-                <Button type="submit" form={formId} disabled={submitting}>
-                    {submitting && <Spinner />}
+                <Button
+                    type="submit"
+                    form={formId}
+                    disabled={submitting || checking}
+                >
+                    {(submitting || checking) && <Spinner />}
                     {t('users.reset_password')}
                 </Button>
             </DialogFooter>
+            {passwordDialog}
         </>
     );
 }

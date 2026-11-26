@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { MoreHorizontal, PackageCheck, Pencil, Undo2 } from 'lucide-react';
+import { MoreHorizontal, PackageCheck, Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { createDataTableColumnHelper } from '@/components/data-table/features';
 import { ServerDataTable } from '@/components/data-table/server-data-table';
@@ -17,6 +17,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { UndoIcon } from '@/components/undo-icon';
 import { ReceiveDialog } from '@/components/warehouse/receive-dialog';
 import type { ReceivableOrder } from '@/components/warehouse/receive-dialog';
 import { WarehouseTabs } from '@/components/warehouse/warehouse-tabs';
@@ -120,7 +121,7 @@ function OrderActions({
                         })
                     }
                 >
-                    <Undo2 aria-hidden="true" />
+                    <UndoIcon aria-hidden="true" />
                     {t('warehouse.receive.undo')}
                 </DropdownMenuItem>
             </DropdownMenuContent>

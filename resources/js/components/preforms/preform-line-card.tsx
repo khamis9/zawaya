@@ -113,7 +113,7 @@ export function PreformLineCard({
 
     const isCustom = line.type === 'custom';
     const model = line.model;
-    const sellsSet = model !== null && model.set_retail_price !== null;
+    const sellsSet = model !== null && model.sells_set;
     const sellsPieces = model !== null && (model.pieces ?? []).length > 0;
     const byPieces = !isCustom && line.sale_unit === 'pieces';
 
@@ -127,9 +127,7 @@ export function PreformLineCard({
         );
         form.setValue(
             `${name}.sale_unit`,
-            next &&
-                next.set_retail_price === null &&
-                (next.pieces ?? []).length > 0
+            next && !next.sells_set && (next.pieces ?? []).length > 0
                 ? 'pieces'
                 : 'set',
         );

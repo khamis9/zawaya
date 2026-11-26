@@ -28,12 +28,17 @@ import type {
 } from '@/components/preforms/preform-line-card';
 import { pieceRowsFor } from '@/components/preforms/preform-line-card';
 import { Button } from '@/components/ui/button';
-import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import {
+    Field,
+    FieldDescription,
+    FieldError,
+    FieldLabel,
+} from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuthenticatedUser } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import { formatDate, todayIsoDate } from '@/lib/format';
+import { addDays, formatDate, todayIsoDate } from '@/lib/format';
 import {
     discountCents,
     fromCents,
@@ -61,7 +66,12 @@ type PreformFormProps = {
     line_models: Record<number, FurnitureModel>;
     sellers: Reference[];
     customer: Customer | null;
+    /** New preforms only: days after the order date to prefill delivery with. */
+    delivery_lead_days?: number;
 };
+
+/** A complete yyyy-MM-dd date, as `DateField` hands one over. */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const emptyLine = (type: LineRow['type']): LineRow => ({
     id: null,
@@ -148,6 +158,7 @@ export default function PreformForm({
     line_models: lineModels,
     sellers,
     customer: initialCustomer,
+    delivery_lead_days: leadDays = 0,
 }: PreformFormProps) {
     const { t } = useTranslation();
     const user = useAuthenticatedUser();
@@ -305,6 +316,11 @@ export default function PreformForm({
     }, [t]);
 
     const initialType = initialCustomer?.type ?? 'retail';
+    // A new preform's suggested delivery date ('' without a lead time).
+    const suggestedDelivery = (orderedOn: string): string =>
+        preform === null && leadDays > 0 && ISO_DATE.test(orderedOn)
+            ? addDays(orderedOn, leadDays)
+            : '';
 
     const form = useZodForm({
         schema,
@@ -312,7 +328,8 @@ export default function PreformForm({
             customer: initialCustomer,
             seller_id: String(preform?.seller_id ?? user.id),
             order_date: preform?.order_date ?? todayIsoDate(),
-            delivery_date: preform?.delivery_date ?? '',
+            delivery_date:
+                preform?.delivery_date ?? suggestedDelivery(todayIsoDate()),
             notes: preform?.notes ?? '',
             lines: preform?.lines?.map((line) =>
                 rowFromLine(
@@ -339,6 +356,11 @@ export default function PreformForm({
         name: 'customer',
     }) as Customer | null;
     const customerType: CustomerType = customer?.type ?? 'retail';
+    // Saving another customer moves the preform's records to them.
+    const movesRecords =
+        preform !== null &&
+        customer !== null &&
+        customer.id !== preform.customer_id;
     const orderDate = useWatch({ control: form.control, name: 'order_date' });
     const discountType = useWatch({
         control: form.control,
@@ -391,6 +413,31 @@ export default function PreformForm({
             });
         });
     }, [customerType, form]);
+
+    // The suggested delivery date follows the order date until someone chooses
+    // another: while the field still holds the last suggestion, it moves along.
+    const lastSuggestion = useRef(suggestedDelivery(todayIsoDate()));
+
+    useEffect(() => {
+        const next =
+            preform === null && leadDays > 0 && ISO_DATE.test(orderDate ?? '')
+                ? addDays(orderDate, leadDays)
+                : null;
+
+        if (next === null) {
+            return;
+        }
+
+        if (
+            (form.getValues('delivery_date') ?? '') === lastSuggestion.current
+        ) {
+            form.setValue('delivery_date', next, {
+                shouldValidate: form.formState.isSubmitted,
+            });
+        }
+
+        lastSuggestion.current = next;
+    }, [form, preform, leadDays, orderDate]);
 
     const addLine = (type: LineRow['type']): void => {
         const row = emptyLine(type);
@@ -533,6 +580,13 @@ export default function PreformForm({
                                                 invalid={fieldState.invalid}
                                                 required
                                             />
+                                            {movesRecords && (
+                                                <FieldDescription>
+                                                    {t(
+                                                        'preforms.customer_change_hint',
+                                                    )}
+                                                </FieldDescription>
+                                            )}
                                             <FieldError
                                                 errors={[fieldState.error]}
                                             />
@@ -797,7 +851,14 @@ function TotalsFooter({
         { key: 'subtotal', label: t('fields.subtotal'), cents: subtotal },
         { key: 'discount', label: t('fields.discount'), cents: discount },
         { key: 'total', label: t('fields.total'), cents: total, strong: true },
-        { key: 'first', label: t('fields.first_payment'), cents: paid },
+        // With other payments on record the figure is everything paid.
+        {
+            key: 'first',
+            label: t(
+                paidElsewhere === 0 ? 'fields.first_payment' : 'fields.paid',
+            ),
+            cents: paid,
+        },
         {
             key: 'remaining',
             label: t('fields.remaining'),

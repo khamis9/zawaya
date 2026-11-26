@@ -3,6 +3,8 @@
 @use('App\Support\SupplierLedger')
 @php($summary = $account['summary'])
 
+@include('print.partials.letterhead')
+
 <header class="list-head">
     <img class="brand" src="{{ asset('brand/zawaya-logo-black.svg') }}" alt="{{ config('app.name') }}">
     <h1>{{ __('print.supplier_statement_title') }}</h1>
@@ -72,3 +74,5 @@
         @endforelse
     </tbody>
 </table>
+
+@include('print.partials.footer-note')

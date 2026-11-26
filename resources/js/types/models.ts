@@ -47,25 +47,33 @@ export type SaleUnit = 'set' | 'pieces';
 
 export type DisplayStatus = 'on_display' | 'sold' | 'removed';
 
-/** A model piece. `cost_price` is absent unless the user may see costs. */
+/**
+ * A model piece. The retail and wholesale prices are absent without
+ * `models.view`, `cost_price` unless the user may see costs.
+ */
 export type FurnitureModelPiece = {
     id: number;
     name: string;
     size_type: LivingRoomSize | null;
-    retail_price: string | null;
-    wholesale_price: string | null;
+    retail_price?: string | null;
+    wholesale_price?: string | null;
     cost_price?: string | null;
     sort_order: number;
 };
 
-/** A catalog model. Cost fields are absent unless the user may see costs. */
+/**
+ * A catalog model. Price fields are absent without `models.view`, cost fields
+ * unless the user may see costs.
+ */
 export type FurnitureModel = {
     id: number;
     name: string;
     category: ProductCategory;
     description: string | null;
-    set_retail_price: string | null;
-    set_wholesale_price: string | null;
+    /** Whether it sells as a full set. */
+    sells_set: boolean;
+    set_retail_price?: string | null;
+    set_wholesale_price?: string | null;
     set_cost_price?: string | null;
     /**
      * The one price shown everywhere: the set retail price, else the sum of
@@ -97,7 +105,6 @@ export type ShowroomDisplayItem = {
         id: number;
         name: string;
         category: ProductCategory;
-        set_retail_price: string | null;
         archived: boolean;
     };
     furniture_model_id: number;
@@ -180,8 +187,11 @@ export type Preform = {
     total: string;
     paid: string;
     remaining: string;
-    /** Paid on a cancelled preform, not yet refunded or moved. */
-    held: string;
+    /**
+     * Paid on a cancelled preform, not yet refunded or moved. Absent without
+     * `customer_accounts.view`.
+     */
+    held?: string;
     /** yyyy-MM-dd: when the goods arrived in the warehouse, if they did. */
     warehouse_received_on: string | null;
     warehouse_note: string | null;
@@ -213,7 +223,8 @@ export type Payment = {
     paid_on: string;
     received_by?: Reference | null;
     note: string | null;
-    receipt_number: number | null;
+    /** Absent without `customer_accounts.view`. */
+    receipt_number?: number | null;
     has_receipt: boolean;
     voided_at: string | null;
     voided_by?: Reference | null;
@@ -465,6 +476,7 @@ export type ActivitySubjectType =
     | 'stock_item'
     | 'maintenance'
     | 'weekly_plan'
+    | 'settings'
     | 'record';
 
 export type ActivityEntry = {
@@ -483,10 +495,28 @@ export type ActivityEntry = {
     changes: ActivityChange[];
     properties: {
         from?: string;
+        to?: string;
+        /** "#12", on a customer's "preform moved" entries. */
+        preform?: string;
         customers?: number;
         suppliers?: number;
         note?: string | null;
     };
+};
+
+/** Administration › Settings (administrators only). */
+export type SystemSettings = {
+    shop_name_ar: string | null;
+    shop_name_en: string | null;
+    /** Up to three, formatted for display. */
+    phones: string[];
+    address_ar: string | null;
+    address_en: string | null;
+    footer_note: string | null;
+    /** What a document prints in when no language is chosen. */
+    default_print_language: 'ar' | 'en';
+    /** Prefills a new preform's delivery date; 0 for none. */
+    default_delivery_lead_days: number;
 };
 
 /** A Laravel paginator serialised through an API resource collection. */

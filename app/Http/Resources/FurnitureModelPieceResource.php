@@ -8,7 +8,8 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
- * A model piece. `cost_price` is only included for users with `models.view_cost`.
+ * A model piece. Retail and wholesale prices are only included for users with
+ * `models.view`, `cost_price` only with `models.view_cost`.
  *
  * @mixin FurnitureModelPiece
  */
@@ -19,12 +20,14 @@ class FurnitureModelPieceResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $seesPrices = (bool) $request->user()?->can(PermissionName::ModelsView->value);
+
         return [
             'id' => $this->id,
             'name' => $this->name,
             'size_type' => $this->size_type?->value,
-            'retail_price' => $this->retail_price,
-            'wholesale_price' => $this->wholesale_price,
+            'retail_price' => $this->when($seesPrices, fn () => $this->retail_price),
+            'wholesale_price' => $this->when($seesPrices, fn () => $this->wholesale_price),
             'cost_price' => $this->when(
                 (bool) $request->user()?->can(PermissionName::ModelsViewCost->value),
                 fn () => $this->cost_price,

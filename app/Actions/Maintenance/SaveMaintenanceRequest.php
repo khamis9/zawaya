@@ -5,8 +5,10 @@ namespace App\Actions\Maintenance;
 use App\Actions\Media\SyncImages;
 use App\Enums\MaintenanceStatus;
 use App\Models\MaintenanceRequest;
+use App\Models\Preform;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Create or update a maintenance request with its photos. Giving an open
@@ -29,6 +31,8 @@ class SaveMaintenanceRequest
         ?int $creatorId,
     ): MaintenanceRequest {
         return DB::transaction(function () use ($request, $attributes, $images, $removeImages, $creatorId): MaintenanceRequest {
+            self::ensurePreformIsTheirs($attributes);
+
             $isNew = $request === null;
             $request ??= new MaintenanceRequest;
             $before = $isNew ? [] : MaintenanceRequest::extractChanges($request);
@@ -56,6 +60,25 @@ class SaveMaintenanceRequest
 
             return $request;
         });
+    }
+
+    /**
+     * The preform is locked while the request is saved, so it can't move to
+     * another customer in between.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private static function ensurePreformIsTheirs(array $attributes): void
+    {
+        if (($attributes['preform_id'] ?? null) === null) {
+            return;
+        }
+
+        $preform = Preform::withTrashed()->whereKey($attributes['preform_id'])->lockForUpdate()->first();
+
+        if ($preform?->customer_id !== (int) $attributes['customer_id']) {
+            throw ValidationException::withMessages(['preform_id' => __('validation.exists', ['attribute' => __('fields.preform')])]);
+        }
     }
 
     /**

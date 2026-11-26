@@ -139,6 +139,24 @@ class Payment extends Model
     }
 
     /**
+     * The payments someone without customer accounts sees on a preform: the
+     * first payment, while it counts. Instalments, refunds, transfers and
+     * voided payments are for customer accounts (isShownWithoutAccounts() is
+     * the same rule for one row).
+     *
+     * @param  Builder<Payment>  $query
+     */
+    public function scopeShownWithoutAccounts(Builder $query): void
+    {
+        $query->whereNull('payments.voided_at')->where('payments.kind', PaymentKind::FirstPayment);
+    }
+
+    public function isShownWithoutAccounts(): bool
+    {
+        return ! $this->isVoided() && $this->kind === PaymentKind::FirstPayment;
+    }
+
+    /**
      * Payments that count (not voided).
      *
      * @param  Builder<Payment>  $query

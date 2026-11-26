@@ -12,6 +12,8 @@
 @includeWhen($preform->status === PreformStatus::Cancelled, 'print.partials.watermark', ['text' => __('print.cancelled_preform')])
 
 <div data-fills-page>
+    @include('print.partials.letterhead')
+
     <header class="preform-head">
         <div>
             <div class="preform-top">
@@ -147,5 +149,7 @@
                 <td><bdi>{{ $preform->seller->name }}</bdi></td>
             </tr>
         </table>
+        {{-- Inside the totals block, so the note never stands alone on a second page. --}}
+        @include('print.partials.footer-note')
     </div>
 </div>

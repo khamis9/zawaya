@@ -18,7 +18,6 @@ import {
     Plus,
     Send,
     Trash2,
-    Undo2,
     Warehouse,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -27,6 +26,7 @@ import { EmptyState } from '@/components/empty-state';
 import { nativeLanguageNames } from '@/components/language-toggle';
 import { Trans } from '@/components/trans';
 import { Skeleton } from '@/components/ui/skeleton';
+import { UndoIcon } from '@/components/undo-icon';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import type { TranslateFn } from '@/hooks/use-translation';
@@ -89,6 +89,9 @@ const eventKeys: Record<string, TranslationKey> = {
     regenerated: 'activity.events.regenerated',
     impersonation_started: 'activity.events.impersonation_started',
     impersonation_stopped: 'activity.events.impersonation_stopped',
+    customer_changed: 'activity.events.customer_changed',
+    preform_moved_in: 'activity.events.preform_moved_in',
+    preform_moved_out: 'activity.events.preform_moved_out',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -100,23 +103,26 @@ const eventIcons: Record<string, LucideIcon> = {
     merged: Merge,
     status_changed: ArrowRightLeft,
     cancelled: Ban,
-    reinstated: Undo2,
+    reinstated: UndoIcon,
     removed: Trash2,
     sent: Send,
     flagged_for_review: ClipboardCheck,
     received: PackageCheck,
-    receipt_undone: Undo2,
+    receipt_undone: UndoIcon,
     voided: Ban,
     warehouse_received: Warehouse,
     warehouse_receipt_updated: Pencil,
-    warehouse_receipt_undone: Undo2,
+    warehouse_receipt_undone: UndoIcon,
     moved_to_warehouse: Warehouse,
     moved_from_showroom: Warehouse,
-    returned_to_showroom: Undo2,
+    returned_to_showroom: UndoIcon,
     generated: CalendarRange,
     regenerated: CalendarRange,
     impersonation_started: LogIn,
     impersonation_stopped: LogOut,
+    customer_changed: ArrowRightLeft,
+    preform_moved_in: ArrowRightLeft,
+    preform_moved_out: ArrowRightLeft,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -135,6 +141,7 @@ const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     stock_item: 'activity.subjects.stock_item',
     maintenance: 'activity.subjects.maintenance',
     weekly_plan: 'activity.subjects.weekly_plan',
+    settings: 'activity.subjects.settings',
     record: 'activity.subjects.record',
 };
 
@@ -221,6 +228,16 @@ const fieldLabels: Record<string, TranslationKey> = {
     sold_preform_id: 'fields.preform',
     stock_item_id: 'showroom_display.stock_item',
     showroom_display_item_id: 'warehouse.stock.display_item',
+    shop_name_ar: 'fields.shop_name_ar',
+    shop_name_en: 'fields.shop_name_en',
+    phones: 'fields.phone',
+    address_ar: 'fields.address_ar',
+    address_en: 'fields.address_en',
+    footer_note: 'fields.footer_note',
+    default_print_language: 'fields.default_print_language',
+    default_delivery_lead_days: 'fields.default_delivery_lead_days',
+    next_preform_number: 'fields.next_preform_number',
+    next_receipt_number: 'fields.next_receipt_number',
 };
 
 /** Full-set prices of a catalog model ("Full set · Retail price"). */
@@ -262,7 +279,7 @@ function isMoneyField(field: string): boolean {
 /** Fields whose values read left to right whatever the language. */
 function isLatinField(field: string): boolean {
     return (
-        ['email', 'phone', 'phone_secondary'].includes(field) ||
+        ['email', 'phone', 'phone_secondary', 'phones'].includes(field) ||
         isMoneyField(field) ||
         dateFields.has(field)
     );
@@ -334,6 +351,7 @@ function presentValue(
         case 'is_active':
             return t(value ? 'status.active' : 'status.inactive');
         case 'locale':
+        case 'default_print_language':
             return nativeLanguageNames[value as Locale] ?? plainText(value);
         case 'role':
             return t(`roles.${value as RoleName}`);
@@ -583,6 +601,7 @@ function useSubjectHref(): (
             case 'role':
                 return can('users.view') ? rolesIndex.url() : null;
             case 'area':
+            case 'settings':
                 return can('settings.manage') ? settingsIndex.url() : null;
             case 'model':
                 return can('models.view')
@@ -683,7 +702,13 @@ function Entry({
                             k={eventKeys[event] ?? 'activity.events.other'}
                             values={{
                                 subject,
-                                from: entry.properties.from ?? '',
+                                from: <bdi>{entry.properties.from}</bdi>,
+                                to: <bdi>{entry.properties.to}</bdi>,
+                                preform: (
+                                    <bdi dir="ltr">
+                                        {entry.properties.preform}
+                                    </bdi>
+                                ),
                             }}
                         />
                     </p>

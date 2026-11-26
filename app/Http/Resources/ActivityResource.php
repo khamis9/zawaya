@@ -16,6 +16,7 @@ use App\Models\StockItem;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use App\Models\SupplierPayment;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\WeeklyPlan;
 use App\Support\Phone;
@@ -31,7 +32,8 @@ use Spatie\Permission\Models\Role;
  * One entry of an activity timeline: who did what, when, and which fields
  * changed (old → new), with ids and phones turned into readable values.
  *
- * Cost prices are left out for viewers without `models.view_cost`.
+ * Cost prices are left out for viewers without `models.view_cost`, catalog
+ * retail and wholesale prices for viewers without `models.view`.
  *
  * @mixin Activity
  */
@@ -52,6 +54,13 @@ class ActivityResource extends JsonResource
     private const array COST_FIELDS = ['set_cost_price', 'cost_price'];
 
     /**
+     * Catalog prices, only shown to users who may see models.
+     *
+     * @var list<string>
+     */
+    private const array PRICE_FIELDS = ['set_retail_price', 'set_wholesale_price', 'retail_price', 'wholesale_price'];
+
+    /**
      * @return array<string, mixed>
      */
     public function toArray(Request $request): array
@@ -65,28 +74,39 @@ class ActivityResource extends JsonResource
             // The administrator who did it while logged in as the causer.
             'impersonated_by' => $this->properties?->get('impersonated_by'),
             'subject' => $this->subjectSummary(),
-            // Context for events without attribute changes (an area merge says what moved).
-            'properties' => (object) ($this->properties?->only(['from', 'customers', 'suppliers', 'note'])->all() ?? []),
-            'changes' => self::visibleChanges($this->resource, self::canSeeCost($request->user())),
+            // Context for events without attribute changes (an area merge or a
+            // preform's change of customer says what moved).
+            'properties' => (object) ($this->properties?->only(['from', 'to', 'preform', 'customers', 'suppliers', 'note'])->all() ?? []),
+            'changes' => self::visibleChanges($this->resource, self::hiddenFields($request->user())),
         ];
     }
 
     /**
-     * Whether an entry only changed things the viewer may not see (cost prices).
+     * Whether the viewer gets nothing of an entry: it is about a payment that
+     * belongs to customer accounts, or it only changed prices they may not see.
      */
     public static function isHiddenFrom(Activity $activity, ?User $viewer): bool
     {
-        if ($activity->event !== 'updated' || self::canSeeCost($viewer)) {
+        if ($activity->subject_type === (new Payment)->getMorphClass() && ! $viewer?->seesCustomerAccounts()) {
+            $payment = $activity->subject;
+
+            return ! $payment instanceof Payment || ! $payment->isShownWithoutAccounts();
+        }
+
+        $hidden = self::hiddenFields($viewer);
+
+        if ($activity->event !== 'updated' || $hidden === []) {
             return false;
         }
 
-        return self::visibleChanges($activity, true) !== [] && self::visibleChanges($activity, false) === [];
+        return self::visibleChanges($activity, []) !== [] && self::visibleChanges($activity, $hidden) === [];
     }
 
     /**
+     * @param  list<string>  $hidden  fields the viewer may not see
      * @return list<array{field: string, piece: string|null, old: mixed, new: mixed}>
      */
-    private static function visibleChanges(Activity $activity, bool $canSeeCost): array
+    private static function visibleChanges(Activity $activity, array $hidden): array
     {
         if ($activity->event === 'created') {
             return [];
@@ -99,7 +119,7 @@ class ActivityResource extends JsonResource
 
         foreach ($new->keys()->merge($old->keys())->unique() as $field) {
             if ($field === 'pieces') {
-                array_push($list, ...self::pieceChanges(Arr::wrap($old->get('pieces')), Arr::wrap($new->get('pieces')), $canSeeCost));
+                array_push($list, ...self::pieceChanges(Arr::wrap($old->get('pieces')), Arr::wrap($new->get('pieces')), $hidden));
 
                 continue;
             }
@@ -110,7 +130,7 @@ class ActivityResource extends JsonResource
                 continue;
             }
 
-            if (! $canSeeCost && in_array($field, self::COST_FIELDS, true)) {
+            if (in_array($field, $hidden, true)) {
                 continue;
             }
 
@@ -131,9 +151,10 @@ class ActivityResource extends JsonResource
      *
      * @param  array<int|string, mixed>  $before
      * @param  array<int|string, mixed>  $after
+     * @param  list<string>  $hidden
      * @return list<array{field: string, piece: string|null, old: mixed, new: mixed}>
      */
-    private static function pieceChanges(array $before, array $after, bool $canSeeCost): array
+    private static function pieceChanges(array $before, array $after, array $hidden): array
     {
         $list = [];
 
@@ -142,7 +163,8 @@ class ActivityResource extends JsonResource
             $new = is_array($after[$id] ?? null) ? $after[$id] : null;
 
             if ($old === null && $new !== null) {
-                $list[] = ['field' => 'piece_added', 'piece' => (string) $new['name'], 'old' => null, 'new' => $new['retail_price'] ?? null];
+                $price = in_array('retail_price', $hidden, true) ? null : ($new['retail_price'] ?? null);
+                $list[] = ['field' => 'piece_added', 'piece' => (string) $new['name'], 'old' => null, 'new' => $price];
 
                 continue;
             }
@@ -154,7 +176,7 @@ class ActivityResource extends JsonResource
             }
 
             foreach (SaveFurnitureModel::pieceFields() as $field) {
-                if (! $canSeeCost && in_array($field, self::COST_FIELDS, true)) {
+                if (in_array($field, $hidden, true)) {
                     continue;
                 }
 
@@ -205,9 +227,15 @@ class ActivityResource extends JsonResource
         return $list;
     }
 
-    private static function canSeeCost(?User $viewer): bool
+    /**
+     * @return list<string>
+     */
+    private static function hiddenFields(?User $viewer): array
     {
-        return (bool) $viewer?->can(PermissionName::ModelsViewCost->value);
+        return [
+            ...($viewer?->can(PermissionName::ModelsViewCost->value) ? [] : self::COST_FIELDS),
+            ...($viewer?->can(PermissionName::ModelsView->value) ? [] : self::PRICE_FIELDS),
+        ];
     }
 
     /**
@@ -242,6 +270,7 @@ class ActivityResource extends JsonResource
             $subject instanceof StockItem => 'stock_item',
             $subject instanceof MaintenanceRequest => 'maintenance',
             $subject instanceof WeeklyPlan => 'weekly_plan',
+            $subject instanceof SystemSetting => 'settings',
             default => 'record',
         };
 
@@ -271,6 +300,11 @@ class ActivityResource extends JsonResource
 
         if (in_array($field, self::PHONE_FIELDS, true) && is_string($value)) {
             return Phone::format($value);
+        }
+
+        // The business phone numbers (system settings).
+        if ($field === 'phones' && is_array($value)) {
+            return $value === [] ? null : implode(' · ', array_map(fn (mixed $phone): string => (string) Phone::format((string) $phone), $value));
         }
 
         if ($field === 'area_id' && is_numeric($value)) {

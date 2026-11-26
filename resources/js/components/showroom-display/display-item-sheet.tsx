@@ -17,6 +17,7 @@ import { Money } from '@/components/money';
 import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { piecesRetailTotal } from '@/lib/catalog';
@@ -105,6 +106,7 @@ function DisplayItemForm({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const { can } = useAuth();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const [progress, setProgress] = useState<number | null>(null);
@@ -400,12 +402,22 @@ function DisplayItemForm({
                                                             </p>
                                                             <p className="text-xs text-muted-foreground">
                                                                 {piece.size_type &&
-                                                                    `${t(`sizes.${piece.size_type}`)} · `}
-                                                                <Money
-                                                                    amount={
-                                                                        piece.retail_price
-                                                                    }
-                                                                />
+                                                                    t(
+                                                                        `sizes.${piece.size_type}`,
+                                                                    )}
+                                                                {can(
+                                                                    'models.view',
+                                                                ) && (
+                                                                    <>
+                                                                        {piece.size_type &&
+                                                                            ' · '}
+                                                                        <Money
+                                                                            amount={
+                                                                                piece.retail_price
+                                                                            }
+                                                                        />
+                                                                    </>
+                                                                )}
                                                             </p>
                                                         </div>
                                                         <div
@@ -477,7 +489,12 @@ function DisplayItemForm({
                         control={form.control}
                         name="price"
                         label={t('fields.display_price')}
-                        description={t('showroom_display.price_hint')}
+                        // The hint is about the suggested catalog price.
+                        description={
+                            can('models.view')
+                                ? t('showroom_display.price_hint')
+                                : undefined
+                        }
                         required
                     />
                     <DateField

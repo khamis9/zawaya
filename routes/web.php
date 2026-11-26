@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RaiseDocumentNumber;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Http\Controllers\Admin\ImpersonationController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\SupplierOrderController;
 use App\Http\Controllers\SupplierPaymentController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\WeeklyPlanController;
+use App\Http\Middleware\ConfirmPasswordForRoleChange;
 use App\Http\Middleware\EnsureLocalEnvironment;
 use App\Http\Middleware\UsePrintLanguage;
 use Illuminate\Http\RedirectResponse;
@@ -286,8 +288,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::get('/', 'index')->permission(PermissionName::UsersView)->name('index');
             Route::post('/', 'store')->permission(PermissionName::UsersCreate)->name('store');
             Route::get('{user}', 'show')->withTrashed()->permission(PermissionName::UsersView)->name('show');
-            Route::put('{user}', 'update')->permission(PermissionName::UsersUpdate)->name('update');
-            Route::put('{user}/password', 'resetPassword')->permission(PermissionName::UsersUpdate)->name('password');
+            // Changing a role or resetting a password asks for the password
+            // first (after the permission check, so a refusal stays a 403).
+            Route::put('{user}', 'update')->permission(PermissionName::UsersUpdate)->middleware(ConfirmPasswordForRoleChange::class)->name('update');
+            Route::put('{user}/password', 'resetPassword')->permission(PermissionName::UsersUpdate)->middleware('password.confirm')->name('password');
             Route::delete('{user}', 'destroy')->permission(PermissionName::UsersDelete)->name('destroy');
             Route::put('{user}/restore', 'restore')->withTrashed()->permission(PermissionName::UsersDelete)->name('restore');
             Route::delete('{user}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
@@ -302,9 +306,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
             ->role(RoleName::Admin)
             ->name('roles.update');
 
-        Route::get('settings', [SettingsController::class, 'index'])
-            ->permission(PermissionName::SettingsManage)
-            ->name('settings.index');
+        Route::controller(SettingsController::class)->prefix('settings')->name('settings.')->group(function () {
+            Route::get('/', 'index')->permission(PermissionName::SettingsManage)->name('index');
+            // Business details, numbering and defaults: administrators only.
+            // (Areas, the other tab, have their own routes above.)
+            Route::put('business', 'updateBusiness')->role(RoleName::Admin)->name('business');
+            Route::put('numbering/{series}', 'updateNumbering')->whereIn('series', array_keys(RaiseDocumentNumber::SERIES))->role(RoleName::Admin)->name('numbering');
+            Route::put('defaults', 'updateDefaults')->role(RoleName::Admin)->name('defaults');
+        });
     });
 
     Route::inertia('styleguide', 'styleguide')

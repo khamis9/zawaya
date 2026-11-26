@@ -228,7 +228,7 @@ function FinishForm({
                 kind === 'postpone'
                     ? z.string().trim().min(1).max(2000)
                     : z.string().trim().max(2000),
-            ...collectedSchema(t, remaining),
+            ...collectedSchema(t, { ...delivery, remaining }),
         }),
         defaultValues: {
             note: '',

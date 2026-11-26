@@ -15,6 +15,10 @@ use Spatie\Permission\Models\Role;
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->admin = User::factory()->withRole(RoleName::Admin)->create(['name' => 'Aya Admin']);
+    // Role changes and password resets ask for the password first. These tests
+    // are about what happens once it is confirmed (SensitiveUserChangesTest
+    // covers the asking).
+    $this->withSession(['auth.password_confirmed_at' => time()]);
 });
 
 /**

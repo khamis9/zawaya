@@ -6,7 +6,6 @@ import {
     History,
     NotebookText,
     Pencil,
-    Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
@@ -26,6 +25,7 @@ import { SupplierOrderSheet } from '@/components/supplier-orders/supplier-order-
 import { SupplierOrderStatusBadge } from '@/components/supplier-orders/supplier-order-status-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { UndoIcon } from '@/components/undo-icon';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { show as customerShow } from '@/routes/customers';
@@ -129,7 +129,7 @@ export default function SupplierOrderShow({
                                         disabled={busy}
                                         onSelect={undoReceipt}
                                     >
-                                        <Undo2 aria-hidden="true" />
+                                        <UndoIcon aria-hidden="true" />
                                         {t('supplier_orders.undo_receipt')}
                                     </DropdownMenuItem>
                                 )}

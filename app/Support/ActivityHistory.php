@@ -40,14 +40,21 @@ class ActivityHistory
     }
 
     /**
-     * A preform's own history together with its payments'.
+     * A preform's own history together with its payments' (without customer
+     * accounts, only the first payment's).
      *
      * @return Collection<int, Activity>
      */
     public static function forPreform(Preform $preform, ?User $viewer = null): Collection
     {
+        // Left out of the query too, so they don't take up the timeline's limit.
+        $payments = $preform->payments()->reorder()
+            ->when($viewer !== null && ! $viewer->seesCustomerAccounts(), fn (Builder $query) => $query->shownWithoutAccounts())
+            ->pluck('id')
+            ->all();
+
         return self::visibleTo(self::query()
-            ->where(function (Builder $query) use ($preform): void {
+            ->where(function (Builder $query) use ($preform, $payments): void {
                 $query->where(fn (Builder $query) => $query
                     ->where('subject_type', $preform->getMorphClass())
                     ->where('subject_id', $preform->getKey()))
@@ -55,7 +62,7 @@ class ActivityHistory
                         ->where('subject_type', (new Payment)->getMorphClass())
                         // A literal id list, not a subquery: with a subquery
                         // Postgres scans the whole activity log.
-                        ->whereIn('subject_id', $preform->payments()->reorder()->pluck('id')->all()));
+                        ->whereIn('subject_id', $payments));
             })
             ->get(), $viewer);
     }

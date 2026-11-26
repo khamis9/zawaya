@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\DisplayStatus;
+use App\Enums\Locale;
 use App\Enums\PermissionName;
 use App\Enums\ProductCategory;
 use App\Enums\WeeklyPlanSection;
@@ -12,6 +13,7 @@ use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\WeeklyPlan;
 use App\Support\CustomerLedger;
@@ -196,6 +198,7 @@ class PrintController extends Controller
                 'customer' => $customer,
                 'account' => CustomerLedger::for($customer),
                 'date' => now(),
+                'business' => $this->businessDetails(),
             ]),
         ], filename: 'statement-customer-'.$customer->id.'-'.today()->toDateString());
     }
@@ -230,6 +233,7 @@ class PrintController extends Controller
                 'supplier' => $supplier,
                 'account' => SupplierLedger::for($supplier),
                 'date' => now(),
+                'business' => $this->businessDetails(),
             ]),
         ], filename: 'statement-supplier-'.$supplier->id.'-'.today()->toDateString());
     }
@@ -342,7 +346,7 @@ class PrintController extends Controller
         $payment->load(['preform.customer.area', 'receiver', 'voider']);
 
         return $this->job(__('print.receipt_title').' '.$payment->receipt_number, [
-            new PrintSheet('print.payment-receipt', ['payment' => $payment]),
+            new PrintSheet('print.payment-receipt', ['payment' => $payment, 'business' => $this->businessDetails()]),
         ], filename: 'receipt-'.$payment->receipt_number, paper: 'a5');
     }
 
@@ -453,7 +457,19 @@ class PrintController extends Controller
     {
         $preform->load(['customer.area', 'seller', 'lines.pieces', 'payments']);
 
-        return new PrintSheet('print.preform', ['preform' => $preform]);
+        return new PrintSheet('print.preform', ['preform' => $preform, 'business' => $this->businessDetails()]);
+    }
+
+    /**
+     * The shop's name, phones, address and footer note, in the print language
+     * (set by UsePrintLanguage), for the documents handed to customers and
+     * suppliers.
+     *
+     * @return array{name: string|null, address: string|null, phones: list<string>, footer: string|null}
+     */
+    private function businessDetails(): array
+    {
+        return SystemSetting::current()->printDetails(Locale::tryFrom(app()->getLocale()) ?? Locale::default());
     }
 
     private function withPhotos(Request $request): bool

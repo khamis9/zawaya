@@ -133,10 +133,11 @@ function StatusForm({
         () =>
             z
                 .object({
+                    // A sale or a move has happened: today at the latest.
                     date:
-                        status === 'removed'
-                            ? pastIsoDate(t('zod.date_future'))
-                            : isoDate(),
+                        status === 'on_display'
+                            ? isoDate()
+                            : pastIsoDate(t('zod.date_future')),
                     customer: z.custom<Customer | null>(),
                     preform: z.custom<PreformOption | null>(),
                 })
@@ -278,7 +279,7 @@ function StatusForm({
                     control={form.control}
                     name="date"
                     label={t(copy[status].date)}
-                    max={status === 'removed' ? todayIsoDate() : undefined}
+                    max={status === 'on_display' ? undefined : todayIsoDate()}
                     required
                 />
             </form>

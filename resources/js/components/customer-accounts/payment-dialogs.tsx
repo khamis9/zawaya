@@ -25,7 +25,6 @@ import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { formatMoney, todayIsoDate } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
-import { pastIsoDate } from '@/lib/zod';
 import {
     refund as refundRoute,
     store as storeRoute,
@@ -33,13 +32,25 @@ import {
     voidMethod as voidRoute,
 } from '@/routes/payments';
 import type { Payment } from '@/types';
-import { PAYMENT_METHODS, amountUpTo, methodOptions } from './payment-fields';
+import {
+    PAYMENT_METHODS,
+    amountUpTo,
+    beforeOrderMessage,
+    methodOptions,
+    paymentDate,
+} from './payment-fields';
+import type { DatedPreform } from './payment-fields';
 
 /** A preform as the payment dialogs need it. */
-export type PayablePreform = {
+export type PayablePreform = DatedPreform & {
     id: number;
-    number: number;
     remaining: string;
+};
+
+/** A cancelled preform and the money it still holds. */
+export type HoldingPreform = DatedPreform & {
+    id: number;
+    held: string;
 };
 
 function PaymentDialog({
@@ -143,12 +154,22 @@ function RecordPaymentForm({
                 preform_id: z.string().min(1),
                 amount: amountUpTo(t, '9999999.99'),
                 method: z.enum(PAYMENT_METHODS),
-                paid_on: pastIsoDate(t('zod.date_future')),
+                paid_on: paymentDate(t),
                 note: z.string().trim().max(2000),
             })
-            // At most what the chosen preform still owes.
+            // At most what the chosen preform still owes, and not dated
+            // before its order.
             .superRefine((data, context) => {
-                const remaining = find(data.preform_id)?.remaining ?? '0';
+                const preform = find(data.preform_id);
+                const remaining = preform?.remaining ?? '0';
+
+                if (preform && data.paid_on < preform.order_date) {
+                    context.addIssue({
+                        code: 'custom',
+                        path: ['paid_on'],
+                        message: beforeOrderMessage(t, preform),
+                    });
+                }
 
                 if (toCents(data.amount) > toCents(remaining)) {
                     context.addIssue({
@@ -247,6 +268,7 @@ function RecordPaymentForm({
                 control={form.control}
                 name="paid_on"
                 label={t('fields.date')}
+                min={chosen?.order_date}
                 max={todayIsoDate()}
                 required
             />
@@ -347,7 +369,7 @@ export function RefundDialog({
     onClose,
 }: {
     /** The cancelled preform and what it holds. */
-    preform: { id: number; number: number; held: string } | null;
+    preform: HoldingPreform | null;
     onClose: () => void;
 }) {
     return (
@@ -361,7 +383,7 @@ function RefundForm({
     preform,
     onClose,
 }: {
-    preform: { id: number; number: number; held: string };
+    preform: HoldingPreform;
     onClose: () => void;
 }) {
     const { t } = useTranslation();
@@ -370,7 +392,7 @@ function RefundForm({
         schema: z.object({
             amount: amountUpTo(t, preform.held),
             method: z.enum(PAYMENT_METHODS),
-            paid_on: pastIsoDate(t('zod.date_future')),
+            paid_on: paymentDate(t, preform),
             note: z.string().trim().max(2000),
         }),
         defaultValues: {
@@ -420,6 +442,7 @@ function RefundForm({
                 control={form.control}
                 name="paid_on"
                 label={t('fields.date')}
+                min={preform.order_date}
                 max={todayIsoDate()}
                 required
             />
@@ -445,7 +468,7 @@ export function TransferDialog({
     targets,
     onClose,
 }: {
-    preform: { id: number; number: number; held: string } | null;
+    preform: HoldingPreform | null;
     /** The customer's other preforms that can take it. */
     targets: PayablePreform[];
     onClose: () => void;
@@ -468,7 +491,7 @@ function TransferForm({
     targets,
     onClose,
 }: {
-    preform: { id: number; number: number; held: string };
+    preform: HoldingPreform;
     targets: PayablePreform[];
     onClose: () => void;
 }) {
@@ -482,12 +505,28 @@ function TransferForm({
           )
         : '';
     const form = useZodForm({
-        schema: z.object({
-            target_preform_id: z.string().min(1),
-            amount: amountUpTo(t, preform.held),
-            paid_on: pastIsoDate(t('zod.date_future')),
-            note: z.string().trim().max(2000),
-        }),
+        schema: z
+            .object({
+                target_preform_id: z.string().min(1),
+                amount: amountUpTo(t, preform.held),
+                paid_on: paymentDate(t, preform),
+                note: z.string().trim().max(2000),
+            })
+            // The move is dated on both preforms.
+            .superRefine((data, context) => {
+                const target = open.find(
+                    (candidate) =>
+                        String(candidate.id) === data.target_preform_id,
+                );
+
+                if (target && data.paid_on < target.order_date) {
+                    context.addIssue({
+                        code: 'custom',
+                        path: ['paid_on'],
+                        message: beforeOrderMessage(t, target),
+                    });
+                }
+            }),
         defaultValues: {
             target_preform_id: first ? String(first.id) : '',
             amount: defaultAmount,
@@ -495,6 +534,15 @@ function TransferForm({
             note: '',
         },
     });
+
+    const chosen = open.find(
+        (target) => String(target.id) === form.watch('target_preform_id'),
+    );
+    // The later of the two order dates.
+    const earliest =
+        chosen && chosen.order_date > preform.order_date
+            ? chosen.order_date
+            : preform.order_date;
 
     const submit = form.handleSubmit((data) => {
         router.post(
@@ -552,6 +600,7 @@ function TransferForm({
                         control={form.control}
                         name="paid_on"
                         label={t('fields.date')}
+                        min={earliest}
                         max={todayIsoDate()}
                         required
                     />

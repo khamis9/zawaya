@@ -10,6 +10,8 @@
 @includeWhen($payment->isVoided(), 'print.partials.watermark', ['text' => __('print.receipt_voided')])
 
 <div class="receipt">
+    @include('print.partials.letterhead')
+
     <header class="receipt-head">
         <img class="brand" src="{{ asset('brand/zawaya-logo-black.svg') }}" alt="{{ config('app.name') }}">
         <div>
@@ -65,4 +67,6 @@
             <td></td>
         </tr>
     </table>
+
+    @include('print.partials.footer-note')
 </div>

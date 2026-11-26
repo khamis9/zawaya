@@ -38,6 +38,9 @@ class TransferPayment
             }
 
             RefundPayment::checkHeld($source, $cents);
+            // The move is dated on both preforms.
+            RecordPayment::ensureNotBeforeOrder($source, $paidOn);
+            RecordPayment::ensureNotBeforeOrder($target, $paidOn);
 
             if ($cents > $target->owedCents()) {
                 throw ValidationException::withMessages(['amount' => __('payments.errors.more_than_target', [

@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRightLeft, BookOpen, HandCoins, Plus, Undo2 } from 'lucide-react';
+import { ArrowRightLeft, BookOpen, HandCoins, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { DateDisplay } from '@/components/date-display';
@@ -7,6 +7,7 @@ import { Money } from '@/components/money';
 import { PrintMenu } from '@/components/print-menu';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { UndoIcon } from '@/components/undo-icon';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatMoney } from '@/lib/format';
@@ -274,7 +275,7 @@ export function AccountView({
                                                     setRefunding(preform)
                                                 }
                                             >
-                                                <Undo2 aria-hidden="true" />
+                                                <UndoIcon aria-hidden="true" />
                                                 {t('payments.refund')}
                                             </Button>
                                             <Button

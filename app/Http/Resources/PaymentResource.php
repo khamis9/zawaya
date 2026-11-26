@@ -7,6 +7,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
+ * One payment row. Receipt numbers are only included for users with
+ * `customer_accounts.view`; which rows such a screen gets is the caller's job.
+ *
  * @mixin Payment
  */
 class PaymentResource extends JsonResource
@@ -16,6 +19,8 @@ class PaymentResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $seesAccounts = (bool) $request->user()?->seesCustomerAccounts();
+
         return [
             'id' => $this->id,
             'kind' => $this->kind->value,
@@ -24,8 +29,8 @@ class PaymentResource extends JsonResource
             'paid_on' => $this->paid_on->toDateString(),
             'received_by' => $this->whenLoaded('receiver', fn () => $this->receiver === null ? null : ['id' => $this->receiver->id, 'name' => $this->receiver->name]),
             'note' => $this->note,
-            'receipt_number' => $this->receipt_number,
-            'has_receipt' => $this->hasPrintableReceipt(),
+            'receipt_number' => $this->when($seesAccounts, fn () => $this->receipt_number),
+            'has_receipt' => $seesAccounts && $this->hasPrintableReceipt(),
             'voided_at' => $this->voided_at?->toIso8601String(),
             'voided_by' => $this->whenLoaded('voider', fn () => $this->voider === null ? null : ['id' => $this->voider->id, 'name' => $this->voider->name]),
             'void_reason' => $this->void_reason,

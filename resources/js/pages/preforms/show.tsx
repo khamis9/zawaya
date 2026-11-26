@@ -15,7 +15,6 @@ import {
     RotateCcw,
     Send,
     Sparkles,
-    Undo2,
     Wallet,
     Warehouse,
     Wrench,
@@ -54,6 +53,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { UndoIcon } from '@/components/undo-icon';
 import { ReceiveDialog } from '@/components/warehouse/receive-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
@@ -343,7 +343,14 @@ function PaymentsTab({
         preform.deleted_at === null &&
         toCents(preform.held) > 0 &&
         can('customer_accounts.update');
-    const held = { id: preform.id, number: preform.number, held: preform.held };
+    const held = {
+        id: preform.id,
+        number: preform.number,
+        order_date: preform.order_date,
+        held: preform.held ?? '0.00',
+    };
+    // Without customer accounts the server sends the first payment only.
+    const allPayments = can('customer_accounts.view');
 
     return (
         <section className="space-y-4 rounded-xl border bg-card p-5 shadow-soft sm:p-6">
@@ -359,14 +366,14 @@ function PaymentsTab({
                         <>
                             <p className="w-full text-sm font-medium text-warning">
                                 {t('customer_accounts.paid_on_cancelled', {
-                                    amount: formatMoney(preform.held),
+                                    amount: formatMoney(held.held),
                                 })}
                             </p>
                             <Button
                                 variant="outline"
                                 onClick={() => setRefunding(true)}
                             >
-                                <Undo2 aria-hidden="true" />
+                                <UndoIcon aria-hidden="true" />
                                 {t('payments.refund')}
                             </Button>
                             <Button
@@ -381,7 +388,18 @@ function PaymentsTab({
                 </div>
             )}
 
-            <PaymentsList payments={payments} />
+            {!allPayments && (
+                <p className="text-sm text-muted-foreground">
+                    {t('preforms.first_payment_only')}
+                </p>
+            )}
+
+            <PaymentsList
+                payments={payments}
+                emptyTitle={
+                    allPayments ? undefined : t('preforms.no_first_payment')
+                }
+            />
 
             <RecordPaymentDialog
                 open={recording}
@@ -390,6 +408,7 @@ function PaymentsTab({
                     {
                         id: preform.id,
                         number: preform.number,
+                        order_date: preform.order_date,
                         remaining: preform.remaining,
                     },
                 ]}
@@ -403,6 +422,7 @@ function PaymentsTab({
                 targets={transferTargets.map((target) => ({
                     id: target.id,
                     number: target.number,
+                    order_date: target.order_date,
                     remaining: target.remaining,
                 }))}
                 onClose={() => setMoving(false)}
@@ -616,7 +636,7 @@ export default function PreformShow({
                                         variant="outline"
                                         onClick={() => setReinstating(true)}
                                     >
-                                        <Undo2 aria-hidden="true" />
+                                        <UndoIcon aria-hidden="true" />
                                         {t('preforms.cancellation.restore')}
                                     </Button>
                                 )}
@@ -657,7 +677,7 @@ export default function PreformShow({
                                                 )
                                             }
                                         >
-                                            <Undo2 aria-hidden="true" />
+                                            <UndoIcon aria-hidden="true" />
                                             {t('warehouse.receive.undo')}
                                         </DropdownMenuItem>
                                     </>

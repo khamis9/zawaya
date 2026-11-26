@@ -1,148 +1,79 @@
-import { Head, router } from '@inertiajs/react';
-import {
-    MapPin,
-    Merge,
-    MoreHorizontal,
-    Pencil,
-    Plus,
-    Trash2,
-} from 'lucide-react';
-import { useMemo, useState } from 'react';
-import {
-    AreaNameDialog,
-    MergeAreaDialog,
-} from '@/components/areas/area-dialogs';
-import { ConfirmDialog } from '@/components/confirm-dialog';
-import { DataTable } from '@/components/data-table/data-table';
-import { createDataTableColumnHelper } from '@/components/data-table/features';
+import { Head } from '@inertiajs/react';
+import { Building2, Hash, MapPin, SlidersHorizontal } from 'lucide-react';
+import { AreasTab } from '@/components/areas/areas-tab';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { RecordTabs } from '@/components/record-tabs';
+import type { RecordTab } from '@/components/record-tabs';
+import { BusinessDetailsForm } from '@/components/system-settings/business-details-form';
+import { DefaultsForm } from '@/components/system-settings/defaults-form';
+import { NumberingForm } from '@/components/system-settings/numbering-form';
 import { useTranslation } from '@/hooks/use-translation';
-import { formatNumber } from '@/lib/format';
-import { destroy } from '@/routes/areas';
-import type { Area } from '@/types';
+import type { Area, SystemSettings } from '@/types';
 
 type SettingsIndexProps = {
     areas: Area[];
+    /** Null for someone who isn't an administrator: they get the areas only. */
+    settings: SystemSettings | null;
+    /** The number the next document of each series gets. */
+    numbering: { preforms: number; receipts: number } | null;
 };
 
-type AreaAction = { type: 'rename' | 'merge' | 'delete'; area: Area } | null;
-
-const column = createDataTableColumnHelper<Area>();
-
-function usageOf(area: Area): number {
-    return (area.customers_count ?? 0) + (area.suppliers_count ?? 0);
-}
-
-export default function SettingsIndex({ areas }: SettingsIndexProps) {
+export default function SettingsIndex({
+    areas,
+    settings,
+    numbering,
+}: SettingsIndexProps) {
     const { t } = useTranslation();
-    const [adding, setAdding] = useState(false);
-    const [action, setAction] = useState<AreaAction>(null);
 
-    const columns = useMemo(
-        () =>
-            column.columns([
-                column.accessor('name', {
-                    header: t('fields.area_name'),
-                    cell: ({ row }) => (
-                        <span className="flex items-center gap-2">
-                            <span className="font-medium text-foreground">
-                                {row.original.name}
-                            </span>
-                            {usageOf(row.original) === 0 && (
-                                <Badge variant="neutral">
-                                    {t('areas.unused')}
-                                </Badge>
-                            )}
-                        </span>
-                    ),
-                }),
-                column.accessor((area) => area.customers_count ?? 0, {
-                    id: 'customers',
-                    header: t('areas.usage_customers'),
-                    cell: ({ getValue }) => formatNumber(getValue()),
-                    meta: { align: 'end' },
-                }),
-                column.accessor((area) => area.suppliers_count ?? 0, {
-                    id: 'suppliers',
-                    header: t('areas.usage_suppliers'),
-                    cell: ({ getValue }) => formatNumber(getValue()),
-                    meta: { align: 'end', hideBelow: 'sm' },
-                }),
-                column.display({
-                    id: 'actions',
-                    header: () => (
-                        <span className="sr-only">{t('common.actions')}</span>
-                    ),
-                    cell: ({ row }) => {
-                        const area = row.original;
-                        const inUse = usageOf(area) > 0;
-
-                        return (
-                            <DropdownMenu modal={false}>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon-sm">
-                                        <MoreHorizontal aria-hidden="true" />
-                                        <span className="sr-only">
-                                            {t('common.actions_for', {
-                                                name: area.name,
-                                            })}
-                                        </span>
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent
-                                    align="end"
-                                    className="min-w-44"
-                                >
-                                    <DropdownMenuItem
-                                        onSelect={() =>
-                                            setAction({ type: 'rename', area })
-                                        }
-                                    >
-                                        <Pencil aria-hidden="true" />
-                                        {t('areas.rename')}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        disabled={areas.length < 2}
-                                        onSelect={() =>
-                                            setAction({ type: 'merge', area })
-                                        }
-                                    >
-                                        <Merge aria-hidden="true" />
-                                        {t('areas.merge')}
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem
-                                        variant="destructive"
-                                        disabled={inUse}
-                                        onSelect={() =>
-                                            setAction({ type: 'delete', area })
-                                        }
-                                    >
-                                        <Trash2 aria-hidden="true" />
-                                        {t('common.delete')}
-                                    </DropdownMenuItem>
-                                    {inUse && (
-                                        <p className="max-w-56 px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">
-                                            {t('areas.in_use_hint')}
-                                        </p>
-                                    )}
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        );
-                    },
-                    meta: { align: 'end', className: 'w-14' },
-                }),
-            ]),
-        [areas.length, t],
-    );
+    const tabs: RecordTab[] = [
+        {
+            value: 'areas',
+            label: t('modules.areas.title'),
+            icon: MapPin,
+            content: <AreasTab areas={areas} />,
+        },
+        ...(settings && numbering
+            ? [
+                  {
+                      value: 'business',
+                      label: t('system_settings.tabs.business'),
+                      icon: Building2,
+                      content: (
+                          // Remounted after a save, to show the saved form of
+                          // each value (phone numbers are tidied up).
+                          <BusinessDetailsForm
+                              key={JSON.stringify(settings)}
+                              settings={settings}
+                          />
+                      ),
+                  },
+                  {
+                      value: 'numbering',
+                      label: t('system_settings.tabs.numbering'),
+                      icon: Hash,
+                      content: (
+                          <div className="space-y-6">
+                              <NumberingForm
+                                  series="preforms"
+                                  next={numbering.preforms}
+                              />
+                              <NumberingForm
+                                  series="receipts"
+                                  next={numbering.receipts}
+                              />
+                          </div>
+                      ),
+                  },
+                  {
+                      value: 'defaults',
+                      label: t('system_settings.tabs.defaults'),
+                      icon: SlidersHorizontal,
+                      content: <DefaultsForm settings={settings} />,
+                  },
+              ]
+            : []),
+    ];
 
     return (
         <>
@@ -151,80 +82,13 @@ export default function SettingsIndex({ areas }: SettingsIndexProps) {
             <PageContainer>
                 <PageHeader
                     title={t('modules.settings.title')}
-                    description={t('modules.settings.description')}
+                    description={
+                        settings ? t('modules.settings.description') : undefined
+                    }
                 />
 
-                <section aria-labelledby="settings-areas" className="space-y-4">
-                    <h2
-                        id="settings-areas"
-                        className="flex items-center gap-2 text-base font-semibold"
-                    >
-                        <MapPin
-                            aria-hidden="true"
-                            className="size-4 text-caramel-ink"
-                        />
-                        {t('modules.areas.title')}
-                    </h2>
-                    <p className="max-w-2xl text-sm text-muted-foreground">
-                        {t('areas.description')}
-                    </p>
-                    <DataTable
-                        columns={columns}
-                        data={areas}
-                        label={t('modules.areas.title')}
-                        searchPlaceholder={t('areas.search_placeholder')}
-                        pageSize={25}
-                        getRowId={(area) => String(area.id)}
-                        emptyIcon={MapPin}
-                        toolbar={
-                            <Button onClick={() => setAdding(true)}>
-                                <Plus aria-hidden="true" />
-                                {t('areas.new')}
-                            </Button>
-                        }
-                    />
-                </section>
+                <RecordTabs label={t('modules.settings.title')} tabs={tabs} />
             </PageContainer>
-
-            <AreaNameDialog open={adding} onOpenChange={setAdding} />
-            <AreaNameDialog
-                area={action?.type === 'rename' ? action.area : null}
-                open={action?.type === 'rename'}
-                onOpenChange={(open) => !open && setAction(null)}
-            />
-            {action?.type === 'merge' && (
-                <MergeAreaDialog
-                    area={action.area}
-                    areas={areas}
-                    open
-                    onOpenChange={(open) => !open && setAction(null)}
-                />
-            )}
-            <ConfirmDialog
-                open={action?.type === 'delete'}
-                onOpenChange={(open) => !open && setAction(null)}
-                title={t('areas.delete_title', {
-                    name: action?.area.name ?? '',
-                })}
-                description={t('areas.delete_description')}
-                confirmLabel={t('common.delete')}
-                variant="destructive"
-                onConfirm={() =>
-                    new Promise<void>((resolve) => {
-                        if (!action) {
-                            resolve();
-
-                            return;
-                        }
-
-                        router.delete(destroy.url(action.area.id), {
-                            preserveScroll: true,
-                            preserveState: true,
-                            onFinish: () => resolve(),
-                        });
-                    })
-                }
-            />
         </>
     );
 }

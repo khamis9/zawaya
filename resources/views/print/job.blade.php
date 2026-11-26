@@ -25,7 +25,7 @@
     <body>
         <nav class="toolbar" style="--toolbar-zoom: {{ $paper === 'a5' ? 1.5 : ($orientation === 'landscape' ? 2.75 : 2) }}">
             <button type="button" id="print-now">{{ __('print.action') }}</button>
-            <a href="{{ request()->fullUrlWithQuery(['lang' => $locale === 'ar' ? 'en' : null]) }}">
+            <a href="{{ request()->fullUrlWithQuery(['lang' => $locale === 'ar' ? 'en' : 'ar']) }}">
                 {{ $locale === 'ar' ? __('print.language_en') : __('print.language_ar') }}
             </a>
             @if ($photosOption)

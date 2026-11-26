@@ -12,7 +12,7 @@
  * overlapping, no Users & roles), adds a living-room production
  * order with pieces without a size and prints it on one page without the
  * banner, returns, checks the timeline names both people, resets the password
- * with another typed one, signs in with it, switches on the "Password last
+ * with another typed one (confirming their own), signs in with it, switches on the "Password last
  * changed" column and saves a living-room model whose piece has no size. A run
  * that gets to the end archives the employee, removes what else it added and
  * leaves the admin in English. Exits non-zero when anything fails.
@@ -527,7 +527,20 @@ try {
         'إعادة تعيين كلمة المرور',
         '[role=dialog] button[type=submit]',
     );
-    await pause(1500);
+    // The administrator's own password is asked for first, over the form.
+    const confirm = await page.waitForSelector(
+        '[data-test=confirm-password-dialog] input',
+        { timeout: 10000 },
+    );
+    await pause(400);
+    await shot(page, '8-confirm-password');
+    await confirm.type(password);
+    await page.keyboard.press('Enter');
+    await pause(2000);
+    check(
+        (await page.$('[role=dialog][data-state=open]')) === null,
+        'reset: confirmed with the own password, then saved',
+    );
     await go(page, userPath);
     // The date and "by" sit in separate boxes: read them as one line.
     const reset = (await bodyText(page)).replace(/\s+/g, ' ');

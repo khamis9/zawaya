@@ -121,7 +121,8 @@ export function PaymentsList({
                                             })}
                                         </>
                                     )}
-                                    {payment.receipt_number !== null && (
+                                    {typeof payment.receipt_number ===
+                                        'number' && (
                                         <>
                                             {' · '}
                                             <span className="tabular">

@@ -13,14 +13,15 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 use NotificationChannels\WebPush\HasPushSubscriptions;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 use Spatie\Permission\Models\Role;
@@ -154,61 +155,69 @@ class User extends Authenticatable implements HasLocalePreference
     }
 
     /**
-     * @return HasMany<Customer, $this>
+     * Every column that names a user. A test compares this list with the
+     * database's foreign keys, so a new one can't be forgotten.
+     *
+     * @var array<string, list<string>>
      */
-    public function createdCustomers(): HasMany
-    {
-        return $this->hasMany(Customer::class, 'created_by');
-    }
+    public const array LINKED_COLUMNS = [
+        'customers' => ['created_by'],
+        'suppliers' => ['created_by'],
+        'furniture_models' => ['created_by'],
+        'showroom_display_items' => ['created_by'],
+        'preforms' => ['seller_id', 'created_by', 'cancelled_by', 'warehouse_received_by'],
+        'payments' => ['received_by', 'voided_by'],
+        'production_orders' => ['sent_by', 'created_by'],
+        'supplier_orders' => ['created_by', 'cancelled_by'],
+        'supplier_payments' => ['paid_by', 'voided_by'],
+        'stock_items' => ['created_by'],
+        'maintenance_requests' => ['created_by'],
+        'weekly_plans' => ['generated_by'],
+        'users' => ['password_changed_by'],
+    ];
 
     /**
-     * @return HasMany<Supplier, $this>
-     */
-    public function createdSuppliers(): HasMany
-    {
-        return $this->hasMany(Supplier::class, 'created_by');
-    }
-
-    /**
-     * @return HasMany<Preform, $this>
-     */
-    public function createdPreforms(): HasMany
-    {
-        return $this->hasMany(Preform::class, 'created_by');
-    }
-
-    /**
-     * @return HasMany<Preform, $this>
-     */
-    public function soldPreforms(): HasMany
-    {
-        return $this->hasMany(Preform::class, 'seller_id');
-    }
-
-    /**
-     * @return HasMany<Payment, $this>
-     */
-    public function receivedPayments(): HasMany
-    {
-        return $this->hasMany(Payment::class, 'received_by');
-    }
-
-    /**
-     * Whether business records were created by this user, which rules out
-     * permanent deletion (deactivate or archive the account instead).
+     * Whether anything records what this user did, which rules out permanent
+     * deletion (deactivate or archive the account instead): activity they
+     * caused, or a record that names them. What others did to the account
+     * itself (creating, editing or archiving it) doesn't count, otherwise no
+     * account could ever be deleted. Signing in leaves no record either.
      */
     public function hasLinkedData(): bool
     {
-        return $this->createdCustomers()->withTrashed()->exists()
-            || $this->createdSuppliers()->withTrashed()->exists()
-            || $this->createdPreforms()->withTrashed()->exists()
-            || $this->soldPreforms()->withTrashed()->exists()
-            || $this->receivedPayments()->exists()
-            // Money records name who voided, paid or cancelled them; the
-            // database refuses to lose that (restrict foreign keys).
-            || DB::table('payments')->where('voided_by', $this->id)->exists()
-            || DB::table('supplier_payments')->where('paid_by', $this->id)->orWhere('voided_by', $this->id)->exists()
-            || DB::table('supplier_orders')->where('cancelled_by', $this->id)->exists();
+        // An administrator working through "Log in as" always has their own
+        // "impersonation started" entry, so causers cover that too.
+        if (Activity::query()->causedBy($this)->exists()) {
+            return true;
+        }
+
+        foreach (self::LINKED_COLUMNS as $table => $columns) {
+            $linked = DB::table($table)
+                ->where(function (QueryBuilder $query) use ($columns): void {
+                    foreach ($columns as $column) {
+                        $query->orWhere($column, $this->id);
+                    }
+                })
+                // Setting one's own password links the account to itself only.
+                ->when($table === 'users', fn (QueryBuilder $query) => $query->where('id', '!=', $this->id))
+                ->exists();
+
+            if ($linked) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether this user sees every payment of a preform, with receipt numbers.
+     * Everyone else with `preforms.view` sees the first payment and the paid and
+     * remaining totals.
+     */
+    public function seesCustomerAccounts(): bool
+    {
+        return $this->can(PermissionName::CustomerAccountsView->value);
     }
 
     /**

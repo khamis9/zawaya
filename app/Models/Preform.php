@@ -262,6 +262,31 @@ class Preform extends Model
         return $this;
     }
 
+    /**
+     * Whether money was ever moved onto or off this preform (voided moves
+     * too). Such a preform keeps its customer.
+     */
+    public function hasTransfers(): bool
+    {
+        return $this->payments()
+            ->whereIn('kind', [PaymentKind::TransferOut, PaymentKind::TransferIn])
+            ->exists();
+    }
+
+    /**
+     * Whether a payment already on record (the first payment aside, which is
+     * always dated the order date) was made before the given day, so the order
+     * date can't move past it.
+     */
+    public function hasPaymentDatedBefore(string $date): bool
+    {
+        return $this->payments()
+            ->counted()
+            ->where('kind', '!=', PaymentKind::FirstPayment)
+            ->whereDate('paid_on', '<', $date)
+            ->exists();
+    }
+
     public function isInWarehouse(): bool
     {
         return $this->warehouse_received_on !== null;

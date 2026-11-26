@@ -30,7 +30,6 @@ class ShowroomDisplayItemResource extends JsonResource
                 'id' => $this->furnitureModel->id,
                 'name' => $this->furnitureModel->name,
                 'category' => $this->furnitureModel->category->value,
-                'set_retail_price' => $this->furnitureModel->set_retail_price,
                 'archived' => $this->furnitureModel->trashed(),
             ]),
             'furniture_model_id' => $this->furniture_model_id,

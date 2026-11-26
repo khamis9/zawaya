@@ -24,6 +24,7 @@ class RefundPayment
             $cents = Money::toCents($amount);
 
             self::checkHeld($locked, $cents);
+            RecordPayment::ensureNotBeforeOrder($locked, $paidOn);
 
             return $locked->payments()->create([
                 'customer_id' => $locked->customer_id,

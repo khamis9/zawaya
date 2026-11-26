@@ -5,7 +5,6 @@ import {
     MapPin,
     MoreHorizontal,
     PackageMinus,
-    Undo2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { DateDisplay } from '@/components/date-display';
@@ -18,6 +17,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { UndoIcon } from '@/components/undo-icon';
 import { ReturnToShowroomDialog } from '@/components/warehouse/return-to-showroom-dialog';
 import { StockStatusBadge } from '@/components/warehouse/stock-status-badge';
 import { StockStatusDialog } from '@/components/warehouse/stock-status-dialog';
@@ -78,7 +78,7 @@ export function useStockStatusActions(item: StockItem) {
                       key="return"
                       onSelect={() => setReturning(true)}
                   >
-                      <Undo2 aria-hidden="true" className="rtl:-scale-x-100" />
+                      <UndoIcon aria-hidden="true" />
                       {t('warehouse.stock.return_to_showroom')}
                   </DropdownMenuItem>
               ),

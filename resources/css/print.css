@@ -227,6 +227,47 @@ table {
     font-weight: 400;
 }
 
+/* The business details of Administration › Settings: a compact letterhead and
+   a footer note on preforms, receipts and statements. Nothing is drawn while
+   they are empty. */
+.letterhead {
+    margin-block-end: 2.5mm;
+    padding-block-end: 1.5mm;
+    border-block-end: var(--line);
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.letterhead-name {
+    font-size: 11.5pt;
+    font-weight: 700;
+}
+
+.letterhead-contact {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 4mm;
+    justify-content: center;
+    font-size: 8.5pt;
+}
+
+.footer-note {
+    margin-block-start: 2mm;
+    font-size: 8.5pt;
+    line-height: 1.3;
+    text-align: center;
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+    break-before: avoid;
+}
+
+/* The receipt spaces its parts itself. */
+.receipt .letterhead,
+.receipt .footer-note {
+    margin: 0;
+}
+
 /* Preform */
 .preform-head {
     display: grid;

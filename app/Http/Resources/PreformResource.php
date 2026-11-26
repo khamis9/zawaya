@@ -35,8 +35,9 @@ class PreformResource extends JsonResource
             'total' => $this->total,
             'paid' => $this->paidAmount(),
             'remaining' => $this->remainingAmount(),
-            // Paid on a cancelled preform and not yet refunded or moved.
-            'held' => $this->heldAmount(),
+            // Paid on a cancelled preform and not yet refunded or moved: part
+            // of customer accounts, so absent for everyone else.
+            'held' => $this->when((bool) $request->user()?->seesCustomerAccounts(), fn () => $this->heldAmount()),
             // Goods received in the warehouse (a stamp the warehouse team sets).
             'warehouse_received_on' => $this->warehouse_received_on?->toDateString(),
             'warehouse_note' => $this->warehouse_note,

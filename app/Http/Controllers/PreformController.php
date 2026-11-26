@@ -23,6 +23,7 @@ use App\Models\Area;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
 use App\Models\Preform;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\ActivityHistory;
 use App\Support\TableQuery;
@@ -118,6 +119,8 @@ class PreformController extends Controller
         return Inertia::render('preforms/form', [
             'preform' => null,
             'first_payment' => null,
+            // Prefills the delivery date of a new preform; 0 for none.
+            'delivery_lead_days' => SystemSetting::current()->default_delivery_lead_days,
             'line_models' => (object) [],
             'sellers' => $this->sellerOptions(null),
             'customer' => $customer === null ? null : new CustomerResource($customer),
@@ -152,7 +155,12 @@ class PreformController extends Controller
                 'payments',
                 'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media']),
             ])),
-            'payments' => fn () => PaymentResource::collection($preform->payments()->with(['receiver', 'voider', 'related.preform', 'preform'])->get()),
+            // Without customer accounts: the first payment only (the paid and
+            // remaining totals come with the preform).
+            'payments' => fn () => PaymentResource::collection($preform->payments()
+                ->when(! $user?->seesCustomerAccounts(), fn (Builder $payments) => $payments->shownWithoutAccounts())
+                ->with(['receiver', 'voider', 'related.preform', 'preform'])
+                ->get()),
             // Where money held on a cancelled preform can be moved.
             'transfer_targets' => fn () => $preform->heldCents() > 0 && $user?->can(PermissionName::CustomerAccountsUpdate->value)
                 ? PreformResource::collection(Preform::query()->where('customer_id', $preform->customer_id)->whereKeyNot($preform->id)->where('status', '!=', PreformStatus::Cancelled)->withPaid()->orderBy('order_date')->get())

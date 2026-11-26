@@ -1,12 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import {
-    Camera,
-    ImagePlus,
-    Images,
-    RefreshCw,
-    Trash2,
-    Undo2,
-} from 'lucide-react';
+import { Camera, ImagePlus, Images, RefreshCw, Trash2 } from 'lucide-react';
 import type { DragEvent, ReactNode } from 'react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Control, FieldPath, FieldValues } from 'react-hook-form';
@@ -20,6 +13,7 @@ import {
     FieldLabel,
 } from '@/components/ui/field';
 import { Spinner } from '@/components/ui/spinner';
+import { UndoIcon } from '@/components/undo-icon';
 import { useTranslation } from '@/hooks/use-translation';
 import { isAcceptedImage, megabytes, prepareImage } from '@/lib/image-compress';
 import { cn } from '@/lib/utils';
@@ -310,7 +304,7 @@ export function ImageField<TValues extends FieldValues>({
                                             }
                                             className="touch-hitbox inline-flex items-center gap-1 font-medium text-caramel-ink underline-offset-4 hover:underline"
                                         >
-                                            <Undo2
+                                            <UndoIcon
                                                 aria-hidden="true"
                                                 className="size-3.5"
                                             />

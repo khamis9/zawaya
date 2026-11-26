@@ -42,6 +42,8 @@ type UserShowProps = {
     user: ManagedUser;
     permissions: Permission[];
     password_rules: PasswordRules;
+    /** An administrator may delete this archived account for good. */
+    can_purge: boolean;
     activity?: ActivityEntry[];
 };
 
@@ -49,10 +51,11 @@ export default function UserShow({
     user,
     permissions,
     password_rules: passwordRules,
+    can_purge: canPurge,
     activity,
 }: UserShowProps) {
     const { t } = useTranslation();
-    const { can, hasRole } = useAuth();
+    const { can } = useAuth();
     const [editing, setEditing] = useState(false);
     const [resetting, setResetting] = useState(false);
     const [impersonating, setImpersonating] = useState(false);
@@ -122,9 +125,7 @@ export default function UserShow({
                                     canDelete ? restore(user.id) : undefined
                                 }
                                 purge={
-                                    hasRole('admin')
-                                        ? forceDelete(user.id)
-                                        : undefined
+                                    canPurge ? forceDelete(user.id) : undefined
                                 }
                                 purgeDescription={t('users.delete_description')}
                             >

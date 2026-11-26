@@ -41,6 +41,9 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Remember me" keeps a device signed in for 30 days (minutes).
+            // Laravel's own default is 400 days.
+            'remember' => 60 * 24 * 30,
         ],
     ],
 
