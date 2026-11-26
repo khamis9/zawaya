@@ -6,6 +6,7 @@ use App\Enums\PermissionName;
 use App\Enums\WeeklyPlanSection;
 use App\Models\User;
 use App\Models\WeeklyPlan;
+use Illuminate\Support\Arr;
 
 /**
  * The only way a weekly plan leaves the server (page, print, PDF): the snapshot
@@ -39,6 +40,7 @@ final class WeeklyPlanView
                 WeeklyPlanSection::Factory => self::factory($content, $viewer),
                 WeeklyPlanSection::Deliveries => self::deliveries($content, $viewer),
                 WeeklyPlanSection::Money => self::money($content, $viewer),
+                WeeklyPlanSection::Warehouse => self::warehouse($content, $viewer),
                 default => $content,
             };
         }
@@ -49,6 +51,24 @@ final class WeeklyPlanView
             'generated_at' => $plan->generated_at->toIso8601String(),
             'sections' => $sections,
         ];
+    }
+
+    /**
+     * The factory has no preform pages, so its view carries no preform ids.
+     *
+     * @param  array<string, mixed>  $content
+     * @return array<string, mixed>
+     */
+    private static function warehouse(array $content, User $viewer): array
+    {
+        if (! $viewer->seesFactoryViewOnly()) {
+            return $content;
+        }
+
+        /** @var list<array<string, mixed>> $orders */
+        $orders = $content['orders'] ?? [];
+
+        return [...$content, 'orders' => array_map(fn (array $order): array => Arr::except($order, ['preform_id']), $orders)];
     }
 
     /**

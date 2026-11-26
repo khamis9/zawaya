@@ -120,7 +120,8 @@ export type PlanMaintenance = {
 };
 
 export type PlanWarehouseOrder = {
-    preform_id: number;
+    /** Absent in the factory's view, which has no preform pages. */
+    preform_id?: number;
     number: number;
     customer: string;
     area: string | null;

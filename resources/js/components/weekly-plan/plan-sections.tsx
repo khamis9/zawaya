@@ -556,7 +556,7 @@ export function WarehouseSection({
                 <ul>
                     {content.orders.map((order) => (
                         <PlanRow
-                            key={order.preform_id}
+                            key={order.number}
                             className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]"
                         >
                             <div className="min-w-0 space-y-1">

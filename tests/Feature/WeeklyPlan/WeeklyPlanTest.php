@@ -165,6 +165,18 @@ describe('what each role sees', function () {
                 && ! str_contains((string) json_encode($shown), '1500')));
     });
 
+    test('the factory gets no preform ids anywhere in the plan, warehouse included', function () {
+        $this->actingAs(planUser(RoleName::Factory))
+            ->get(route('weekly-plan.index', ['week' => '2026-11-30']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('plan.sections.warehouse.orders.0.number')
+                ->where('plan.sections', fn ($shown) => ! str_contains((string) json_encode($shown), 'preform_id')));
+
+        $this->actingAs(planUser(RoleName::Sales))
+            ->get(route('weekly-plan.index', ['week' => '2026-11-30']))
+            ->assertInertia(fn (Assert $page) => $page->has('plan.sections.warehouse.orders.0.preform_id'));
+    });
+
     test('the showroom sees drafts and the amount to collect', function () {
         $this->actingAs(planUser(RoleName::Sales))
             ->get(route('weekly-plan.index', ['week' => '2026-11-30']))
