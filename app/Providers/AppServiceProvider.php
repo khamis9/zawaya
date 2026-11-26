@@ -6,6 +6,7 @@ use App\Enums\RoleName;
 use App\Enums\WeeklyPlanSection;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,19 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // `php artisan serve` hands PHP only a short list of environment
+        // variables. On Windows, Chromium (PDF rendering) then has no temp or
+        // profile folder and fails while streaming the PDF ("IO.read: Read
+        // failed"). Development only: production runs PHP-FPM.
+        ServeCommand::$passthroughVariables = [
+            ...ServeCommand::$passthroughVariables,
+            'TEMP',
+            'TMP',
+            'USERPROFILE',
+            'LOCALAPPDATA',
+            'APPDATA',
+            'PUPPETEER_CACHE_DIR',
+        ];
     }
 
     /**
