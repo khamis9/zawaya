@@ -139,24 +139,26 @@ class PreformController extends Controller
 
         abort_if($preform->trashed() && ! $user?->can(PermissionName::PreformsDelete->value), 404);
 
-        $preform->load([
-            'customer.area',
-            'seller',
-            'creator',
-            'canceller',
-            'warehouseReceiver',
-            'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media']),
-        ]);
-
+        // Closures, so a partial reload of the deferred tabs doesn't rebuild
+        // the preform and its payments the page already has.
         return Inertia::render('preforms/show', [
-            'preform' => new PreformResource($preform),
-            'payments' => PaymentResource::collection($preform->payments()->with(['receiver', 'voider', 'related.preform', 'preform'])->get()),
+            'preform' => fn () => new PreformResource($preform->load([
+                'customer.area',
+                'seller',
+                'creator',
+                'canceller',
+                'warehouseReceiver',
+                // Paid, remaining and held read these once instead of three queries.
+                'payments',
+                'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media']),
+            ])),
+            'payments' => fn () => PaymentResource::collection($preform->payments()->with(['receiver', 'voider', 'related.preform', 'preform'])->get()),
             // Where money held on a cancelled preform can be moved.
             'transfer_targets' => fn () => $preform->heldCents() > 0 && $user?->can(PermissionName::CustomerAccountsUpdate->value)
                 ? PreformResource::collection(Preform::query()->where('customer_id', $preform->customer_id)->whereKeyNot($preform->id)->where('status', '!=', PreformStatus::Cancelled)->withPaid()->orderBy('order_date')->get())
                 : [],
             'production_orders' => Inertia::defer(fn () => $user?->can(PermissionName::ProductionOrdersView->value)
-                ? ProductionOrderResource::collection($preform->productionOrders()->with(['items', 'line.pieces', 'preform.customer.area'])->latest('id')->get())
+                ? ProductionOrderResource::collection($preform->productionOrders()->with(['items.media', 'line.pieces', 'preform.customer.area'])->latest('id')->get())
                 : []),
             // Goods ordered from outside suppliers: status and dates only, never prices.
             'supplier_orders' => Inertia::defer(fn () => PreformSupplierOrderResource::collection(

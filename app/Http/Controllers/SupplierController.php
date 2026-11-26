@@ -67,9 +67,10 @@ class SupplierController extends Controller
         $seesOrders = (bool) $user?->can(PermissionName::SupplierOrdersView->value);
 
         return Inertia::render('suppliers/show', [
-            'supplier' => new SupplierResource($supplier->load(['area', 'creator'])),
+            // Closures, so loading the deferred activity doesn't rebuild the ledger.
+            'supplier' => fn () => new SupplierResource($supplier->load(['area', 'creator'])),
             // Orders, payments and the ledger (with prices): supplier_orders.view only.
-            'account' => $seesOrders ? new SupplierAccountResource(SupplierLedger::for($supplier)) : null,
+            'account' => fn () => $seesOrders ? new SupplierAccountResource(SupplierLedger::for($supplier)) : null,
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSupplier($supplier, $seesOrders))),
         ]);
     }

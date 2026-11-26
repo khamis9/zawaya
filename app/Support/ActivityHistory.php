@@ -53,7 +53,9 @@ class ActivityHistory
                     ->where('subject_id', $preform->getKey()))
                     ->orWhere(fn (Builder $query) => $query
                         ->where('subject_type', (new Payment)->getMorphClass())
-                        ->whereIn('subject_id', $preform->payments()->select('id')->reorder()));
+                        // A literal id list, not a subquery: with a subquery
+                        // Postgres scans the whole activity log.
+                        ->whereIn('subject_id', $preform->payments()->reorder()->pluck('id')->all()));
             })
             ->get(), $viewer);
     }
@@ -75,7 +77,7 @@ class ActivityHistory
                 if ($withMoney) {
                     $query->orWhere(fn (Builder $query) => $query
                         ->where('subject_type', (new SupplierPayment)->getMorphClass())
-                        ->whereIn('subject_id', $supplier->supplierPayments()->select('id')->reorder()));
+                        ->whereIn('subject_id', $supplier->supplierPayments()->reorder()->pluck('id')->all()));
                 }
             })
             ->get();
@@ -88,16 +90,24 @@ class ActivityHistory
      */
     public static function involving(User $user, ?User $viewer = null): Collection
     {
-        return self::visibleTo(self::query()
-            ->where(function (Builder $query) use ($user): void {
-                $query->where(fn (Builder $query) => $query
-                    ->where('subject_type', $user->getMorphClass())
-                    ->where('subject_id', $user->getKey()))
-                    ->orWhere(fn (Builder $query) => $query
-                        ->where('causer_type', $user->getMorphClass())
-                        ->where('causer_id', $user->getKey()));
-            })
-            ->get(), $viewer);
+        // Two limited queries, each served by its index, merged here: one
+        // query with OR scans the whole log for someone who caused most of it.
+        $aboutUser = self::query()
+            ->where('subject_type', $user->getMorphClass())
+            ->where('subject_id', $user->getKey())
+            ->get();
+        $byUser = self::query()
+            ->where('causer_type', $user->getMorphClass())
+            ->where('causer_id', $user->getKey())
+            ->get();
+
+        return self::visibleTo(
+            $aboutUser->merge($byUser)
+                ->sortBy([['created_at', 'desc'], ['id', 'desc']])
+                ->values()
+                ->take(self::LIMIT),
+            $viewer,
+        );
     }
 
     /**
