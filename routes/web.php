@@ -39,7 +39,7 @@ Route::get('/', fn (Request $request): RedirectResponse => to_route($request->us
     ->name('home');
 
 Route::put('locale', [LocaleController::class, 'update'])
-    ->middleware('throttle:20,1')
+    ->middleware('throttle:20,1,locale')
     ->name('locale.update');
 
 Route::middleware(['auth', 'verified'])->group(function () {
@@ -55,13 +55,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     // Notifications: everyone has their own (the bell and the full list).
     Route::controller(NotificationController::class)->prefix('notifications')->name('notifications.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('latest', 'latest')->middleware('throttle:120,1')->name('latest');
+        Route::get('latest', 'latest')->middleware('throttle:120,1,notifications-latest')->name('latest');
         Route::post('read-all', 'readAll')->name('read-all');
         Route::post('{notification}/read', 'read')->whereUuid('notification')->name('read');
     });
 
     // The top bar's search. Every module's group is gated by its own view permission.
-    Route::get('search', GlobalSearchController::class)->middleware('throttle:120,1')->name('search');
+    Route::get('search', GlobalSearchController::class)->middleware('throttle:120,1,global-search')->name('search');
 
     // Preforms. "Delete" hides a preform entered by mistake; there is no
     // permanent delete, because a preform number must never leave a gap.
@@ -279,7 +279,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         // "Log in as" an employee: administrators only, with their password.
         Route::post('users/{user}/impersonate', [ImpersonationController::class, 'store'])
             ->role(RoleName::Admin)
-            ->middleware('throttle:6,1')
+            ->middleware('throttle:6,1,impersonate')
             ->name('users.impersonate');
 
         Route::controller(UserController::class)->prefix('users')->name('users.')->group(function () {

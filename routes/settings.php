@@ -19,7 +19,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         ->name('security.edit');
 
     Route::put('settings/password', [SecurityController::class, 'update'])
-        ->middleware('throttle:6,1')
+        ->middleware('throttle:6,1,password-update')
         ->name('user-password.update');
 
     Route::inertia('settings/appearance', 'settings/appearance')->name('appearance.edit');
@@ -28,8 +28,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::controller(NotificationController::class)->prefix('settings/notifications')->name('notification-settings.')->group(function () {
         Route::get('/', 'edit')->name('edit');
         Route::put('/', 'update')->name('update');
-        Route::post('subscriptions', 'subscribe')->middleware('throttle:30,1')->name('subscribe');
-        Route::delete('subscriptions', 'unsubscribe')->middleware('throttle:30,1')->name('unsubscribe');
-        Route::post('test', 'test')->middleware('throttle:6,1')->name('test');
+        Route::post('subscriptions', 'subscribe')->middleware('throttle:30,1,push-subscriptions')->name('subscribe');
+        Route::delete('subscriptions', 'unsubscribe')->middleware('throttle:30,1,push-subscriptions')->name('unsubscribe');
+        Route::post('test', 'test')->middleware('throttle:6,1,push-test')->name('test');
     });
 });

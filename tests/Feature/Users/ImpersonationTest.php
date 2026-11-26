@@ -112,6 +112,19 @@ describe('starting and returning', function () {
         expect(session()->has(Impersonation::SESSION_KEY))->toBeFalse();
     });
 
+    test('the bell and the search refreshing on every page do not use up the limit on starting', function () {
+        signInAs($this->admin, 'admin-password');
+
+        // A few pages: each one refreshes the bell; a search or two.
+        foreach (range(1, 8) as $page) {
+            $this->getJson(route('notifications.latest'))->assertOk();
+            $this->getJson(route('search', ['q' => 'sami']))->assertOk();
+            nextRequest();
+        }
+
+        logInAs($this->employee)->assertRedirect(route('dashboard'));
+    });
+
     test('starting and returning are logged on the employee, by the administrator', function () {
         startImpersonating($this->admin, $this->employee);
         returnToAdmin();
