@@ -171,7 +171,6 @@ function StatusForm({
                         control={form.control}
                         name="date"
                         label={t(text.date)}
-                        min={request.requested_on}
                         max={status === 'done' ? todayIsoDate() : undefined}
                         required
                     />

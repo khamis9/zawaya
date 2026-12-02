@@ -248,32 +248,40 @@ export default function WeeklyPlanIndex({
                         <div className="flex flex-col gap-6">
                             {plan.sections.factory && (
                                 <FactorySection
+                                    weekStart={weekStart}
                                     content={plan.sections.factory}
                                 />
                             )}
                             {plan.sections.deliveries && (
                                 <DeliveriesSection
+                                    weekStart={weekStart}
                                     content={plan.sections.deliveries}
                                     seesAmounts={seesAmounts}
                                 />
                             )}
                             {plan.sections.suppliers && (
                                 <SuppliersSection
+                                    weekStart={weekStart}
                                     content={plan.sections.suppliers}
                                 />
                             )}
                             {plan.sections.maintenance && (
                                 <MaintenanceSection
+                                    weekStart={weekStart}
                                     content={plan.sections.maintenance}
                                 />
                             )}
                             {plan.sections.warehouse && (
                                 <WarehouseSection
+                                    weekStart={weekStart}
                                     content={plan.sections.warehouse}
                                 />
                             )}
                             {plan.sections.money && (
-                                <MoneySection content={plan.sections.money} />
+                                <MoneySection
+                                    weekStart={weekStart}
+                                    content={plan.sections.money}
+                                />
                             )}
                         </div>
                     </>

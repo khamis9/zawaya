@@ -22,16 +22,36 @@ import type {
     WeeklyPlanSections,
 } from '@/lib/weekly-plan';
 import { show as customerAccountShow } from '@/routes/customer-accounts';
+import { index as deliveriesIndex } from '@/routes/deliveries';
 import { show as maintenanceShow } from '@/routes/maintenance';
 import { show as preformShow } from '@/routes/preforms';
 import { show as productionOrderShow } from '@/routes/production-orders';
 import { show as supplierOrderShow } from '@/routes/supplier-orders';
 
+/** A link inside a row that has a stretched main link: it stays on top of it. */
 const linkClass =
-    'touch-hitbox font-medium text-foreground underline-offset-4 hover:text-caramel-ink hover:underline';
+    'touch-hitbox relative z-10 font-medium text-foreground underline-offset-4 hover:text-caramel-ink hover:underline';
 
-/** "#16", linked to the preform for people who may open it. */
-function PreformNumber({ id, number }: { id?: number | null; number: number }) {
+/**
+ * A row's main link: its `after` covers the whole row (the row is `relative`),
+ * so clicking anywhere on the row opens the record.
+ */
+const stretchedLinkClass =
+    'font-medium text-foreground underline-offset-4 outline-none after:absolute after:inset-0 after:rounded-xl hover:text-caramel-ink hover:underline focus-visible:after:ring-[3px] focus-visible:after:ring-ring/45';
+
+/**
+ * "#16", linked to the preform for people who may open it. `stretch` makes it
+ * the row's main link, for a row with nothing else to open.
+ */
+function PreformNumber({
+    id,
+    number,
+    stretch = false,
+}: {
+    id?: number | null;
+    number: number;
+    stretch?: boolean;
+}) {
     const { can } = useAuth();
     const label = (
         <span dir="ltr" className="tabular">
@@ -40,7 +60,10 @@ function PreformNumber({ id, number }: { id?: number | null; number: number }) {
     );
 
     return id && can('preforms.view') ? (
-        <Link href={preformShow(id)} className={linkClass}>
+        <Link
+            href={preformShow(id)}
+            className={stretch ? stretchedLinkClass : linkClass}
+        >
             {label}
         </Link>
     ) : (
@@ -52,8 +75,10 @@ function PreformNumber({ id, number }: { id?: number | null; number: number }) {
 
 export function FactorySection({
     content,
+    weekStart,
 }: {
     content: NonNullable<WeeklyPlanSections['factory']>;
+    weekStart: string;
 }) {
     const { t } = useTranslation();
     const days = content.days.filter((day) => day.orders.length > 0);
@@ -64,6 +89,7 @@ export function FactorySection({
     return (
         <PlanSection
             section="factory"
+            weekStart={weekStart}
             summary={t('weekly_plan.factory_summary', { count: total })}
         >
             {total === 0 && (
@@ -127,7 +153,7 @@ function FactoryOrderRow({
                 <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
                     <Link
                         href={productionOrderShow(order.id)}
-                        className={linkClass}
+                        className={stretchedLinkClass}
                     >
                         <bdi>{order.model_name}</bdi>
                     </Link>
@@ -199,9 +225,11 @@ function FactoryOrderRow({
 
 export function DeliveriesSection({
     content,
+    weekStart,
     seesAmounts,
 }: {
     content: NonNullable<WeeklyPlanSections['deliveries']>;
+    weekStart: string;
     seesAmounts: boolean;
 }) {
     const { t } = useTranslation();
@@ -211,6 +239,7 @@ export function DeliveriesSection({
     return (
         <PlanSection
             section="deliveries"
+            weekStart={weekStart}
             summary={t('weekly_plan.deliveries_summary', { count: total })}
         >
             {content.overdue_count > 0 && (
@@ -232,6 +261,7 @@ export function DeliveriesSection({
                                 key={delivery.preform_id}
                                 delivery={delivery}
                                 place={index + 1}
+                                date={day.date}
                                 seesAmounts={seesAmounts}
                             />
                         ))}
@@ -245,13 +275,17 @@ export function DeliveriesSection({
 function DeliveryRow({
     delivery,
     place,
+    date,
     seesAmounts,
 }: {
     delivery: PlanDelivery;
     place: number;
+    /** The day the delivery is on. */
+    date: string;
     seesAmounts: boolean;
 }) {
     const { t } = useTranslation();
+    const { can } = useAuth();
     const where = [delivery.area, delivery.address, delivery.floor]
         .filter(Boolean)
         .join(' · ');
@@ -270,7 +304,19 @@ function DeliveryRow({
                         id={delivery.preform_id}
                         number={delivery.number}
                     />
-                    <bdi className="font-medium">{delivery.customer}</bdi>
+                    {can('deliveries.view') ? (
+                        // Opens the schedule on that day, with this delivery flashing.
+                        <Link
+                            href={deliveriesIndex({
+                                query: { date, highlight: delivery.preform_id },
+                            })}
+                            className={stretchedLinkClass}
+                        >
+                            <bdi>{delivery.customer}</bdi>
+                        </Link>
+                    ) : (
+                        <bdi className="font-medium">{delivery.customer}</bdi>
+                    )}
                 </p>
                 {where && (
                     <p className="text-sm text-muted-foreground" dir="auto">
@@ -304,8 +350,10 @@ function DeliveryRow({
 
 export function SuppliersSection({
     content,
+    weekStart,
 }: {
     content: NonNullable<WeeklyPlanSections['suppliers']>;
+    weekStart: string;
 }) {
     const { t } = useTranslation();
     const total = content.expected.length + content.overdue.length;
@@ -313,6 +361,7 @@ export function SuppliersSection({
     return (
         <PlanSection
             section="suppliers"
+            weekStart={weekStart}
             summary={t('weekly_plan.suppliers_summary', { count: total })}
         >
             {total === 0 && (
@@ -355,7 +404,7 @@ function SupplierOrderRow({ order }: { order: PlanSupplierOrder }) {
                 <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
                     <Link
                         href={supplierOrderShow(order.id)}
-                        className={linkClass}
+                        className={stretchedLinkClass}
                     >
                         <bdi>{order.supplier}</bdi>
                     </Link>
@@ -414,8 +463,10 @@ function SupplierOrderRow({ order }: { order: PlanSupplierOrder }) {
 
 export function MaintenanceSection({
     content,
+    weekStart,
 }: {
     content: NonNullable<WeeklyPlanSections['maintenance']>;
+    weekStart: string;
 }) {
     const { t } = useTranslation();
     const total = content.scheduled.length + content.unscheduled.length;
@@ -423,6 +474,7 @@ export function MaintenanceSection({
     return (
         <PlanSection
             section="maintenance"
+            weekStart={weekStart}
             summary={t('weekly_plan.maintenance_summary', {
                 visits: content.scheduled.length,
                 open: content.unscheduled.length,
@@ -481,7 +533,7 @@ function MaintenanceRow({ request }: { request: PlanMaintenance }) {
                     {can('maintenance.view') ? (
                         <Link
                             href={maintenanceShow(request.id)}
-                            className={linkClass}
+                            className={stretchedLinkClass}
                         >
                             <bdi>{request.customer}</bdi>
                         </Link>
@@ -538,14 +590,17 @@ function MaintenanceRow({ request }: { request: PlanMaintenance }) {
 
 export function WarehouseSection({
     content,
+    weekStart,
 }: {
     content: NonNullable<WeeklyPlanSections['warehouse']>;
+    weekStart: string;
 }) {
     const { t } = useTranslation();
 
     return (
         <PlanSection
             section="warehouse"
+            weekStart={weekStart}
             summary={t('weekly_plan.warehouse_summary', {
                 count: content.orders.length,
             })}
@@ -564,6 +619,7 @@ export function WarehouseSection({
                                     <PreformNumber
                                         id={order.preform_id}
                                         number={order.number}
+                                        stretch
                                     />
                                     <bdi className="font-medium">
                                         {order.customer}
@@ -602,8 +658,10 @@ export function WarehouseSection({
 
 export function MoneySection({
     content,
+    weekStart,
 }: {
     content: NonNullable<WeeklyPlanSections['money']>;
+    weekStart: string;
 }) {
     const { t } = useTranslation();
     const figures = [
@@ -621,6 +679,7 @@ export function MoneySection({
     return (
         <PlanSection
             section="money"
+            weekStart={weekStart}
             summary={t('weekly_plan.money_summary', {
                 amount: formatMoney(content.to_collect),
             })}
@@ -658,7 +717,7 @@ export function MoneySection({
                             <div className="min-w-0 flex-1">
                                 <Link
                                     href={customerAccountShow(customer.id)}
-                                    className={linkClass}
+                                    className={stretchedLinkClass}
                                 >
                                     <bdi>{customer.name}</bdi>
                                 </Link>

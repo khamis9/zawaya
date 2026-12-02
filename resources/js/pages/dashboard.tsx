@@ -144,8 +144,11 @@ const sections: DashboardSectionDefinition[] = [
 
 export default function Dashboard({
     stats: figures,
+    links,
 }: {
     stats: Partial<Record<string, number | string>>;
+    /** Each card's list with its filter applied; absent where the viewer can't open it. */
+    links: Partial<Record<string, string>>;
 }) {
     const { t } = useTranslation();
     const { can, roles } = useAuth();
@@ -153,14 +156,20 @@ export default function Dashboard({
 
     const firstName = user.name.trim().split(/\s+/u)[0] ?? user.name;
     const visibleSections = sections
-        .map((section) => ({
-            ...section,
-            cards: section.stats.flatMap((key) =>
+        .map((section) => {
+            const cards = section.stats.flatMap((key) =>
                 stats.filter(
                     (stat) => stat.key === key && can(stat.permission),
                 ),
-            ),
-        }))
+            );
+
+            return {
+                ...section,
+                cards,
+                // The title opens the page of the section's first card that has one.
+                href: cards.map(({ key }) => links[key]).find(Boolean) ?? null,
+            };
+        })
         .filter((section) => section.cards.length > 0);
     const visibleModules = navGroups
         .flatMap((group) => group.items)
@@ -199,6 +208,7 @@ export default function Dashboard({
                         key={section.key}
                         title={t(section.title)}
                         icon={section.icon}
+                        href={section.href}
                     >
                         {section.cards.map(
                             ({ key, label, hint, icon, format }) => (
@@ -208,6 +218,7 @@ export default function Dashboard({
                                     hint={t(hint)}
                                     icon={icon}
                                     isMoney={format === 'money'}
+                                    href={links[key] ?? null}
                                     value={
                                         figures[key] === undefined
                                             ? null

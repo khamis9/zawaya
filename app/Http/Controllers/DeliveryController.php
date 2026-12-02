@@ -33,6 +33,7 @@ class DeliveryController extends Controller
     {
         $view = $request->query('view') === 'week' ? 'week' : 'day';
         $requested = $request->query('date');
+        $highlight = $request->query('highlight');
         $date = is_string($requested) && $this->isDate($requested) ? $requested : today()->toDateString();
 
         // The week view is a strip of days that starts on the chosen day (not on
@@ -48,6 +49,8 @@ class DeliveryController extends Controller
                 'deliveries' => DeliveryResource::collection($day['deliveries'])->resolve($request),
             ], $days),
             'overdue' => DeliverySchedule::overdue(),
+            // A delivery to scroll to and flash (the weekly plan and the dashboard link here).
+            'highlight' => is_string($highlight) && ctype_digit($highlight) ? (int) $highlight : null,
             'shows_amounts' => $request->user()?->can(PermissionName::PreformsView->value) === true,
         ]);
     }

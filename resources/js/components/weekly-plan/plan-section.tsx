@@ -1,21 +1,27 @@
+import { Link } from '@inertiajs/react';
+import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatDate, formatWeekday } from '@/lib/format';
 import type { WeeklyPlanSection } from '@/lib/weekly-plan';
-import { sectionIcons, sectionTitle } from '@/lib/weekly-plan';
+import { sectionHref, sectionIcons, sectionTitle } from '@/lib/weekly-plan';
 import { cn } from '@/lib/utils';
 
 /**
  * One section of the weekly plan: a card with its icon, title and a short
- * summary, anchored so the section chips can jump to it.
+ * summary, anchored so the section chips can jump to it. The title opens the
+ * module's page, filtered like the section.
  */
 export function PlanSection({
     section,
+    weekStart,
     summary,
     actions,
     children,
 }: {
     section: WeeklyPlanSection;
+    /** The Monday of the plan's week, for sections whose page is date-bound. */
+    weekStart: string;
     summary?: ReactNode;
     actions?: ReactNode;
     children: ReactNode;
@@ -38,7 +44,17 @@ export function PlanSection({
                         id={`plan-${section}-title`}
                         className="font-heading text-lg leading-tight"
                     >
-                        {t(sectionTitle(section))}
+                        <Link
+                            href={sectionHref(section, weekStart)}
+                            prefetch
+                            className="group touch-hitbox inline-flex items-center gap-1 rounded-md outline-none hover:text-caramel-ink focus-visible:ring-[3px] focus-visible:ring-ring/45"
+                        >
+                            {t(sectionTitle(section))}
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+                            />
+                        </Link>
                     </h2>
                     {summary && (
                         <p className="text-sm text-muted-foreground tabular">
@@ -109,7 +125,12 @@ export function GroupHeading({
     );
 }
 
-/** A row in a section's list: rounded, with a quiet hover. */
+/**
+ * A row in a section's list: rounded, with a quiet hover. A row that opens a
+ * record has one main link whose `after` fills the row (`stretchedLinkClass`
+ * in plan-sections), so a click anywhere on the row follows it; other links
+ * in the row sit above it.
+ */
 export function PlanRow({
     children,
     className,
@@ -120,7 +141,7 @@ export function PlanRow({
     return (
         <li
             className={cn(
-                'rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-muted/60 sm:px-3',
+                'relative rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-muted/60 sm:px-3',
                 className,
             )}
         >

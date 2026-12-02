@@ -83,23 +83,15 @@ class ChangeMaintenanceStatus
     }
 
     /**
-     * The same rule as the form: a visit can't come before the request.
+     * Requests are often logged a day late, so a visit may be dated before the request.
      */
     private static function schedule(MaintenanceRequest $request, string $date): void
     {
-        if ($date < $request->requested_on->toDateString()) {
-            throw ValidationException::withMessages(['date' => __('maintenance.errors.visit_before_requested')]);
-        }
-
         $request->visit_on = Carbon::parse($date);
     }
 
     private static function complete(MaintenanceRequest $request, string $date, ?string $note): void
     {
-        if ($date < $request->requested_on->toDateString()) {
-            throw ValidationException::withMessages(['date' => __('maintenance.errors.completed_before_requested')]);
-        }
-
         $request->completed_on = Carbon::parse($date);
         $request->resolution_note = $note;
         $request->visit_on ??= Carbon::parse($date);

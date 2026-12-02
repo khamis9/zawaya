@@ -96,14 +96,25 @@ describe('taking a request', function () {
             ->assertJsonPath('0.id', $own->id);
     });
 
-    test('needs a customer, details, and a visit that is not before the request', function () {
+    test('needs a customer and details', function () {
         $customer = Customer::factory()->create();
 
         $this->actingAs(mtUser())->post(route('maintenance.store'), mtPayload($customer, ['customer_id' => null]))->assertSessionHasErrors('customer_id');
         $this->actingAs(mtUser())->post(route('maintenance.store'), mtPayload($customer, ['details' => '']))->assertSessionHasErrors('details');
-        $this->actingAs(mtUser())->post(route('maintenance.store'), mtPayload($customer, ['visit_on' => '2026-11-01']))->assertSessionHasErrors('visit_on');
 
         expect(MaintenanceRequest::query()->count())->toBe(0);
+    });
+
+    test('a visit may be dated before the request, which is often logged a day late', function () {
+        $this->actingAs(mtUser())
+            ->post(route('maintenance.store'), mtPayload(Customer::factory()->create(), ['visit_on' => '2026-11-07']))
+            ->assertSessionHasNoErrors();
+
+        $request = MaintenanceRequest::query()->latest('id')->firstOrFail();
+
+        expect($request->requested_on->toDateString())->toBe('2026-11-08')
+            ->and($request->visit_on->toDateString())->toBe('2026-11-07')
+            ->and($request->status)->toBe(MaintenanceStatus::Scheduled);
     });
 
     test('an archived customer can not get a new request', function () {
@@ -228,26 +239,33 @@ describe('statuses', function () {
             ->and($entries[1]->properties['note'])->toBe('Replaced the leg');
     });
 
-    test('finishing needs a date that is not in the future or before the request, and a note', function () {
+    test('finishing needs a date that is not in the future, and a note', function () {
         $admin = mtUser(RoleName::Admin);
         $request = MaintenanceRequest::factory()->create(['requested_on' => '2026-11-08']);
 
         $this->actingAs($admin)->put(route('maintenance.status', $request), ['status' => 'done', 'date' => '2026-11-11', 'note' => 'x'])->assertSessionHasErrors('date');
-        $this->actingAs($admin)->put(route('maintenance.status', $request), ['status' => 'done', 'date' => '2026-11-07', 'note' => 'x'])->assertSessionHasErrors('date');
         $this->actingAs($admin)->put(route('maintenance.status', $request), ['status' => 'done', 'date' => '2026-11-09'])->assertSessionHasErrors('note');
 
         expect($request->refresh()->status)->toBe(MaintenanceStatus::Open);
     });
 
-    test('a visit scheduled from the status menu can not come before the request, as in the form', function () {
+    test('a visit scheduled or a request finished from the status menu may be dated before the request', function () {
         $admin = mtUser(RoleName::Admin);
         $request = MaintenanceRequest::factory()->create(['requested_on' => '2026-11-08']);
 
         $this->actingAs($admin)
             ->put(route('maintenance.status', $request), ['status' => 'scheduled', 'date' => '2026-11-07'])
-            ->assertSessionHasErrors(['date' => __('maintenance.errors.visit_before_requested')]);
+            ->assertSessionHasNoErrors();
 
-        expect($request->refresh()->status)->toBe(MaintenanceStatus::Open);
+        expect($request->refresh()->status)->toBe(MaintenanceStatus::Scheduled)
+            ->and($request->visit_on->toDateString())->toBe('2026-11-07');
+
+        $this->actingAs($admin)
+            ->put(route('maintenance.status', $request), ['status' => 'done', 'date' => '2026-11-07', 'note' => 'Fixed'])
+            ->assertSessionHasNoErrors();
+
+        expect($request->refresh()->status)->toBe(MaintenanceStatus::Done)
+            ->and($request->completed_on->toDateString())->toBe('2026-11-07');
     });
 
     test('scheduling needs a date; cancelling needs a reason and keeps the request on record', function () {

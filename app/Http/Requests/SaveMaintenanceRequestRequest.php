@@ -40,7 +40,7 @@ class SaveMaintenanceRequestRequest extends FormRequest
                     ->where(fn ($query) => $query->whereNull('deleted_at')->orWhere('id', $existing->preform_id ?? 0)),
             )],
             'requested_on' => ['required', 'date_format:Y-m-d'],
-            'visit_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:requested_on'],
+            'visit_on' => ['nullable', 'date_format:Y-m-d'],
             'details' => ['required', 'string', 'max:5000'],
             'handled_by' => ['nullable', 'string', 'max:120'],
             'images' => ['nullable', 'array', 'max:20'],

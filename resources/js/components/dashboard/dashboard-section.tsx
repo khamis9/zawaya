@@ -1,10 +1,14 @@
+import { Link } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 
 type DashboardSectionProps = {
     title: string;
     icon: LucideIcon;
+    /** The section's full page, with its filter; the title links to it. */
+    href?: string | null;
     children: ReactNode;
 };
 
@@ -15,6 +19,7 @@ type DashboardSectionProps = {
 export function DashboardSection({
     title,
     icon: Icon,
+    href = null,
     children,
 }: DashboardSectionProps) {
     const id = useId();
@@ -26,7 +31,21 @@ export function DashboardSection({
                     <Icon aria-hidden="true" className="size-4" />
                 </span>
                 <h2 id={id} className="text-base font-semibold">
-                    {title}
+                    {href ? (
+                        <Link
+                            href={href}
+                            prefetch
+                            className="group touch-hitbox inline-flex items-center gap-1 rounded-md outline-none hover:text-caramel-ink focus-visible:ring-[3px] focus-visible:ring-ring/45"
+                        >
+                            {title}
+                            <ChevronRight
+                                aria-hidden="true"
+                                className="size-4 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+                            />
+                        </Link>
+                    ) : (
+                        title
+                    )}
                 </h2>
             </div>
             <ul className="flex flex-wrap gap-4">{children}</ul>

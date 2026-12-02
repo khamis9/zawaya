@@ -7,8 +7,15 @@ import {
     Wrench,
     PackageSearch,
 } from 'lucide-react';
+import { addDays } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n';
 import type { Permission } from '@/lib/permissions';
+import { index as customerAccountsIndex } from '@/routes/customer-accounts';
+import { index as deliveriesIndex } from '@/routes/deliveries';
+import { index as maintenanceIndex } from '@/routes/maintenance';
+import { index as productionOrdersIndex } from '@/routes/production-orders';
+import { index as supplierOrdersIndex } from '@/routes/supplier-orders';
+import { index as warehouseIndex } from '@/routes/warehouse';
 import type { LineSummary } from '@/types';
 
 /**
@@ -51,6 +58,48 @@ export function canSeeWeeklyPlan(
     return WEEKLY_PLAN_SECTIONS.some((section) =>
         can(sectionPermissions[section]),
     );
+}
+
+/**
+ * The module page a section's title opens, with the filter that matches what
+ * the section lists (the week's Monday keeps date-bound ones on that week).
+ */
+export function sectionHref(
+    section: WeeklyPlanSection,
+    weekStart: string,
+): string {
+    switch (section) {
+        case 'factory':
+            return productionOrdersIndex.url({
+                query: {
+                    filter: {
+                        delivery_from: weekStart,
+                        delivery_to: addDays(weekStart, 6),
+                    },
+                },
+            });
+        case 'deliveries':
+            return deliveriesIndex.url({
+                query: { view: 'week', date: weekStart },
+            });
+        case 'suppliers':
+            return supplierOrdersIndex.url({
+                query: { filter: { status: 'ordered' } },
+            });
+        case 'maintenance':
+            return maintenanceIndex.url({
+                query: { filter: { status: 'unfinished' } },
+            });
+        case 'warehouse':
+            return warehouseIndex.url({
+                query: { filter: { stage: 'in_warehouse' } },
+            });
+        case 'money':
+            // Customers owing who haven't paid for 30 days: the plan's list.
+            return customerAccountsIndex.url({
+                query: { filter: { balance: 'owing', quiet: '30' } },
+            });
+    }
 }
 
 export function sectionTitle(section: WeeklyPlanSection): TranslationKey {

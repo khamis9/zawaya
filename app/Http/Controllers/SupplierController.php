@@ -51,7 +51,9 @@ class SupplierController extends Controller
                 'active' => $query->where('is_active', true),
                 'inactive' => $query->where('is_active', false),
                 default => $query->onlyTrashed(),
-            }, $statuses);
+            }, $statuses)
+            // Suppliers we owe money (the dashboard's "Owed to suppliers"); needs the balance join.
+            ->filter('balance', fn (Builder $query, string $balance) => $query->whereRaw(SupplierBalances::BALANCE.' > 0'), $withBalance ? ['owing'] : []);
 
         return Inertia::render('suppliers/index', [
             'suppliers' => SupplierResource::collection($table->paginate()),

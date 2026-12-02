@@ -153,6 +153,19 @@ export default function SuppliersIndex({
                     : []),
             ],
         },
+        // The balance column is only there for people who see supplier orders.
+        ...(can('supplier_orders.view')
+            ? [
+                  {
+                      key: 'balance',
+                      label: t('suppliers.balance'),
+                      allLabel: t('suppliers.any_balance'),
+                      options: [
+                          { value: 'owing', label: t('suppliers.owing') },
+                      ],
+                  },
+              ]
+            : []),
     ];
 
     const newButton = can('suppliers.create') && (

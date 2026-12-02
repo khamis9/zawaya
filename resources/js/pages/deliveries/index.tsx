@@ -37,10 +37,21 @@ type DeliveriesIndexProps = {
     /** One day in the day view; a window of days around the start in the strip. */
     days: DeliveryDay[];
     overdue: { count: number; oldest: string | null };
+    /** A delivery to scroll to and flash (a link from the weekly plan or the dashboard). */
+    highlight: number | null;
     shows_amounts: boolean;
 };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+/** How the linked delivery shows for a moment (full class names, so Tailwind finds them). */
+const FLASH_CLASSES = [
+    'ring-2',
+    'ring-caramel-ink',
+    'ring-offset-2',
+    'ring-offset-background',
+];
+const FLASH_MILLISECONDS = 2500;
 
 export default function DeliveriesIndex({
     date,
@@ -48,10 +59,49 @@ export default function DeliveriesIndex({
     today,
     days,
     overdue,
+    highlight,
     shows_amounts: showsAmounts,
 }: DeliveriesIndexProps) {
     const { t } = useTranslation();
     const dateId = useId();
+
+    // Opened from a link to one delivery: bring it into view and flash it.
+    useEffect(() => {
+        if (highlight === null) {
+            return;
+        }
+
+        let timer: number | undefined;
+        let target: Element | null = null;
+        const frame = window.requestAnimationFrame(() => {
+            target = document.querySelector(
+                `[data-delivery-id="${highlight}"]`,
+            );
+
+            if (!target) {
+                return;
+            }
+
+            target.scrollIntoView({
+                block: 'center',
+                behavior: window.matchMedia('(prefers-reduced-motion: reduce)')
+                    .matches
+                    ? 'auto'
+                    : 'smooth',
+            });
+            target.classList.add(...FLASH_CLASSES);
+            timer = window.setTimeout(
+                () => target?.classList.remove(...FLASH_CLASSES),
+                FLASH_MILLISECONDS,
+            );
+        });
+
+        return () => {
+            window.cancelAnimationFrame(frame);
+            window.clearTimeout(timer);
+            target?.classList.remove(...FLASH_CLASSES);
+        };
+    }, [highlight]);
     const [dialog, setDialog] = useState<{
         kind: DeliveryDialogKind;
         delivery: Delivery;
