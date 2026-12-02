@@ -217,7 +217,7 @@ class ActivityResource extends JsonResource
                 continue;
             }
 
-            foreach (['name', 'sale_unit', 'pieces', 'quantity', 'unit_price', 'color', 'notes', 'line_total'] as $field) {
+            foreach (['name', 'category', 'sale_unit', 'pieces', 'quantity', 'unit_price', 'color', 'notes', 'line_total', 'images'] as $field) {
                 if (($old[$field] ?? null) !== ($new[$field] ?? null)) {
                     $list[] = ['field' => 'line_'.$field, 'piece' => (string) $new['name'], 'old' => $old[$field] ?? null, 'new' => $new[$field] ?? null];
                 }

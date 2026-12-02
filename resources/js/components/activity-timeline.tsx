@@ -200,6 +200,7 @@ const fieldLabels: Record<string, TranslationKey> = {
     items: 'fields.pieces',
     images: 'fields.images',
     line_name: 'fields.item_name',
+    line_category: 'fields.category',
     line_sale_unit: 'preforms.sold_as',
     line_pieces: 'fields.pieces',
     line_quantity: 'fields.quantity',
@@ -207,6 +208,7 @@ const fieldLabels: Record<string, TranslationKey> = {
     line_color: 'fields.color',
     line_notes: 'fields.notes',
     line_line_total: 'fields.line_total',
+    line_images: 'fields.images',
     supplier_id: 'fields.supplier',
     preform_id: 'fields.preform',
     ordered_on: 'fields.order_date',
@@ -314,6 +316,7 @@ function presentValue(
 
     switch (field) {
         case 'category':
+        case 'line_category':
             return t(`categories.${value as ProductCategory}`);
         case 'size_type':
         case 'piece_size_type':

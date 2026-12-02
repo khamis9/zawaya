@@ -14,8 +14,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Make one draft production order per preform line, prefilled from the line,
- * skipping lines that already have one.
+ * Make one draft production order per preform line, prefilled from the line
+ * (its photos copied onto the order), skipping lines that already have one.
  */
 class GenerateProductionOrders
 {
@@ -30,13 +30,13 @@ class GenerateProductionOrders
 
             $lines = $preform->lines()
                 ->whereDoesntHave('productionOrders', fn ($orders) => $orders->whereNull('cancelled_at'))
-                ->with(['pieces', 'furnitureModel.pieces'])
+                ->with(['pieces', 'furnitureModel.pieces', 'media'])
                 ->get();
 
             foreach ($lines as $line) {
                 $type = self::typeFor($line->category);
 
-                SaveProductionOrder::handle(
+                $order = SaveProductionOrder::handle(
                     null,
                     $preform,
                     [
@@ -51,6 +51,8 @@ class GenerateProductionOrders
                     [],
                     $actorId,
                 );
+
+                CopyLinePhotos::handle($order, $line->getMedia('images'));
             }
 
             return $lines->count();
@@ -84,6 +86,11 @@ class GenerateProductionOrders
                 ])
                 ->filter(fn (array $row): bool => $row['quantity'] > 0)
                 ->concat($pieces->whereNull('size_type'));
+
+            // An "other" item in the living-room category has no pieces: one named row.
+            if ($pieces->isEmpty()) {
+                $rows = collect([['name' => $line->item_name, 'size_type' => null, 'quantity' => $line->quantity]]);
+            }
         } else {
             $rows = $pieces->isEmpty()
                 ? collect([['name' => $line->item_name, 'size_type' => null, 'quantity' => $line->quantity]])

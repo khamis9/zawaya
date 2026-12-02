@@ -163,6 +163,8 @@ export type PreformLine = {
     line_total: string;
     pieces?: PreformLinePiece[];
     photo: ImageValue | null;
+    /** The line's own photos (details, measurements). */
+    images?: ImageValue[];
     has_production_order?: boolean;
 };
 
@@ -345,7 +347,9 @@ export type ReviewChange = {
         | 'sale_unit'
         | 'piece_added'
         | 'piece_removed'
-        | 'piece_quantity';
+        | 'piece_quantity'
+        | 'photos_added'
+        | 'photos_removed';
     name?: string;
     old?: number | string | null;
     new?: number | string | null;

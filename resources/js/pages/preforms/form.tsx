@@ -1,10 +1,11 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { Boxes, PenLine } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Controller, useFieldArray, useWatch } from 'react-hook-form';
 import * as z from 'zod';
 import { CustomerPicker } from '@/components/customers/customer-picker';
 import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
+import { EmptyState } from '@/components/empty-state';
 import { DateField } from '@/components/form/date-field';
 import {
     ChoiceField,
@@ -13,6 +14,8 @@ import {
     TextareaField,
     TextField,
 } from '@/components/form/form-fields';
+import { emptyMultiImageValue } from '@/components/images/multi-image-field';
+import type { MultiImageValue } from '@/components/images/multi-image-field';
 import { Money } from '@/components/money';
 import { NotSet } from '@/components/not-set';
 import { PageContainer } from '@/components/page-container';
@@ -39,6 +42,7 @@ import { useAuthenticatedUser } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { addDays, formatDate, todayIsoDate } from '@/lib/format';
+import { megabytes } from '@/lib/image-compress';
 import {
     discountCents,
     fromCents,
@@ -53,6 +57,7 @@ import type {
     CustomerType,
     DiscountType,
     FurnitureModel,
+    ImageValue,
     Payment,
     PaymentMethod,
     Preform,
@@ -73,17 +78,22 @@ type PreformFormProps = {
 /** A complete yyyy-MM-dd date, as `DateField` hands one over. */
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Room left in a request for the form's other fields. */
+const FIELDS_MARGIN_BYTES = 1024 * 1024;
+
 const emptyLine = (type: LineRow['type']): LineRow => ({
     id: null,
     type,
     model: null,
     sale_unit: 'set',
     item_name: '',
+    category: '',
     color: '',
     notes: '',
     quantity: 1,
     unit_price: '',
     pieces: [],
+    images: emptyMultiImageValue,
     has_production_order: false,
 });
 
@@ -135,11 +145,13 @@ function rowFromLine(
         model,
         sale_unit: line.sale_unit ?? 'set',
         item_name: line.item_name,
+        category: line.type === 'custom' ? (line.category ?? '') : '',
         color: line.color ?? '',
         notes: line.notes ?? '',
         quantity: line.quantity,
         unit_price: line.unit_price ?? '',
         pieces: [...catalogRows, ...orphans],
+        images: emptyMultiImageValue,
         has_production_order: line.has_production_order ?? false,
     };
 }
@@ -162,6 +174,7 @@ export default function PreformForm({
 }: PreformFormProps) {
     const { t } = useTranslation();
     const user = useAuthenticatedUser();
+    const uploads = usePage().props.uploads;
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const [justAdded, setJustAdded] = useState<number | null>(null);
@@ -191,6 +204,7 @@ export default function PreformForm({
                             model: z.custom<FurnitureModel | null>(),
                             sale_unit: z.enum(['set', 'pieces']),
                             item_name: z.string().trim().max(200),
+                            category: z.custom<LineRow['category']>(),
                             color: z.string().trim().max(120),
                             notes: z.string().trim().max(2000),
                             quantity: z.number().int().min(1).max(999),
@@ -206,10 +220,11 @@ export default function PreformForm({
                                     unit_price: moneyString(moneyMessage),
                                 }),
                             ),
+                            images: z.custom<MultiImageValue>(),
                             has_production_order: z.boolean(),
                         }),
                     )
-                    .min(1),
+                    .min(1, t('preforms.errors.no_lines')),
                 discount_type: z.enum(['amount', 'percent']),
                 discount_value: moneyString(moneyMessage),
                 first_payment: moneyString(moneyMessage),
@@ -331,15 +346,16 @@ export default function PreformForm({
             delivery_date:
                 preform?.delivery_date ?? suggestedDelivery(todayIsoDate()),
             notes: preform?.notes ?? '',
-            lines: preform?.lines?.map((line) =>
-                rowFromLine(
-                    line,
-                    line.furniture_model_id !== null
-                        ? (lineModels[line.furniture_model_id] ?? null)
-                        : null,
-                    initialType,
-                ),
-            ) ?? [emptyLine('catalog')],
+            lines:
+                preform?.lines?.map((line) =>
+                    rowFromLine(
+                        line,
+                        line.furniture_model_id !== null
+                            ? (lineModels[line.furniture_model_id] ?? null)
+                            : null,
+                        initialType,
+                    ),
+                ) ?? [],
             discount_type: preform?.discount_type ?? 'amount',
             discount_value: preform?.discount_value ?? '',
             first_payment:
@@ -446,9 +462,56 @@ export default function PreformForm({
         setJustAdded(lines.fields.length);
     };
 
+    // A row's saved id lives in the form values (`lines.N.id`), never in
+    // `lines.fields[N].id`, the key react-hook-form generates for rendering.
+    const savedImages = (lineId: number | null): ImageValue[] =>
+        lineId === null
+            ? []
+            : (preform?.lines?.find((line) => line.id === lineId)?.images ??
+              []);
+
+    /**
+     * New photos must fit in one request: PHP drops files past
+     * max_file_uploads without a word and refuses bodies over post_max_size.
+     */
+    const uploadFits = (files: File[]): boolean => {
+        const bytes = files.reduce((sum, file) => sum + file.size, 0);
+        const maxFiles = uploads.max_file_uploads;
+        const maxBytes =
+            uploads.max_post_bytes > 0
+                ? uploads.max_post_bytes - FIELDS_MARGIN_BYTES
+                : 0;
+
+        if (
+            (maxFiles > 0 && files.length > maxFiles) ||
+            (maxBytes > 0 && bytes > maxBytes)
+        ) {
+            form.setError('lines', {
+                message: t('preforms.errors.upload_too_large', {
+                    count: files.length,
+                    size: megabytes(bytes),
+                    max: maxFiles,
+                    limit: megabytes(uploads.max_post_bytes),
+                }),
+            });
+            scrollToFirstError();
+
+            return false;
+        }
+
+        return true;
+    };
+
     const submit = form.handleSubmit(
         (data) => {
+            const files = data.lines.flatMap((line) => line.images.files);
+
+            if (!uploadFits(files)) {
+                return;
+            }
+
             const payload = {
+                ...(preform ? { _method: 'put' } : {}),
                 customer_id: data.customer?.id,
                 seller_id: Number(data.seller_id),
                 order_date: data.order_date,
@@ -464,6 +527,7 @@ export default function PreformForm({
                         furniture_model_id: catalog ? line.model?.id : null,
                         sale_unit: catalog ? line.sale_unit : null,
                         item_name: catalog ? null : line.item_name,
+                        category: catalog ? null : line.category || null,
                         color: line.color || null,
                         notes: line.notes || null,
                         quantity: byPieces ? 1 : line.quantity,
@@ -478,8 +542,11 @@ export default function PreformForm({
                                       unit_price: piece.unit_price,
                                   }))
                             : [],
+                        images: line.images.files,
+                        remove_images: line.images.remove,
                     };
                 }),
+                photo_count: files.length,
                 discount_type: data.discount_value ? data.discount_type : null,
                 discount_value: data.discount_value || null,
                 first_payment: data.first_payment || null,
@@ -487,6 +554,7 @@ export default function PreformForm({
             };
 
             const options = {
+                forceFormData: true,
                 preserveScroll: true,
                 onStart: () => setSubmitting(true),
                 onFinish: () => setSubmitting(false),
@@ -500,7 +568,9 @@ export default function PreformForm({
                                 /^(lines\.\d+)\.furniture_model_id$/,
                                 '$1.model',
                             )
-                            .replace(/^(lines\.\d+\.pieces)\..*$/, '$1');
+                            .replace(/^(lines\.\d+\.pieces)\..*$/, '$1')
+                            .replace(/^(lines\.\d+\.images)\..*$/, '$1')
+                            .replace(/^photo_count$/, 'lines');
                         mapped[field] ??= message;
                     }
 
@@ -509,11 +579,12 @@ export default function PreformForm({
                 },
             };
 
-            if (preform) {
-                router.put(update.url(preform.id), payload, options);
-            } else {
-                router.post(store.url(), payload, options);
-            }
+            // Files need multipart, which PHP only parses on POST (`_method`).
+            router.post(
+                preform ? update.url(preform.id) : store.url(),
+                payload,
+                options,
+            );
         },
         () => scrollToFirstError(),
     );
@@ -641,6 +712,7 @@ export default function PreformForm({
 
                             <section
                                 aria-labelledby={`${formId}-lines`}
+                                data-invalid={linesError ? true : undefined}
                                 className="grid gap-3"
                             >
                                 <h2
@@ -649,44 +721,47 @@ export default function PreformForm({
                                 >
                                     {t('preforms.lines')}
                                 </h2>
-                                <ul className="grid gap-3">
-                                    {lines.fields.map((row, position) => (
-                                        <PreformLineCard
-                                            key={row.id}
-                                            form={form}
-                                            index={position}
-                                            customerType={customerType}
-                                            autoOpen={justAdded === position}
-                                            canRemove={lines.fields.length > 1}
-                                            onRemove={() =>
-                                                lines.remove(position)
-                                            }
-                                        />
-                                    ))}
-                                </ul>
+                                {lines.fields.length === 0 ? (
+                                    <EmptyState
+                                        icon={Boxes}
+                                        title={t('preforms.lines_empty_title')}
+                                        description={t(
+                                            'preforms.lines_empty_hint',
+                                        )}
+                                        className="py-10"
+                                        action={
+                                            <AddLineButtons
+                                                onAdd={addLine}
+                                                prominent
+                                            />
+                                        }
+                                    />
+                                ) : (
+                                    <ul className="grid gap-3">
+                                        {lines.fields.map((row, position) => (
+                                            <PreformLineCard
+                                                key={row.id}
+                                                form={form}
+                                                index={position}
+                                                customerType={customerType}
+                                                autoOpen={
+                                                    justAdded === position
+                                                }
+                                                canRemove
+                                                onRemove={() =>
+                                                    lines.remove(position)
+                                                }
+                                                savedImages={savedImages}
+                                            />
+                                        ))}
+                                    </ul>
+                                )}
                                 {linesError && (
                                     <FieldError>{linesError}</FieldError>
                                 )}
-                                <div className="grid grid-cols-2 gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="lg"
-                                        onClick={() => addLine('catalog')}
-                                    >
-                                        <Boxes aria-hidden="true" />
-                                        {t('preforms.add_model')}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="lg"
-                                        onClick={() => addLine('custom')}
-                                    >
-                                        <PenLine aria-hidden="true" />
-                                        {t('preforms.add_custom')}
-                                    </Button>
-                                </div>
+                                {lines.fields.length > 0 && (
+                                    <AddLineButtons onAdd={addLine} />
+                                )}
                             </section>
                         </div>
 
@@ -811,6 +886,49 @@ export default function PreformForm({
                 </form>
             </PageContainer>
         </>
+    );
+}
+
+/**
+ * "Add model" and "Other item". In the empty state they are the page's main
+ * call to action; under a list of lines they step back.
+ */
+function AddLineButtons({
+    onAdd,
+    prominent = false,
+}: {
+    onAdd: (type: LineRow['type']) => void;
+    prominent?: boolean;
+}) {
+    const { t } = useTranslation();
+
+    return (
+        <div
+            className={
+                prominent
+                    ? 'grid w-full max-w-md gap-2 sm:grid-cols-2'
+                    : 'grid grid-cols-2 gap-2'
+            }
+        >
+            <Button
+                type="button"
+                variant={prominent ? 'default' : 'outline'}
+                size="lg"
+                onClick={() => onAdd('catalog')}
+            >
+                <Boxes aria-hidden="true" />
+                {t('preforms.add_model')}
+            </Button>
+            <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={() => onAdd('custom')}
+            >
+                <PenLine aria-hidden="true" />
+                {t('preforms.add_custom')}
+            </Button>
+        </div>
     );
 }
 

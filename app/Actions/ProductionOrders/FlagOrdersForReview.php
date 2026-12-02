@@ -15,7 +15,7 @@ use App\Support\LineScope;
 class FlagOrdersForReview
 {
     /**
-     * @param  array{quantity: int, sale_unit: string|null, pieces: array<string, int>}  $before  the line before this save
+     * @param  array{quantity: int, sale_unit: string|null, pieces: array<string, int>, photos: list<int>}  $before  the line before this save
      */
     public static function handle(PreformLine $line, array $before): void
     {
@@ -29,7 +29,9 @@ class FlagOrdersForReview
                 $baseline = $order->review_baseline ?? $before;
                 $wasFlagged = $order->review_flagged_at !== null;
 
-                if (LineScope::same($baseline, $now)) {
+                // A draft gets the line's photos copied (SavePreform), so only a
+                // sent order is flagged for them.
+                if (LineScope::same($baseline, $now, ignorePhotos: $order->sent_at === null)) {
                     $order->review_baseline = null;
                     $order->review_flagged_at = null;
                     $order->saveQuietly();

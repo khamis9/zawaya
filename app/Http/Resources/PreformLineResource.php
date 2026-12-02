@@ -6,6 +6,7 @@ use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
  * @mixin PreformLine
@@ -41,6 +42,10 @@ class PreformLineResource extends JsonResource
                 'line_total' => $piece->line_total,
             ])->all()),
             'photo' => $photo === null ? null : new ImageResource($photo),
+            // The line's own photos (details, measurements): never on the customer's print.
+            'images' => $this->whenLoaded('media', fn (): array => array_values($this->getMedia('images')
+                ->map(fn (Media $media): ImageResource => new ImageResource($media))
+                ->all())),
             'has_production_order' => $this->whenCounted('productionOrders', fn (int $count): bool => $count > 0),
         ];
     }

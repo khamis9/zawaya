@@ -129,7 +129,7 @@ class PreformController extends Controller
 
     public function store(SavePreformRequest $request): RedirectResponse
     {
-        $preform = SavePreform::handle(null, $request->draft(), $request->user());
+        $preform = SavePreform::handle(null, $request->draft(), $request->user(), $request->lineImages());
 
         Toast::success('preforms.toasts.created', ['number' => $preform->displayNumber()]);
 
@@ -153,7 +153,7 @@ class PreformController extends Controller
                 'warehouseReceiver',
                 // Paid, remaining and held read these once instead of three queries.
                 'payments',
-                'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media']),
+                'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media', 'media']),
             ])),
             // Without customer accounts: the first payment only (the paid and
             // remaining totals come with the preform).
@@ -188,7 +188,7 @@ class PreformController extends Controller
             return to_route('preforms.show', $preform);
         }
 
-        $preform->load(['customer.area', 'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with('pieces')]);
+        $preform->load(['customer.area', 'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'media'])]);
 
         // Each catalog line's model with its pieces, so the form can offer them.
         $models = FurnitureModel::withTrashed()
@@ -215,7 +215,7 @@ class PreformController extends Controller
                 return false;
             }
 
-            SavePreform::handle($preform, $request->draft(), $request->user());
+            SavePreform::handle($preform, $request->draft(), $request->user(), $request->lineImages());
 
             return true;
         });

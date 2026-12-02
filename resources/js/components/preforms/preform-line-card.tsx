@@ -4,23 +4,32 @@ import type { UseFormReturn } from 'react-hook-form';
 import { QuantityStepper } from '@/components/form/quantity-stepper';
 import {
     MoneyField,
+    SelectField,
     TextareaField,
     TextField,
 } from '@/components/form/form-fields';
+import { MultiImageField } from '@/components/images/multi-image-field';
+import type { MultiImageValue } from '@/components/images/multi-image-field';
 import { ModelPicker } from '@/components/models/model-picker';
 import { Money } from '@/components/money';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@/hooks/use-translation';
+import { PRODUCT_CATEGORIES } from '@/lib/catalog';
 import { cn } from '@/lib/utils';
 import { fromCents, piecePrefill, setPrefill, toCents } from '@/lib/preforms';
 import type {
     CustomerType,
     FurnitureModel,
+    ImageValue,
     LivingRoomSize,
+    ProductCategory,
     SaleUnit,
 } from '@/types';
+
+/** Photos a line can hold (`SavePreformRequest::MAX_LINE_PHOTOS`). */
+export const MAX_LINE_PHOTOS = 8;
 
 export type PieceRow = {
     line_piece_id: number | null;
@@ -37,11 +46,14 @@ export type LineRow = {
     model: FurnitureModel | null;
     sale_unit: SaleUnit;
     item_name: string;
+    /** "Other" items only: decides the production order type. */
+    category: ProductCategory | '';
     color: string;
     notes: string;
     quantity: number;
     unit_price: string;
     pieces: PieceRow[];
+    images: MultiImageValue;
     has_production_order: boolean;
 };
 
@@ -86,6 +98,8 @@ type PreformLineCardProps = {
     autoOpen: boolean;
     canRemove: boolean;
     onRemove: () => void;
+    /** The photos already saved on the line with this id. */
+    savedImages: (lineId: number | null) => ImageValue[];
 };
 
 /**
@@ -98,6 +112,7 @@ export function PreformLineCard({
     autoOpen,
     canRemove,
     onRemove,
+    savedImages,
 }: PreformLineCardProps) {
     const { t } = useTranslation();
     const name = `lines.${index}` as const;
@@ -174,14 +189,26 @@ export function PreformLineCard({
 
             <div className="grid gap-4">
                 {isCustom ? (
-                    <TextField
-                        control={form.control}
-                        name={`${name}.item_name`}
-                        label={t('fields.item_name')}
-                        dir="auto"
-                        autoComplete="off"
-                        required
-                    />
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <TextField
+                            control={form.control}
+                            name={`${name}.item_name`}
+                            label={t('fields.item_name')}
+                            dir="auto"
+                            autoComplete="off"
+                            required
+                        />
+                        <SelectField
+                            control={form.control}
+                            name={`${name}.category`}
+                            label={t('fields.category')}
+                            placeholder={t('preforms.category_placeholder')}
+                            options={PRODUCT_CATEGORIES.map((category) => ({
+                                value: category,
+                                label: t(`categories.${category}`),
+                            }))}
+                        />
+                    </div>
                 ) : (
                     <Controller
                         control={form.control}
@@ -347,6 +374,19 @@ export function PreformLineCard({
                             label={t('fields.notes')}
                             dir="auto"
                             rows={2}
+                        />
+                        <MultiImageField
+                            control={form.control}
+                            name={`${name}.images`}
+                            label={t('fields.images')}
+                            description={t('preforms.line_photos_hint')}
+                            current={savedImages(line.id)}
+                            alt={
+                                line.item_name ||
+                                model?.name ||
+                                t('fields.images')
+                            }
+                            max={MAX_LINE_PHOTOS}
                         />
                         <p className="flex items-baseline justify-between border-t pt-3 text-sm">
                             <span className="text-muted-foreground">

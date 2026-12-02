@@ -25,7 +25,7 @@ class ProductionOrderResource extends FactoryProductionOrderResource
             // For the showroom only: the factory resource never carries it.
             'review' => $this->needsReview() ? [
                 'flagged_at' => $this->review_flagged_at?->toIso8601String(),
-                'changes' => $this->line === null ? [] : LineScope::diff($this->review_baseline, LineScope::of($this->line)),
+                'changes' => $this->line === null ? [] : LineScope::diff($this->review_baseline, LineScope::of($this->line), ignorePhotos: $this->sent_at === null),
             ] : null,
             'preform_id' => $this->preform_id,
             'preform_line_id' => $this->preform_line_id,

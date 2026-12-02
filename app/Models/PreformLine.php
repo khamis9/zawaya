@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Concerns\HasImages;
 use App\Enums\ProductCategory;
 use App\Enums\SaleUnit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -10,10 +11,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Spatie\MediaLibrary\HasMedia;
 
 /**
  * One line of a preform: a catalog model (full set or pieces) or a custom item
  * (no model). Name, category and prices are snapshots of the moment of sale.
+ * Photos (the `images` collection) show details and measurements; they are
+ * copied onto the production orders made from the line, never printed for the customer.
  *
  * @property int $id
  * @property int $preform_id
@@ -35,8 +39,10 @@ use Illuminate\Support\Carbon;
  * @property-read Collection<int, ProductionOrder> $productionOrders
  */
 #[Fillable(['furniture_model_id', 'item_name', 'category', 'sale_unit', 'color', 'notes', 'quantity', 'unit_price', 'line_total', 'position'])]
-class PreformLine extends Model
+class PreformLine extends Model implements HasMedia
 {
+    use HasImages;
+
     /**
      * Get the attributes that should be cast.
      *

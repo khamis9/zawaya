@@ -30,6 +30,7 @@ declare module '@inertiajs/core' {
                 max_image_bytes: number;
                 /** PHP's limit for one whole request (several photos together). */
                 max_post_bytes: number;
+                max_file_uploads: number;
             };
             /** The bell's unread count at the time of the visit. */
             notifications: { unread: number };

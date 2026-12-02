@@ -32,6 +32,7 @@ import { CustomerTypeBadge } from '@/components/customers/customer-type-badge';
 import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
 import { CatalogImage } from '@/components/images/catalog-image';
+import { ImageLightbox } from '@/components/images/image-lightbox';
 import { InfoCard, InfoItem } from '@/components/info-card';
 import { MaintenanceRequestsTab } from '@/components/maintenance/maintenance-requests-tab';
 import { Money } from '@/components/money';
@@ -103,6 +104,8 @@ type PreformShowProps = {
 function LineRow({ line }: { line: PreformLine }) {
     const { t } = useTranslation();
     const byPieces = line.sale_unit === 'pieces';
+    const images = line.images ?? [];
+    const [viewing, setViewing] = useState<number | null>(null);
 
     return (
         <li className="flex gap-3 py-4 first:pt-0 last:pb-0">
@@ -159,7 +162,41 @@ function LineRow({ line }: { line: PreformLine }) {
                         <bdi>{line.notes}</bdi>
                     </p>
                 )}
+                {images.length > 0 && (
+                    <ul
+                        aria-label={t('fields.images')}
+                        className="flex flex-wrap gap-2 pt-1"
+                    >
+                        {images.map((image, position) => (
+                            <li key={image.id}>
+                                <button
+                                    type="button"
+                                    onClick={() => setViewing(position)}
+                                    aria-label={`${t('images.view')}: ${line.item_name}`}
+                                    className="block overflow-hidden rounded-lg border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45"
+                                >
+                                    <CatalogImage
+                                        image={image}
+                                        alt=""
+                                        className="size-14 pointer-coarse:size-16"
+                                    />
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                )}
             </div>
+            {images.length > 0 && (
+                <ImageLightbox
+                    images={images.map((image) => ({
+                        image,
+                        alt: line.item_name,
+                    }))}
+                    open={viewing !== null}
+                    startIndex={viewing ?? 0}
+                    onOpenChange={(open) => !open && setViewing(null)}
+                />
+            )}
         </li>
     );
 }

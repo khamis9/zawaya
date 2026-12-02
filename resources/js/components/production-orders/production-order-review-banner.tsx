@@ -64,6 +64,22 @@ function Change({ change }: { change: ReviewChange }) {
                     {shift(change.old, change.new)}
                 </li>
             );
+        case 'photos_added':
+            return (
+                <li>
+                    {t('production_orders.review.photos_added', {
+                        count: Number(change.new ?? 0),
+                    })}
+                </li>
+            );
+        case 'photos_removed':
+            return (
+                <li>
+                    {t('production_orders.review.photos_removed', {
+                        count: Number(change.old ?? 0),
+                    })}
+                </li>
+            );
     }
 }
 

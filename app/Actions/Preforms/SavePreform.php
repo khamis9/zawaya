@@ -2,6 +2,8 @@
 
 namespace App\Actions\Preforms;
 
+use App\Actions\Media\SyncImages;
+use App\Actions\ProductionOrders\CopyLinePhotos;
 use App\Actions\ProductionOrders\FlagOrdersForReview;
 use App\Actions\ProductionOrders\RetireProductionOrders;
 use App\Enums\PaymentKind;
@@ -10,11 +12,14 @@ use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
+use App\Models\ProductionOrder;
 use App\Models\User;
 use App\Support\LineScope;
 use App\Support\Money;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
  * Create or update a preform with its lines and first payment, in one
@@ -23,12 +28,17 @@ use Illuminate\Validation\ValidationException;
  * was recorded for the preform (MoveRecordsToCustomer).
  *
  * Line ids survive an edit, so production orders stay linked to their lines.
+ * Line photos changed later are copied onto the line's draft orders; a sent
+ * order is left alone and flagged for review instead (FlagOrdersForReview).
  */
 class SavePreform
 {
-    public static function handle(?Preform $preform, PreformDraft $draft, User $actor): Preform
+    /**
+     * @param  list<array{images: list<UploadedFile>, remove_images: list<int>}>  $lineImages  per line, indexed like the draft's lines
+     */
+    public static function handle(?Preform $preform, PreformDraft $draft, User $actor, array $lineImages = []): Preform
     {
-        return DB::transaction(function () use ($preform, $draft, $actor): Preform {
+        return DB::transaction(function () use ($preform, $draft, $actor, $lineImages): Preform {
             $isNew = $preform === null;
             $preform ??= new Preform;
             $before = $isNew ? [] : Preform::extractChanges($preform);
@@ -48,7 +58,7 @@ class SavePreform
             $preform->fill($draft->attributes)->save();
             $preform->enableLogging();
 
-            self::syncLines($preform, $draft, $actor);
+            self::syncLines($preform, $draft, $actor, $lineImages);
             self::syncFirstPayment($preform, $draft, $actor);
 
             if ($customerBefore !== null && $customerBefore !== $preform->customer_id) {
@@ -106,14 +116,17 @@ class SavePreform
         }
     }
 
-    private static function syncLines(Preform $preform, PreformDraft $draft, User $actor): void
+    /**
+     * @param  list<array{images: list<UploadedFile>, remove_images: list<int>}>  $lineImages
+     */
+    private static function syncLines(Preform $preform, PreformDraft $draft, User $actor, array $lineImages): void
     {
         $existing = $preform->lines()->get()->keyBy('id');
         $kept = [];
-        /** @var list<array{0: PreformLine, 1: array{quantity: int, sale_unit: string|null, pieces: array<string, int>}}> $changed */
+        /** @var list<array{0: PreformLine, 1: array{quantity: int, sale_unit: string|null, pieces: array<string, int>, photos: list<int>}}> $changed */
         $changed = [];
 
-        foreach ($draft->lines as $data) {
+        foreach ($draft->lines as $position => $data) {
             /** @var PreformLine $line */
             $line = $existing->get($data['id']) ?? $preform->lines()->make();
             $before = $line->exists ? LineScope::of($line) : null;
@@ -122,6 +135,8 @@ class SavePreform
 
             $line->pieces()->delete();
             $line->pieces()->createMany($data['pieces']);
+
+            self::syncPhotos($line, $lineImages[$position] ?? null, $actor);
 
             if ($before !== null && ! LineScope::same($before, LineScope::of($line))) {
                 $changed[] = [$line, $before];
@@ -139,7 +154,52 @@ class SavePreform
             FlagOrdersForReview::handle($line, $before);
         }
 
-        $preform->lines()->whereIn('id', $removed)->delete();
+        // One by one, so each removed line's photos go with it (orders keep their copies).
+        $existing->only($removed)->each->delete();
+    }
+
+    /**
+     * Add and remove a line's photos, then bring the change onto the line's
+     * draft production orders. Sent orders keep theirs: the review flag tells
+     * the showroom the line changed.
+     *
+     * @param  array{images: list<UploadedFile>, remove_images: list<int>}|null  $images
+     */
+    private static function syncPhotos(PreformLine $line, ?array $images, User $actor): void
+    {
+        if ($images === null || ($images['images'] === [] && $images['remove_images'] === [])) {
+            return;
+        }
+
+        $before = $line->media()->where('collection_name', 'images')->pluck('id')->map(intval(...))->all();
+
+        if (SyncImages::handle($line, $images['images'], $images['remove_images']) === null) {
+            return;
+        }
+
+        $after = $line->media()->where('collection_name', 'images')->get();
+        $added = $after->reject(fn (Media $media): bool => in_array($media->id, $before, true));
+        $removedIds = array_values(array_diff($before, $after->pluck('id')->all()));
+
+        ProductionOrder::query()
+            ->where('preform_line_id', $line->id)
+            ->whereNull('sent_at')
+            ->whereNull('cancelled_at')
+            ->get()
+            ->each(function (ProductionOrder $order) use ($added, $removedIds, $actor): void {
+                $change = CopyLinePhotos::handle($order, $added, $removedIds);
+
+                if ($change === null) {
+                    return;
+                }
+
+                activity('production_orders')
+                    ->performedOn($order)
+                    ->causedBy($actor)
+                    ->event('updated')
+                    ->withChanges(['attributes' => ['images' => $change['new']], 'old' => ['images' => $change['old']]])
+                    ->log('updated');
+            });
     }
 
     /**
@@ -177,9 +237,10 @@ class SavePreform
      */
     private static function lineSnapshots(Preform $preform): array
     {
-        return $preform->lines()->with('pieces')->get()
+        return $preform->lines()->with(['pieces', 'media'])->get()
             ->mapWithKeys(fn (PreformLine $line): array => [$line->id => [
                 'name' => $line->item_name,
+                'category' => $line->category?->value,
                 'sale_unit' => $line->sale_unit?->value,
                 'pieces' => $line->pieces
                     ->map(fn (PreformLinePiece $piece): string => $piece->quantity.' × '.$piece->piece_name.' @ $'.$piece->unit_price)
@@ -189,6 +250,7 @@ class SavePreform
                 'color' => $line->color,
                 'notes' => $line->notes,
                 'line_total' => $line->line_total,
+                'images' => $line->getMedia('images')->pluck('name')->implode(', ') ?: null,
             ]])
             ->all();
     }

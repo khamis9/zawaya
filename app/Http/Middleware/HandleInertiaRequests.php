@@ -67,6 +67,8 @@ class HandleInertiaRequests extends Middleware
             'uploads' => Inertia::once(fn (): array => [
                 'max_image_bytes' => $this->maxImageBytes(),
                 'max_post_bytes' => PhpIni::bytes('post_max_size'),
+                // PHP drops files past this many in one request, without an error.
+                'max_file_uploads' => (int) ini_get('max_file_uploads'),
             ]),
             // The bell's count, fresh on every visit (the bell refreshes itself in between).
             'notifications' => [
