@@ -24,8 +24,10 @@ import { useAuthenticatedUser } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { formatMoney, todayIsoDate } from '@/lib/format';
+import { optionalUpcomingIsoDate } from '@/lib/zod';
 import { toCents } from '@/lib/preforms';
 import {
+    nextPayment as nextPaymentRoute,
     refund as refundRoute,
     store as storeRoute,
     transfer as transferRoute,
@@ -155,6 +157,7 @@ function RecordPaymentForm({
                 amount: amountUpTo(t, '9999999.99'),
                 method: z.enum(PAYMENT_METHODS),
                 paid_on: paymentDate(t),
+                next_payment_on: optionalUpcomingIsoDate(t('zod.date_past')),
                 note: z.string().trim().max(2000),
             })
             // At most what the chosen preform still owes, and not dated
@@ -186,6 +189,7 @@ function RecordPaymentForm({
             amount: '',
             method: 'cash',
             paid_on: todayIsoDate(),
+            next_payment_on: '',
             note: '',
         },
     });
@@ -200,6 +204,7 @@ function RecordPaymentForm({
                 amount: data.amount,
                 method: data.method,
                 paid_on: data.paid_on,
+                next_payment_on: data.next_payment_on || null,
                 note: data.note || null,
             },
             visitOptions(setSubmitting, onClose, form.setServerErrors),
@@ -272,6 +277,12 @@ function RecordPaymentForm({
                 max={todayIsoDate()}
                 required
             />
+            <DateField
+                control={form.control}
+                name="next_payment_on"
+                label={`${t('fields.next_payment_date')} (${t('common.optional')})`}
+                min={todayIsoDate()}
+            />
             <TextareaField
                 control={form.control}
                 name="note"
@@ -286,6 +297,80 @@ function RecordPaymentForm({
                 submitting={submitting}
                 onClose={onClose}
                 label={t('payments.record')}
+            />
+        </form>
+    );
+}
+
+/** A preform and the date its next payment is expected. */
+export type NextPaymentPreform = {
+    id: number;
+    number: number;
+    /** yyyy-MM-dd */
+    next_payment_on: string | null;
+};
+
+/** Set, change or clear the date the next payment on a preform is expected. */
+export function NextPaymentDialog({
+    preform,
+    onClose,
+}: {
+    preform: NextPaymentPreform | null;
+    onClose: () => void;
+}) {
+    return (
+        <PaymentDialog open={preform !== null} onClose={onClose}>
+            {preform && <NextPaymentForm preform={preform} onClose={onClose} />}
+        </PaymentDialog>
+    );
+}
+
+function NextPaymentForm({
+    preform,
+    onClose,
+}: {
+    preform: NextPaymentPreform;
+    onClose: () => void;
+}) {
+    const { t } = useTranslation();
+    const [submitting, setSubmitting] = useState(false);
+    const form = useZodForm({
+        schema: z.object({
+            next_payment_on: optionalUpcomingIsoDate(t('zod.date_past')),
+        }),
+        defaultValues: { next_payment_on: preform.next_payment_on ?? '' },
+    });
+
+    const submit = form.handleSubmit((data) => {
+        router.put(
+            nextPaymentRoute.url(preform.id),
+            { next_payment_on: data.next_payment_on || null },
+            visitOptions(setSubmitting, onClose, form.setServerErrors),
+        );
+    });
+
+    return (
+        <form onSubmit={submit} noValidate className="grid gap-4">
+            <DialogHeader>
+                <DialogTitle>
+                    {t('customer_accounts.next_payment_title', {
+                        number: `#${preform.number}`,
+                    })}
+                </DialogTitle>
+                <DialogDescription>
+                    {t('customer_accounts.next_payment_hint')}
+                </DialogDescription>
+            </DialogHeader>
+            <DateField
+                control={form.control}
+                name="next_payment_on"
+                label={t('fields.next_payment_date')}
+                min={todayIsoDate()}
+            />
+            <Footer
+                submitting={submitting}
+                onClose={onClose}
+                label={t('common.save')}
             />
         </form>
     );

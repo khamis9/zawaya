@@ -31,8 +31,9 @@ class RecordPayment
         ?string $note,
         User $actor,
         string $field = 'amount',
+        ?string $nextPaymentOn = null,
     ): Payment {
-        return DB::transaction(function () use ($preform, $amount, $method, $paidOn, $note, $actor, $field): Payment {
+        return DB::transaction(function () use ($preform, $amount, $method, $paidOn, $note, $actor, $field, $nextPaymentOn): Payment {
             $locked = self::lock($preform);
             $cents = Money::toCents($amount);
 
@@ -51,6 +52,10 @@ class RecordPayment
                 throw ValidationException::withMessages([$field => __('payments.errors.more_than_remaining', [
                     'amount' => PrintFormat::money($locked->remainingAmount()),
                 ])]);
+            }
+
+            if ($nextPaymentOn !== null) {
+                $locked->update(['next_payment_on' => $nextPaymentOn]);
             }
 
             return $locked->payments()->create([

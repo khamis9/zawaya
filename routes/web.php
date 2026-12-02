@@ -121,6 +121,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('deliveries', 'deliverySheet')->permission(PermissionName::DeliveriesView)->name('delivery-sheet');
         Route::get('showroom-price-list', 'showroomPriceList')->permission(PermissionName::ShowroomDisplayView)->name('showroom-price-list');
         Route::get('customer-accounts/{customer}', 'customerStatement')->withTrashed()->permission(PermissionName::CustomerAccountsView)->name('customer-statement');
+        Route::get('customer-accounts', 'customerAccountsList')->permission(PermissionName::CustomerAccountsView)->name('customer-accounts');
         Route::get('payments/{payment}/receipt', 'paymentReceipt')->permission(PermissionName::CustomerAccountsView)->name('payment-receipt');
         Route::get('supplier-orders', 'supplierOrdersLog')->permission(PermissionName::SupplierOrdersView)->name('supplier-orders-log');
         Route::get('warehouse', 'warehouseOrders')->permission(PermissionName::WarehouseView)->name('warehouse-orders');
@@ -211,6 +212,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::controller(PaymentController::class)->group(function () {
         Route::post('payments', 'store')->permission(PermissionName::CustomerAccountsCreate)->name('payments.store');
         Route::post('payments/{payment}/void', 'void')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.void');
+        Route::put('preforms/{preform}/next-payment', 'nextPayment')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.next-payment');
         Route::post('preforms/{preform}/refunds', 'refund')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.refund');
         Route::post('preforms/{preform}/transfers', 'transfer')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.transfer');
     });

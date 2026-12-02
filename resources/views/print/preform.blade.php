@@ -54,7 +54,7 @@
             @endif
             <tr>
                 <th>{{ __('print.model_name') }}</th>
-                <th>{{ __('print.notes') }}</th>
+                <th>{{ __('print.details') }}</th>
                 <th>{{ __('print.price') }}</th>
             </tr>
         </thead>
@@ -81,7 +81,12 @@
                             @endif
                         </div>
                     </td>
-                    <td class="pre-line"><bdi>{{ $line->notes }}</bdi></td>
+                    <td>
+                        <div class="pre-line"><bdi>{{ $line->notes }}</bdi></div>
+                        @if (filled($line->remarks))
+                            <div class="pre-line"><b>{{ __('print.notes') }}:</b> <bdi>{{ $line->remarks }}</bdi></div>
+                        @endif
+                    </td>
                     <td class="price"><span class="num">{{ PrintFormat::money($line->line_total) }}</span></td>
                 </tr>
             @endforeach

@@ -29,6 +29,7 @@ class PreformLineResource extends JsonResource
             'sale_unit' => $this->sale_unit?->value,
             'color' => $this->color,
             'notes' => $this->notes,
+            'remarks' => $this->remarks,
             'quantity' => $this->quantity,
             'unit_price' => $this->unit_price,
             'line_total' => $this->line_total,

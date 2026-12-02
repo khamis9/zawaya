@@ -49,6 +49,7 @@ export type LineRow = {
     category: string;
     color: string;
     notes: string;
+    remarks: string;
     quantity: number;
     unit_price: string;
     pieces: PieceRow[];
@@ -373,7 +374,14 @@ export function PreformLineCard({
                         <TextareaField
                             control={form.control}
                             name={`${name}.notes`}
-                            label={t('fields.notes')}
+                            label={t('fields.details')}
+                            dir="auto"
+                            rows={2}
+                        />
+                        <TextareaField
+                            control={form.control}
+                            name={`${name}.remarks`}
+                            label={`${t('fields.notes')} (${t('common.optional')})`}
                             dir="auto"
                             rows={2}
                         />

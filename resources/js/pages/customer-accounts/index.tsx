@@ -9,11 +9,14 @@ import { DateDisplay } from '@/components/date-display';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
+import { PrintMenu } from '@/components/print-menu';
 import { PhoneLink } from '@/components/phone-link';
 import { StatusBadge } from '@/components/status-badge';
 import { useTranslation } from '@/hooks/use-translation';
+import { todayIsoDate } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
 import { index, show } from '@/routes/customer-accounts';
+import { customerAccounts as printAccounts } from '@/routes/print';
 import type { Area, CustomerAccountRow, Paginated, TableState } from '@/types';
 
 type CustomerAccountsIndexProps = {
@@ -122,9 +125,40 @@ export default function CustomerAccountsIndex({
                     },
                     meta: { hideBelow: 'md' },
                 }),
+                column.accessor('next_payment_on', {
+                    id: 'next_payment',
+                    header: t('customer_accounts.next_payment'),
+                    cell: ({ getValue, row }) => {
+                        const value = getValue();
+
+                        // Only preforms that still owe count, so a past date is overdue.
+                        return (
+                            value && (
+                                <DateDisplay
+                                    value={value}
+                                    className={
+                                        value < todayIsoDate() &&
+                                        toCents(row.original.remaining) > 0
+                                            ? 'font-medium text-danger'
+                                            : 'text-muted-foreground'
+                                    }
+                                />
+                            )
+                        );
+                    },
+                    meta: { hideBelow: 'md' },
+                }),
             ]),
         [t],
     );
+
+    // The print shows exactly what the filters on screen select.
+    const filtered = Array.isArray(table.filters) ? {} : table.filters;
+    const printQuery = {
+        ...(table.search ? { search: table.search } : {}),
+        ...(table.sort ? { sort: table.sort, direction: table.direction } : {}),
+        filter: filtered,
+    };
 
     const filters: ServerTableFilter[] = [
         {
@@ -143,6 +177,17 @@ export default function CustomerAccountsIndex({
                 value: days,
                 label: t('customer_accounts.no_payment_in', { days }),
             })),
+        },
+        {
+            key: 'next_payment',
+            label: t('customer_accounts.next_payment'),
+            allLabel: t('customer_accounts.any_time'),
+            options: [
+                {
+                    value: 'overdue',
+                    label: t('customer_accounts.payment_overdue'),
+                },
+            ],
         },
         {
             key: 'type',
@@ -193,6 +238,19 @@ export default function CustomerAccountsIndex({
                 <PageHeader
                     title={t('modules.customer_accounts.title')}
                     description={t('modules.customer_accounts.description')}
+                    actions={
+                        <PrintMenu
+                            actions={[
+                                {
+                                    label: t('customer_accounts.print_list'),
+                                    url: (query) =>
+                                        printAccounts.url({
+                                            query: { ...printQuery, ...query },
+                                        }),
+                                },
+                            ]}
+                        />
+                    }
                 />
 
                 <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border bg-border shadow-soft sm:grid-cols-3">

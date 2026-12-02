@@ -112,6 +112,14 @@ export function optionalIsoDate() {
     return z.union([z.iso.date(), z.literal(''), z.null()]);
 }
 
+/** An optional date that is today or later (the server's `after_or_equal:today`). */
+export function optionalUpcomingIsoDate(message: string) {
+    return optionalIsoDate().refine(
+        (value) => !value || value >= todayIsoDate(),
+        { error: message },
+    );
+}
+
 /** A date that may be today or earlier (the server's `before_or_equal:today`). */
 export function pastIsoDate(message: string) {
     return isoDate().refine((value) => value <= todayIsoDate(), {

@@ -249,6 +249,7 @@ class SavePreform
                 'unit_price' => $line->unit_price,
                 'color' => $line->color,
                 'notes' => $line->notes,
+                'remarks' => $line->remarks,
                 'line_total' => $line->line_total,
                 'images' => $line->getMedia('images')->pluck('name')->implode(', ') ?: null,
             ]])

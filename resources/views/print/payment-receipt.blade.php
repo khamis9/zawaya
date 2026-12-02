@@ -1,4 +1,5 @@
 @use('App\Enums\PaymentKind')
+@use('App\Support\Money')
 @use('App\Support\Phone')
 @use('App\Support\PrintFormat')
 @php
@@ -41,6 +42,16 @@
             <th>{{ __('print.receipt_amount') }}</th>
             <td><b class="num">{{ PrintFormat::money($payment->amount) }}</b></td>
         </tr>
+        <tr>
+            <th>{{ __('print.remaining_on_preform') }}</th>
+            <td><b class="num">{{ PrintFormat::money(Money::fromCents($payment->remainingAfterCents())) }}</b></td>
+        </tr>
+        @if ($preform->next_payment_on)
+            <tr>
+                <th>{{ __('print.next_payment_date') }}</th>
+                <td><span class="num">{{ PrintFormat::date($preform->next_payment_on) }}</span></td>
+            </tr>
+        @endif
         <tr>
             <th>{{ __('print.payment_method') }}</th>
             <td>{{ $payment->method ? __('preforms.methods.'.$payment->method->value) : '' }}</td>

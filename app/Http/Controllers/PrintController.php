@@ -18,6 +18,8 @@ use App\Models\User;
 use App\Models\WarehouseEntry;
 use App\Models\WeeklyPlan;
 use App\Support\CatalogLists;
+use App\Support\CustomerAccountLog;
+use App\Support\CustomerBalances;
 use App\Support\CustomerLedger;
 use App\Support\DeliverySchedule;
 use App\Support\MaintenanceLog;
@@ -204,6 +206,23 @@ class PrintController extends Controller
                 'business' => $this->businessDetails(),
             ]),
         ], filename: 'statement-customer-'.$customer->id.'-'.today()->toDateString());
+    }
+
+    /**
+     * The customer accounts list (landscape), every row the filters on screen
+     * select, with the summary figures on top.
+     */
+    public function customerAccountsList(Request $request): View|Response
+    {
+        $accounts = CustomerAccountLog::table($request)->rows(5000);
+
+        return $this->job(__('print.customer_accounts_title'), [
+            new PrintSheet('print.customer-accounts', [
+                'accounts' => $accounts,
+                'summary' => CustomerBalances::summary(),
+                'date' => now(),
+            ]),
+        ], orientation: 'landscape', filename: 'customer-accounts-'.today()->toDateString());
     }
 
     /**

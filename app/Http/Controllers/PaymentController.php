@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Actions\Payments\RecordPayment;
 use App\Actions\Payments\RefundPayment;
+use App\Actions\Payments\SetNextPaymentDate;
 use App\Actions\Payments\TransferPayment;
 use App\Actions\Payments\VoidPayment;
+use App\Http\Requests\NextPaymentRequest;
 use App\Http\Requests\RecordPaymentRequest;
 use App\Http\Requests\TransferPaymentRequest;
 use App\Http\Requests\VoidPaymentRequest;
@@ -34,9 +36,19 @@ class PaymentController extends Controller
             (string) $request->validated('paid_on'),
             $request->note(),
             $request->user(),
+            nextPaymentOn: $request->nextPaymentOn(),
         );
 
         Toast::success('payments.toasts.recorded', ['amount' => PrintFormat::money($payment->amount), 'number' => $preform->displayNumber()]);
+
+        return back();
+    }
+
+    public function nextPayment(NextPaymentRequest $request, Preform $preform): RedirectResponse
+    {
+        SetNextPaymentDate::handle($preform, $request->nextPaymentOn());
+
+        Toast::success($request->nextPaymentOn() === null ? 'payments.toasts.next_payment_cleared' : 'payments.toasts.next_payment_set', ['number' => $preform->displayNumber()]);
 
         return back();
     }

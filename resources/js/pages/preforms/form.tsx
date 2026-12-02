@@ -90,6 +90,7 @@ const emptyLine = (type: LineRow['type']): LineRow => ({
     category: '',
     color: '',
     notes: '',
+    remarks: '',
     quantity: 1,
     unit_price: '',
     pieces: [],
@@ -148,6 +149,7 @@ function rowFromLine(
         category: line.type === 'custom' ? (line.category ?? '') : '',
         color: line.color ?? '',
         notes: line.notes ?? '',
+        remarks: line.remarks ?? '',
         quantity: line.quantity,
         unit_price: line.unit_price ?? '',
         pieces: [...catalogRows, ...orphans],
@@ -207,6 +209,7 @@ export default function PreformForm({
                             category: z.custom<LineRow['category']>(),
                             color: z.string().trim().max(120),
                             notes: z.string().trim().max(2000),
+                            remarks: z.string().trim().max(2000),
                             quantity: z.number().int().min(1).max(999),
                             unit_price: moneyString(moneyMessage),
                             pieces: z.array(
@@ -530,6 +533,7 @@ export default function PreformForm({
                         category: catalog ? null : line.category || null,
                         color: line.color || null,
                         notes: line.notes || null,
+                        remarks: line.remarks || null,
                         quantity: byPieces ? 1 : line.quantity,
                         unit_price: byPieces ? null : line.unit_price,
                         pieces: byPieces

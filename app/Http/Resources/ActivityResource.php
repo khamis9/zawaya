@@ -58,6 +58,9 @@ class ActivityResource extends JsonResource
      *
      * @var list<string>
      */
+    /** Customer account matters: only for people who see the accounts. */
+    private const array ACCOUNT_FIELDS = ['next_payment_on'];
+
     private const array PRICE_FIELDS = ['set_retail_price', 'set_wholesale_price', 'retail_price', 'wholesale_price', 'sale_price'];
 
     /**
@@ -217,7 +220,7 @@ class ActivityResource extends JsonResource
                 continue;
             }
 
-            foreach (['name', 'category', 'sale_unit', 'pieces', 'quantity', 'unit_price', 'color', 'notes', 'line_total', 'images'] as $field) {
+            foreach (['name', 'category', 'sale_unit', 'pieces', 'quantity', 'unit_price', 'color', 'notes', 'remarks', 'line_total', 'images'] as $field) {
                 if (($old[$field] ?? null) !== ($new[$field] ?? null)) {
                     $list[] = ['field' => 'line_'.$field, 'piece' => (string) $new['name'], 'old' => $old[$field] ?? null, 'new' => $new[$field] ?? null];
                 }
@@ -235,6 +238,7 @@ class ActivityResource extends JsonResource
         return [
             ...($viewer?->can(PermissionName::ModelsViewCost->value) ? [] : self::COST_FIELDS),
             ...($viewer?->can(PermissionName::ModelsView->value) ? [] : self::PRICE_FIELDS),
+            ...($viewer?->seesCustomerAccounts() ? [] : self::ACCOUNT_FIELDS),
         ];
     }
 

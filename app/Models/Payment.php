@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use LogicException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
@@ -177,6 +178,29 @@ class Payment extends Model
     public function signedCents(): int
     {
         return $this->isVoided() ? 0 : $this->kind->sign() * Money::toCents($this->amount);
+    }
+
+    /**
+     * What the preform still owed right after this payment, in cents: its
+     * total less every counted payment recorded up to this one, so an old
+     * receipt keeps showing the balance of its day. Nothing is owed on a
+     * preform that was cancelled before this payment.
+     */
+    public function remainingAfterCents(): int
+    {
+        $preform = $this->preform;
+
+        if ($preform->isCancelled() && $preform->cancelled_at !== null && $preform->cancelled_at->lte($this->created_at)) {
+            return 0;
+        }
+
+        $paid = (string) DB::table('payments')
+            ->where('preform_id', $this->preform_id)
+            ->where('id', '<=', $this->id)
+            ->whereNull('voided_at')
+            ->sum(DB::raw(PaymentKind::SIGNED_AMOUNT_SQL));
+
+        return Money::toCents($preform->total) - Money::toCents($paid);
     }
 
     public function hasPrintableReceipt(): bool

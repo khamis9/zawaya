@@ -36,6 +36,7 @@ class AccountResource extends JsonResource
                 'paid' => $preform->paidAmount(),
                 'remaining' => $preform->remainingAmount(),
                 'held' => $preform->heldAmount(),
+                'next_payment_on' => $preform->next_payment_on?->toDateString(),
                 'accepts_payments' => $preform->acceptsPayments(),
             ])->values()->all(),
             'entries' => $account['entries'],

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\PaymentKind;
 use App\Enums\PreformStatus;
 use App\Models\Customer;
+use App\Models\Preform;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -18,6 +19,7 @@ use Illuminate\Support\Facades\DB;
  * - ordered: totals of the customer's preforms that aren't cancelled;
  * - paid: net of every counted payment (refunds and transfers out subtract,
  *   voided payments don't count), on all of the customer's preforms;
+ * - next payment: the earliest `next_payment_on` among preforms that still owe;
  * - remaining: ordered − paid. Money still held on a cancelled preform is part
  *   of paid until it is refunded (remaining goes up) or moved (no change).
  *
@@ -46,7 +48,8 @@ class CustomerBalances
             ->selectRaw('COALESCE(account_payments.paid, 0) AS paid_total')
             ->selectRaw(self::REMAINING.' AS remaining_total')
             ->selectRaw('COALESCE(account_payments.held, 0) AS held_total')
-            ->selectRaw('account_payments.last_payment_on AS last_payment_on');
+            ->selectRaw('account_payments.last_payment_on AS last_payment_on')
+            ->selectRaw('account_preforms.next_payment_on AS next_payment_on');
     }
 
     /**
@@ -96,7 +99,9 @@ class CustomerBalances
             ->whereNull('deleted_at')
             ->groupBy('customer_id')
             ->select('customer_id')
-            ->selectRaw('SUM(CASE WHEN status = ? THEN 0 ELSE total END) AS ordered', [PreformStatus::Cancelled->value]);
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 0 ELSE total END) AS ordered', [PreformStatus::Cancelled->value])
+            // The earliest promised payment date among the preforms that still owe.
+            ->selectRaw('MIN(CASE WHEN next_payment_on IS NOT NULL AND '.Preform::OWED_SQL.' > 0 THEN next_payment_on END) AS next_payment_on');
     }
 
     private static function paymentTotals(): QueryBuilder

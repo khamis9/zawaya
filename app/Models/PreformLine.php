@@ -25,7 +25,8 @@ use Spatie\MediaLibrary\HasMedia;
  * @property string|null $category
  * @property SaleUnit|null $sale_unit
  * @property string|null $color
- * @property string|null $notes
+ * @property string|null $notes Details of the line (copied to production orders)
+ * @property string|null $remarks Notes of the line (never copied)
  * @property int $quantity
  * @property string|null $unit_price
  * @property string $line_total
@@ -37,7 +38,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read Collection<int, PreformLinePiece> $pieces
  * @property-read Collection<int, ProductionOrder> $productionOrders
  */
-#[Fillable(['furniture_model_id', 'item_name', 'category', 'sale_unit', 'color', 'notes', 'quantity', 'unit_price', 'line_total', 'position'])]
+#[Fillable(['furniture_model_id', 'item_name', 'category', 'sale_unit', 'color', 'notes', 'remarks', 'quantity', 'unit_price', 'line_total', 'position'])]
 class PreformLine extends Model implements HasMedia
 {
     use HasImages;

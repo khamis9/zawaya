@@ -29,6 +29,7 @@ class RecordPaymentRequest extends FormRequest
             'method' => ['required', Rule::enum(PaymentMethod::class)],
             'paid_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'note' => ['nullable', 'string', 'max:2000'],
+            ...($this->routeIs('payments.store') ? ['next_payment_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today']] : []),
         ];
     }
 
@@ -43,12 +44,20 @@ class RecordPaymentRequest extends FormRequest
             'method' => __('fields.payment_method'),
             'paid_on' => __('fields.date'),
             'note' => __('fields.notes'),
+            'next_payment_on' => __('fields.next_payment_date'),
         ];
     }
 
     public function paymentMethod(): PaymentMethod
     {
         return PaymentMethod::from((string) $this->validated('method'));
+    }
+
+    public function nextPaymentOn(): ?string
+    {
+        $date = $this->validated('next_payment_on');
+
+        return is_string($date) && $date !== '' ? $date : null;
     }
 
     public function note(): ?string

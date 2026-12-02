@@ -1,22 +1,30 @@
 import { Link } from '@inertiajs/react';
-import { ArrowRightLeft, BookOpen, HandCoins, Plus } from 'lucide-react';
+import {
+    ArrowRightLeft,
+    BookOpen,
+    HandCoins,
+    Pencil,
+    Plus,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { DateDisplay } from '@/components/date-display';
 import { Money } from '@/components/money';
+import { NotSet } from '@/components/not-set';
 import { PrintMenu } from '@/components/print-menu';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { UndoIcon } from '@/components/undo-icon';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
-import { formatMoney } from '@/lib/format';
+import { formatMoney, todayIsoDate } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
 import { cn } from '@/lib/utils';
 import { show as preformShow } from '@/routes/preforms';
 import { customerStatement } from '@/routes/print';
 import type { AccountPreform, CustomerAccount, LedgerEntry } from '@/types';
 import {
+    NextPaymentDialog,
     RecordPaymentDialog,
     RefundDialog,
     TransferDialog,
@@ -137,6 +145,9 @@ export function AccountView({
     const [recording, setRecording] = useState(false);
     const [refunding, setRefunding] = useState<AccountPreform | null>(null);
     const [moving, setMoving] = useState<AccountPreform | null>(null);
+    const [schedulingNext, setSchedulingNext] = useState<AccountPreform | null>(
+        null,
+    );
 
     const { summary } = account;
     const payable = account.preforms.filter(
@@ -250,6 +261,44 @@ export function AccountView({
                                     </dd>
                                 </div>
                             </dl>
+                            {preform.accepts_payments &&
+                                (toCents(preform.remaining) > 0 ||
+                                    preform.next_payment_on) && (
+                                    <p className="flex w-full flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                                        <span>
+                                            {t('fields.next_payment_date')}:
+                                        </span>
+                                        {preform.next_payment_on ? (
+                                            <DateDisplay
+                                                value={preform.next_payment_on}
+                                                className={cn(
+                                                    'font-medium',
+                                                    preform.next_payment_on <
+                                                        todayIsoDate() &&
+                                                        toCents(
+                                                            preform.remaining,
+                                                        ) > 0
+                                                        ? 'text-danger'
+                                                        : 'text-foreground',
+                                                )}
+                                            />
+                                        ) : (
+                                            <NotSet />
+                                        )}
+                                        {canManage && (
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                onClick={() =>
+                                                    setSchedulingNext(preform)
+                                                }
+                                            >
+                                                <Pencil aria-hidden="true" />
+                                                {t('common.edit')}
+                                            </Button>
+                                        )}
+                                    </p>
+                                )}
                             {toCents(preform.held) > 0 && (
                                 <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-warning/25 bg-warning-soft px-3 py-2 text-sm text-warning">
                                     <HandCoins
@@ -410,6 +459,10 @@ export function AccountView({
                 open={recording}
                 onClose={() => setRecording(false)}
                 preforms={payable}
+            />
+            <NextPaymentDialog
+                preform={schedulingNext}
+                onClose={() => setSchedulingNext(null)}
             />
             <RefundDialog
                 preform={refunding}

@@ -192,6 +192,7 @@ export type PreformLine = {
     sale_unit: SaleUnit | null;
     color: string | null;
     notes: string | null;
+    remarks: string | null;
     quantity: number;
     unit_price: string | null;
     line_total: string;
@@ -283,6 +284,8 @@ export type CustomerAccountRow = {
     held: string;
     /** yyyy-MM-dd */
     last_payment_on: string | null;
+    /** The earliest promised payment among preforms that still owe, yyyy-MM-dd. */
+    next_payment_on: string | null;
 };
 
 export type AccountPreform = {
@@ -297,6 +300,8 @@ export type AccountPreform = {
     paid: string;
     remaining: string;
     held: string;
+    /** yyyy-MM-dd */
+    next_payment_on: string | null;
     accepts_payments: boolean;
 };
 

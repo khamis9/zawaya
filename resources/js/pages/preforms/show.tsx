@@ -160,7 +160,18 @@ function LineRow({ line }: { line: PreformLine }) {
                 )}
                 {line.notes && (
                     <p className="text-sm whitespace-pre-line">
+                        <span className="text-muted-foreground">
+                            {t('fields.details')}:{' '}
+                        </span>
                         <bdi>{line.notes}</bdi>
+                    </p>
+                )}
+                {line.remarks && (
+                    <p className="text-sm whitespace-pre-line">
+                        <span className="text-muted-foreground">
+                            {t('fields.notes')}:{' '}
+                        </span>
+                        <bdi>{line.remarks}</bdi>
                     </p>
                 )}
                 {images.length > 0 && (

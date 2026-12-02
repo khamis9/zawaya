@@ -154,6 +154,7 @@ class PreparePreform
         $shared = [
             'color' => $line['color'] ?? null,
             'notes' => $line['notes'] ?? null,
+            'remarks' => $line['remarks'] ?? null,
             'position' => $index,
         ];
 

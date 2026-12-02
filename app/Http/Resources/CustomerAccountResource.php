@@ -33,6 +33,7 @@ class CustomerAccountResource extends JsonResource
             'remaining' => Money::fromCents(Money::toCents((string) $this->getAttribute('remaining_total'))),
             'held' => Money::fromCents(Money::toCents((string) $this->getAttribute('held_total'))),
             'last_payment_on' => $this->getAttribute('last_payment_on') === null ? null : substr((string) $this->getAttribute('last_payment_on'), 0, 10),
+            'next_payment_on' => $this->getAttribute('next_payment_on') === null ? null : substr((string) $this->getAttribute('next_payment_on'), 0, 10),
         ];
     }
 }

@@ -41,6 +41,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $notes
  * @property int|null $delivery_position
  * @property string|null $delivery_note
+ * @property Carbon|null $next_payment_on
  * @property string $subtotal
  * @property DiscountType|null $discount_type
  * @property string|null $discount_value
@@ -61,7 +62,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property-read Collection<int, Payment> $payments
  * @property-read Collection<int, ProductionOrder> $productionOrders
  */
-#[Fillable(['customer_id', 'seller_id', 'order_date', 'delivery_date', 'notes', 'subtotal', 'discount_type', 'discount_value', 'discount_amount', 'total'])]
+#[Fillable(['customer_id', 'seller_id', 'order_date', 'delivery_date', 'next_payment_on', 'notes', 'subtotal', 'discount_type', 'discount_value', 'discount_amount', 'total'])]
 class Preform extends Model
 {
     /** @use HasFactory<PreformFactory> */
@@ -92,6 +93,7 @@ class Preform extends Model
             'discount_amount' => 'decimal:2',
             'total' => 'decimal:2',
             'cancelled_at' => 'datetime',
+            'next_payment_on' => 'date',
         ];
     }
 
@@ -99,7 +101,7 @@ class Preform extends Model
     {
         return LogOptions::defaults()
             ->useLogName('preforms')
-            ->logOnly(['customer_id', 'seller_id', 'order_date', 'delivery_date', 'delivery_note', 'notes', 'subtotal', 'discount_type', 'discount_value', 'discount_amount', 'total'])
+            ->logOnly(['customer_id', 'seller_id', 'order_date', 'delivery_date', 'delivery_note', 'next_payment_on', 'notes', 'subtotal', 'discount_type', 'discount_value', 'discount_amount', 'total'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }
