@@ -2,15 +2,13 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\LivingRoomSize;
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Models\FurnitureModel;
+use App\Support\CatalogLists;
 use App\Support\PhotoRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
@@ -37,10 +35,15 @@ class SaveFurnitureModelRequest extends FormRequest
     public function rules(): array
     {
         $price = ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'];
+        $lists = app(CatalogLists::class);
+        $model = $this->furnitureModel();
+        // An archived category or size stays valid on a model that already has it.
+        $ownSizes = $model === null ? [] : $model->pieces()->pluck('size_type')->all();
+        $centimetres = ['nullable', 'integer', 'min:1', 'max:2000'];
 
         return [
             'name' => ['required', 'string', 'max:160'],
-            'category' => ['required', Rule::enum(ProductCategory::class)],
+            'category' => ['required', $lists->categoryRule([$model?->category])],
             'description' => ['nullable', 'string', 'max:2000'],
             'set_retail_price' => $price,
             'set_wholesale_price' => $price,
@@ -49,7 +52,9 @@ class SaveFurnitureModelRequest extends FormRequest
             'pieces' => ['sometimes', 'array', 'max:40'],
             'pieces.*.id' => ['nullable', 'integer'],
             'pieces.*.name' => ['required', 'string', 'max:120'],
-            'pieces.*.size_type' => ['nullable', Rule::enum(LivingRoomSize::class)],
+            'pieces.*.size_type' => ['nullable', $lists->sizeRule($ownSizes)],
+            'pieces.*.length_cm' => $centimetres,
+            'pieces.*.depth_cm' => $centimetres,
             'pieces.*.retail_price' => $price,
             'pieces.*.wholesale_price' => $price,
             'pieces.*.cost_price' => $price,
@@ -74,6 +79,8 @@ class SaveFurnitureModelRequest extends FormRequest
             'pieces' => __('fields.pieces'),
             'pieces.*.name' => __('fields.piece_name'),
             'pieces.*.size_type' => __('fields.size_type'),
+            'pieces.*.length_cm' => __('fields.length_cm'),
+            'pieces.*.depth_cm' => __('fields.depth_cm'),
             'pieces.*.retail_price' => __('fields.retail_price'),
             'pieces.*.wholesale_price' => __('fields.wholesale_price'),
             'pieces.*.cost_price' => __('fields.cost_price'),
@@ -128,7 +135,7 @@ class SaveFurnitureModelRequest extends FormRequest
     /**
      * The submitted pieces, in order.
      *
-     * @return list<array{id: int|null, name: string, size_type: string|null, retail_price: string|null, wholesale_price: string|null, cost_price: string|null}>
+     * @return list<array{id: int|null, name: string, size_type: string|null, length_cm: int|null, depth_cm: int|null, retail_price: string|null, wholesale_price: string|null, cost_price: string|null}>
      */
     public function pieces(): array
     {
@@ -139,6 +146,8 @@ class SaveFurnitureModelRequest extends FormRequest
             'id' => isset($piece['id']) ? (int) $piece['id'] : null,
             'name' => (string) $piece['name'],
             'size_type' => isset($piece['size_type']) ? (string) $piece['size_type'] : null,
+            'length_cm' => isset($piece['length_cm']) ? (int) $piece['length_cm'] : null,
+            'depth_cm' => isset($piece['depth_cm']) ? (int) $piece['depth_cm'] : null,
             'retail_price' => self::money($piece['retail_price'] ?? null),
             'wholesale_price' => self::money($piece['wholesale_price'] ?? null),
             'cost_price' => self::money($piece['cost_price'] ?? null),

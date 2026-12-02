@@ -3,19 +3,16 @@
 namespace App\Models;
 
 use App\Concerns\SearchesByNameAndPhone;
-use App\Enums\ProductCategory;
 use App\Support\SearchText;
 use Database\Factories\SupplierFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
-use Illuminate\Database\Eloquent\Casts\AsEnumCollection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Collection;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -28,7 +25,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $phone_secondary
  * @property int|null $area_id
  * @property string|null $address
- * @property Collection<int, ProductCategory> $categories
+ * @property list<string> $categories
  * @property string|null $categories_note
  * @property string|null $notes
  * @property bool $is_active
@@ -74,7 +71,7 @@ class Supplier extends Model
     protected function casts(): array
     {
         return [
-            'categories' => AsEnumCollection::of(ProductCategory::class),
+            'categories' => 'array',
             'is_active' => 'boolean',
         ];
     }

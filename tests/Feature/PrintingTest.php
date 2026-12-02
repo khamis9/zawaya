@@ -1,10 +1,8 @@
 <?php
 
-use App\Enums\LivingRoomSize;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Enums\ProductionOrderType;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
@@ -285,18 +283,18 @@ describe('batches', function () {
 describe('order contents', function () {
     test('a living-room order shows the quantity of each size', function () {
         $order = livingRoomOrder(['color' => 'Taupe', 'details' => 'Piping on the cushions']);
-        $order->items()->create(['size_type' => LivingRoomSize::Large, 'quantity' => 7]);
+        $order->items()->create(['size_type' => 'large', 'quantity' => 7]);
 
         $this->actingAs(printUser(RoleName::Sales))
             ->get(route('print.production-order', [$order, 'lang' => 'en']))
             ->assertSee('Taupe')
             ->assertSee('Piping on the cushions')
-            ->assertSeeInOrder(['Chaise', '7']);
+            ->assertSeeInOrder(['Large', '7']);
     });
 
     test('pieces without a size print as lines under the size quantities', function () {
         $order = livingRoomOrder();
-        $order->items()->create(['size_type' => LivingRoomSize::Large, 'quantity' => 1, 'position' => 0]);
+        $order->items()->create(['size_type' => 'large', 'quantity' => 1, 'position' => 0]);
         $order->items()->create(['name' => 'Dining chairs', 'quantity' => 6, 'position' => 1]);
         $factory = printUser(RoleName::Factory);
 
@@ -306,9 +304,9 @@ describe('order contents', function () {
             ->assertSeeInOrder(['size-quantity', 'size-pieces', '6 ×', 'Dining chairs'], false);
     });
 
-    test('an order without such pieces keeps the plain size grid', function () {
+    test('an order without such pieces prints only its size rows', function () {
         $order = livingRoomOrder();
-        $order->items()->create(['size_type' => LivingRoomSize::Large, 'quantity' => 1]);
+        $order->items()->create(['size_type' => 'large', 'quantity' => 1]);
 
         $this->actingAs(printUser(RoleName::Sales))
             ->get(route('print.production-order', $order))
@@ -346,9 +344,9 @@ describe('order contents', function () {
 
 describe('price list', function () {
     test('lists only what is on display, grouped by category', function () {
-        $sofa = FurnitureModel::factory()->create(['name' => 'Milano', 'category' => ProductCategory::LivingRooms]);
-        $table = FurnitureModel::factory()->create(['name' => 'Oak round', 'category' => ProductCategory::Tables]);
-        $gone = FurnitureModel::factory()->create(['name' => 'Sold model', 'category' => ProductCategory::Tables]);
+        $sofa = FurnitureModel::factory()->create(['name' => 'Milano', 'category' => 'living_rooms']);
+        $table = FurnitureModel::factory()->create(['name' => 'Oak round', 'category' => 'tables']);
+        $gone = FurnitureModel::factory()->create(['name' => 'Sold model', 'category' => 'tables']);
 
         ShowroomDisplayItem::factory()->create(['furniture_model_id' => $table->id, 'color' => 'Natural', 'price' => '900.00']);
         ShowroomDisplayItem::factory()->create(['furniture_model_id' => $sofa->id, 'color' => 'Sage', 'price' => '2500.00']);

@@ -8,8 +8,12 @@ use App\Http\Requests\Admin\RaiseDocumentNumberRequest;
 use App\Http\Requests\Admin\UpdateBusinessDetailsRequest;
 use App\Http\Requests\Admin\UpdateSystemDefaultsRequest;
 use App\Http\Resources\AreaResource;
+use App\Http\Resources\LivingRoomSizeResource;
+use App\Http\Resources\ProductCategoryResource;
 use App\Http\Resources\SystemSettingResource;
 use App\Models\Area;
+use App\Models\LivingRoomSize;
+use App\Models\ProductCategory;
 use App\Models\SystemSetting;
 use App\Support\Toast;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +22,8 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Administration › Settings: areas, and for administrators the business
+ * Administration › Settings: areas, the product categories and living-room
+ * sizes, and for administrators the business
  * details, document numbering and system defaults.
  */
 class SettingsController extends Controller
@@ -39,6 +44,8 @@ class SettingsController extends Controller
                     ->orderBy('search_name')
                     ->get(),
             ),
+            'categories' => ProductCategoryResource::collection(ProductCategory::query()->orderBy('sort_order')->orderBy('id')->get()),
+            'sizes' => LivingRoomSizeResource::collection(LivingRoomSize::query()->orderBy('sort_order')->orderBy('id')->get()),
             'settings' => $isAdmin ? new SystemSettingResource(SystemSetting::current()) : null,
             'numbering' => $isAdmin ? [
                 'preforms' => RaiseDocumentNumber::next('preforms'),

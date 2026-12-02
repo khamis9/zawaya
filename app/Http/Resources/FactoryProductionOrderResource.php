@@ -35,7 +35,10 @@ class FactoryProductionOrderResource extends JsonResource
             'items' => $this->whenLoaded('items', fn () => $this->items->map(fn (ProductionOrderItem $item): array => [
                 'id' => $item->id,
                 'name' => $item->name,
-                'size_type' => $item->size_type?->value,
+                'size_type' => $item->size_type,
+                'length_cm' => $item->length_cm,
+                'depth_cm' => $item->depth_cm,
+                'side' => $item->side?->value,
                 'quantity' => $item->quantity,
                 'notes' => $item->notes,
                 'images' => $this->images($item),

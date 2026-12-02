@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Concerns\HasImages;
-use App\Enums\ProductCategory;
 use App\Enums\SaleUnit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,7 +22,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property int $preform_id
  * @property int|null $furniture_model_id
  * @property string $item_name
- * @property ProductCategory|null $category
+ * @property string|null $category
  * @property SaleUnit|null $sale_unit
  * @property string|null $color
  * @property string|null $notes
@@ -51,7 +50,6 @@ class PreformLine extends Model implements HasMedia
     protected function casts(): array
     {
         return [
-            'category' => ProductCategory::class,
             'sale_unit' => SaleUnit::class,
             'quantity' => 'integer',
             'unit_price' => 'decimal:2',

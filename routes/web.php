@@ -4,6 +4,8 @@ use App\Actions\RaiseDocumentNumber;
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Http\Controllers\Admin\ImpersonationController;
+use App\Http\Controllers\Admin\LivingRoomSizeController;
+use App\Http\Controllers\Admin\ProductCategoryController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
@@ -313,6 +315,26 @@ Route::middleware(['auth', 'verified'])->group(function () {
             Route::put('business', 'updateBusiness')->role(RoleName::Admin)->name('business');
             Route::put('numbering/{series}', 'updateNumbering')->whereIn('series', array_keys(RaiseDocumentNumber::SERIES))->role(RoleName::Admin)->name('numbering');
             Route::put('defaults', 'updateDefaults')->role(RoleName::Admin)->name('defaults');
+        });
+
+        // The managed lists of product categories and living-room sizes
+        // (tabs of Settings, like areas: settings.manage).
+        Route::controller(ProductCategoryController::class)->prefix('settings/categories')->name('settings.categories.')->group(function () {
+            Route::post('/', 'store')->permission(PermissionName::SettingsManage)->name('store');
+            Route::put('order', 'reorder')->permission(PermissionName::SettingsManage)->name('reorder');
+            Route::put('{category}', 'update')->permission(PermissionName::SettingsManage)->name('update');
+            Route::put('{category}/archive', 'archive')->permission(PermissionName::SettingsManage)->name('archive');
+            Route::put('{category}/unarchive', 'unarchive')->permission(PermissionName::SettingsManage)->name('unarchive');
+            Route::delete('{category}', 'destroy')->permission(PermissionName::SettingsManage)->name('destroy');
+        });
+
+        Route::controller(LivingRoomSizeController::class)->prefix('settings/sizes')->name('settings.sizes.')->group(function () {
+            Route::post('/', 'store')->permission(PermissionName::SettingsManage)->name('store');
+            Route::put('order', 'reorder')->permission(PermissionName::SettingsManage)->name('reorder');
+            Route::put('{size}', 'update')->permission(PermissionName::SettingsManage)->name('update');
+            Route::put('{size}/archive', 'archive')->permission(PermissionName::SettingsManage)->name('archive');
+            Route::put('{size}/unarchive', 'unarchive')->permission(PermissionName::SettingsManage)->name('unarchive');
+            Route::delete('{size}', 'destroy')->permission(PermissionName::SettingsManage)->name('destroy');
         });
     });
 

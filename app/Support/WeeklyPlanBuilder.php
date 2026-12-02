@@ -106,7 +106,7 @@ final class WeeklyPlanBuilder
             'details' => $order->details,
             'items' => $order->items->map(fn (ProductionOrderItem $item): array => [
                 'name' => $item->name,
-                'size' => $item->size_type?->value,
+                'size' => $item->size_type,
                 'quantity' => $item->quantity,
                 'notes' => $item->notes,
             ])->all(),

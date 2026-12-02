@@ -1,18 +1,33 @@
 import { Head } from '@inertiajs/react';
-import { Building2, Hash, MapPin, SlidersHorizontal } from 'lucide-react';
+import {
+    Building2,
+    Hash,
+    LayoutGrid,
+    MapPin,
+    Ruler,
+    SlidersHorizontal,
+} from 'lucide-react';
 import { AreasTab } from '@/components/areas/areas-tab';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { RecordTabs } from '@/components/record-tabs';
 import type { RecordTab } from '@/components/record-tabs';
+import { CatalogListTab } from '@/components/system-settings/catalog-list-tab';
 import { BusinessDetailsForm } from '@/components/system-settings/business-details-form';
 import { DefaultsForm } from '@/components/system-settings/defaults-form';
 import { NumberingForm } from '@/components/system-settings/numbering-form';
 import { useTranslation } from '@/hooks/use-translation';
-import type { Area, SystemSettings } from '@/types';
+import type {
+    Area,
+    ManagedCategory,
+    ManagedSize,
+    SystemSettings,
+} from '@/types';
 
 type SettingsIndexProps = {
     areas: Area[];
+    categories: ManagedCategory[];
+    sizes: ManagedSize[];
     /** Null for someone who isn't an administrator: they get the areas only. */
     settings: SystemSettings | null;
     /** The number the next document of each series gets. */
@@ -21,6 +36,8 @@ type SettingsIndexProps = {
 
 export default function SettingsIndex({
     areas,
+    categories,
+    sizes,
     settings,
     numbering,
 }: SettingsIndexProps) {
@@ -32,6 +49,26 @@ export default function SettingsIndex({
             label: t('modules.areas.title'),
             icon: MapPin,
             content: <AreasTab areas={areas} />,
+        },
+        {
+            value: 'categories',
+            label: t('lists.categories.title'),
+            icon: LayoutGrid,
+            content: (
+                <CatalogListTab
+                    kind="categories"
+                    entries={categories}
+                    icon={LayoutGrid}
+                />
+            ),
+        },
+        {
+            value: 'sizes',
+            label: t('lists.sizes.title'),
+            icon: Ruler,
+            content: (
+                <CatalogListTab kind="sizes" entries={sizes} icon={Ruler} />
+            ),
         },
         ...(settings && numbering
             ? [

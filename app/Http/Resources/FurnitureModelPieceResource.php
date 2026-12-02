@@ -25,7 +25,9 @@ class FurnitureModelPieceResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'size_type' => $this->size_type?->value,
+            'size_type' => $this->size_type,
+            'length_cm' => $this->length_cm,
+            'depth_cm' => $this->depth_cm,
             'retail_price' => $this->when($seesPrices, fn () => $this->retail_price),
             'wholesale_price' => $this->when($seesPrices, fn () => $this->wholesale_price),
             'cost_price' => $this->when(

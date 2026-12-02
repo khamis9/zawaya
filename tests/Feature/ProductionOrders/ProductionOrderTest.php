@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ProductCategory;
 use App\Enums\ProductionOrderStatus;
 use App\Enums\ProductionOrderType;
 use App\Enums\RoleName;
@@ -55,7 +54,7 @@ describe('generating', function () {
         lineOn($preform, [
             'furniture_model_id' => $model->id,
             'item_name' => $model->name,
-            'category' => ProductCategory::LivingRooms,
+            'category' => 'living_rooms',
             'sale_unit' => SaleUnit::Set,
             'quantity' => 2,
             'color' => 'Sage',
@@ -73,20 +72,20 @@ describe('generating', function () {
             ->and($order->color)->toBe('Sage')
             ->and($order->details)->toBe('Soft cushions')
             ->and($order->status())->toBe(ProductionOrderStatus::Draft)
-            ->and($order->items->map(fn ($item) => [$item->size_type->value, $item->quantity])->all())
+            ->and($order->items->map(fn ($item) => [$item->size_type, $item->quantity])->all())
             ->toBe([['large', 2], ['medium', 2], ['small', 2], ['pouf', 2], ['chaise_longue', 2]]);
     });
 
     test('a living-room line sold by pieces counts only those pieces', function () {
         $model = FurnitureModel::factory()->livingRoom()->create();
-        $large = $model->pieces->firstWhere('size_type.value', 'large');
+        $large = $model->pieces->firstWhere('size_type', 'large');
         $preform = Preform::factory()->create();
-        $line = lineOn($preform, ['furniture_model_id' => $model->id, 'category' => ProductCategory::LivingRooms, 'sale_unit' => SaleUnit::Pieces]);
+        $line = lineOn($preform, ['furniture_model_id' => $model->id, 'category' => 'living_rooms', 'sale_unit' => SaleUnit::Pieces]);
         $line->pieces()->create(['furniture_model_piece_id' => $large->id, 'piece_name' => 'Large', 'size_type' => 'large', 'quantity' => 3, 'unit_price' => '10', 'line_total' => '30']);
 
         $this->actingAs(orderSalesUser())->post(route('production-orders.generate', $preform));
 
-        expect(ProductionOrder::query()->sole()->items->map(fn ($item) => [$item->size_type->value, $item->quantity])->all())
+        expect(ProductionOrder::query()->sole()->items->map(fn ($item) => [$item->size_type, $item->quantity])->all())
             ->toBe([['large', 3]]);
     });
 
@@ -95,7 +94,7 @@ describe('generating', function () {
         $chairs = FurnitureModelPiece::factory()->for($model)->create(['name' => 'Chairs', 'size_type' => null, 'sort_order' => 9]);
         $large = $model->pieces()->where('size_type', 'large')->sole();
         $preform = Preform::factory()->create();
-        $line = lineOn($preform, ['furniture_model_id' => $model->id, 'category' => ProductCategory::LivingRooms, 'sale_unit' => $unit, 'quantity' => $unit === SaleUnit::Set ? 2 : 1]);
+        $line = lineOn($preform, ['furniture_model_id' => $model->id, 'category' => 'living_rooms', 'sale_unit' => $unit, 'quantity' => $unit === SaleUnit::Set ? 2 : 1]);
 
         if ($unit === SaleUnit::Pieces) {
             $line->pieces()->create(['furniture_model_piece_id' => $chairs->id, 'piece_name' => 'Chairs', 'size_type' => null, 'quantity' => 2, 'unit_price' => '10', 'line_total' => '20']);
@@ -104,7 +103,7 @@ describe('generating', function () {
 
         $this->actingAs(orderSalesUser())->post(route('production-orders.generate', $preform));
 
-        $rows = ProductionOrder::query()->sole()->items->map(fn ($item) => [$item->size_type?->value, $item->name, $item->quantity])->all();
+        $rows = ProductionOrder::query()->sole()->items->map(fn ($item) => [$item->size_type, $item->name, $item->quantity])->all();
 
         expect($rows[0])->toBe(['large', null, 2])
             ->and(end($rows))->toBe([null, 'Chairs', 2])
@@ -114,7 +113,7 @@ describe('generating', function () {
     test('a bedroom line becomes one box per piece', function () {
         $model = FurnitureModel::factory()->withPieces(['Bed', 'Wardrobe'])->create();
         $preform = Preform::factory()->create();
-        lineOn($preform, ['furniture_model_id' => $model->id, 'category' => ProductCategory::Bedrooms, 'sale_unit' => SaleUnit::Set]);
+        lineOn($preform, ['furniture_model_id' => $model->id, 'category' => 'bedrooms', 'sale_unit' => SaleUnit::Set]);
 
         $this->actingAs(orderSalesUser())->post(route('production-orders.generate', $preform));
 
@@ -280,7 +279,7 @@ describe('saving by hand', function () {
             ])
             ->assertSessionHasNoErrors();
 
-        expect(ProductionOrder::query()->sole()->items->pluck('size_type.value')->all())->toBe(['large']);
+        expect(ProductionOrder::query()->sole()->items->pluck('size_type')->all())->toBe(['large']);
     });
 
     test('a living-room order takes pieces without a size beside the sizes', function () {
@@ -303,7 +302,7 @@ describe('saving by hand', function () {
         $order = ProductionOrder::query()->sole();
         [$large, $chairs, $table] = $order->items->all();
 
-        expect($order->items->map(fn ($item) => [$item->size_type?->value, $item->name, $item->quantity])->all())
+        expect($order->items->map(fn ($item) => [$item->size_type, $item->name, $item->quantity])->all())
             ->toBe([['large', null, 1], [null, 'Chairs', 4], [null, 'Corner table', 1]]);
 
         // Edited: the chairs change, the table goes, the change is logged by name.

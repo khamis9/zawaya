@@ -5,17 +5,18 @@ namespace App\Http\Controllers;
 use App\Enums\DisplayStatus;
 use App\Enums\Locale;
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Enums\WeeklyPlanSection;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Preform;
+use App\Models\ProductCategory;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\WeeklyPlan;
+use App\Support\CatalogLists;
 use App\Support\CustomerLedger;
 use App\Support\DeliverySchedule;
 use App\Support\MaintenanceLog;
@@ -171,10 +172,11 @@ class PrintController extends Controller
             ->with(['media', 'pieces', 'furnitureModel.media'])
             ->get();
 
-        $groups = collect(ProductCategory::cases())
+        // In the order the categories are listed, each under its name.
+        $groups = app(CatalogLists::class)->categories()
             ->mapWithKeys(fn (ProductCategory $category): array => [
-                $category->value => $items
-                    ->filter(fn (ShowroomDisplayItem $item): bool => $item->furnitureModel->category === $category)
+                $category->key => $items
+                    ->filter(fn (ShowroomDisplayItem $item): bool => $item->furnitureModel->category === $category->key)
                     ->sortBy(fn (ShowroomDisplayItem $item): string => $item->furnitureModel->name)
                     ->values(),
             ])

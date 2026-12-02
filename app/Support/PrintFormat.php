@@ -49,6 +49,23 @@ class PrintFormat
     }
 
     /**
+     * Length and depth in centimetres: "280 × 95", or the one that is set.
+     * Null when neither is. `withUnit` adds "cm" (in the current language).
+     */
+    public static function measurements(?int $length, ?int $depth, bool $withUnit = false): ?string
+    {
+        $values = array_filter([$length, $depth], fn (?int $value): bool => $value !== null && $value > 0);
+
+        if ($values === []) {
+            return null;
+        }
+
+        $text = implode(' × ', $values);
+
+        return $withUnit ? $text.' '.__('print.cm') : $text;
+    }
+
+    /**
      * Area, street address and floor on one line.
      */
     public static function address(?Customer $customer): string

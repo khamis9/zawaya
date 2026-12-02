@@ -26,7 +26,6 @@ use App\Enums\MaintenanceStatus;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PreformStatus;
-use App\Enums\ProductCategory;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
 use App\Enums\StockStatus;
@@ -106,21 +105,21 @@ class DemoSeeder extends Seeder
     private const array COMPANIES = ['Cedar Home Interiors', 'مفروشات النخبة', 'Dar Al Athath', 'Byblos Living', 'معرض الأمل للمفروشات', 'Phoenix Hotels Group', 'شركة البيت العصري', 'Mountain View Chalets', 'مؤسسة الرواد', 'Riviera Apartments'];
 
     /**
-     * @var list<array{name: string, contact: string, categories: list<ProductCategory>, area: string, note?: string}>
+     * @var list<array{name: string, contact: string, categories: list<string>, area: string, note?: string}>
      */
     private const array SUPPLIERS = [
-        ['name' => 'Bekaa Timber', 'contact' => 'Antoine Maalouf', 'categories' => [ProductCategory::LivingRooms, ProductCategory::Bedrooms, ProductCategory::Tables], 'area' => 'Zahle'],
-        ['name' => 'مصنع الأرز للإسفنج', 'contact' => 'سليم الحاج', 'categories' => [ProductCategory::LivingRooms, ProductCategory::Bedrooms], 'area' => 'Choueifat'],
-        ['name' => 'Gemmayzeh Fabrics', 'contact' => 'Rania Sfeir', 'categories' => [ProductCategory::LivingRooms, ProductCategory::Curtains], 'area' => 'Achrafieh'],
-        ['name' => 'Kassab Hardware', 'contact' => 'Michel Kassab', 'categories' => [ProductCategory::Other], 'area' => 'Bourj Hammoud', 'note' => 'Hinges, handles, rails'],
-        ['name' => 'Nahas Upholstery Supplies', 'contact' => 'Pierre Nahas', 'categories' => [ProductCategory::LivingRooms], 'area' => 'Dekwaneh'],
-        ['name' => 'Orient Glass & Mirrors', 'contact' => 'Hassan Itani', 'categories' => [ProductCategory::Tables, ProductCategory::DiningRooms], 'area' => 'Saida'],
-        ['name' => 'مفروشات الشمال للخشب', 'contact' => 'عمر الأيوبي', 'categories' => [ProductCategory::DiningRooms, ProductCategory::Bedrooms], 'area' => 'Tripoli'],
-        ['name' => 'Al Masri Curtains', 'contact' => 'Samir Masri', 'categories' => [ProductCategory::Curtains], 'area' => 'Hamra'],
-        ['name' => 'Zahle Marble', 'contact' => 'Fouad Skaff', 'categories' => [ProductCategory::Kitchens, ProductCategory::Tables], 'area' => 'Zahle'],
-        ['name' => 'Phoenicia Paints', 'contact' => 'Nabil Chidiac', 'categories' => [ProductCategory::Other], 'area' => 'Jdeideh', 'note' => 'Lacquer and wood stains'],
-        ['name' => 'مطابخ الجبل', 'contact' => 'وسيم أبو شقرا', 'categories' => [ProductCategory::Kitchens], 'area' => 'Aley'],
-        ['name' => 'Jounieh Lighting', 'contact' => 'Christelle Bou Khalil', 'categories' => [ProductCategory::Other], 'area' => 'Jounieh', 'note' => 'Lamps and fixtures'],
+        ['name' => 'Bekaa Timber', 'contact' => 'Antoine Maalouf', 'categories' => ['living_rooms', 'bedrooms', 'tables'], 'area' => 'Zahle'],
+        ['name' => 'مصنع الأرز للإسفنج', 'contact' => 'سليم الحاج', 'categories' => ['living_rooms', 'bedrooms'], 'area' => 'Choueifat'],
+        ['name' => 'Gemmayzeh Fabrics', 'contact' => 'Rania Sfeir', 'categories' => ['living_rooms', 'curtains'], 'area' => 'Achrafieh'],
+        ['name' => 'Kassab Hardware', 'contact' => 'Michel Kassab', 'categories' => ['other'], 'area' => 'Bourj Hammoud', 'note' => 'Hinges, handles, rails'],
+        ['name' => 'Nahas Upholstery Supplies', 'contact' => 'Pierre Nahas', 'categories' => ['living_rooms'], 'area' => 'Dekwaneh'],
+        ['name' => 'Orient Glass & Mirrors', 'contact' => 'Hassan Itani', 'categories' => ['tables', 'dining_rooms'], 'area' => 'Saida'],
+        ['name' => 'مفروشات الشمال للخشب', 'contact' => 'عمر الأيوبي', 'categories' => ['dining_rooms', 'bedrooms'], 'area' => 'Tripoli'],
+        ['name' => 'Al Masri Curtains', 'contact' => 'Samir Masri', 'categories' => ['curtains'], 'area' => 'Hamra'],
+        ['name' => 'Zahle Marble', 'contact' => 'Fouad Skaff', 'categories' => ['kitchens', 'tables'], 'area' => 'Zahle'],
+        ['name' => 'Phoenicia Paints', 'contact' => 'Nabil Chidiac', 'categories' => ['other'], 'area' => 'Jdeideh', 'note' => 'Lacquer and wood stains'],
+        ['name' => 'مطابخ الجبل', 'contact' => 'وسيم أبو شقرا', 'categories' => ['kitchens'], 'area' => 'Aley'],
+        ['name' => 'Jounieh Lighting', 'contact' => 'Christelle Bou Khalil', 'categories' => ['other'], 'area' => 'Jounieh', 'note' => 'Lamps and fixtures'],
     ];
 
     public function run(): void
@@ -530,6 +529,8 @@ class DemoSeeder extends Seeder
                 $model->pieces()->save(new FurnitureModelPiece([
                     'name' => $piece['name'],
                     'size_type' => $piece['size'],
+                    'length_cm' => $piece['length'] ?? null,
+                    'depth_cm' => $piece['depth'] ?? null,
                     'retail_price' => self::price($piece['retail']),
                     'wholesale_price' => self::price($piece['retail'], 0.85),
                     'cost_price' => self::price($piece['retail'], 0.55),

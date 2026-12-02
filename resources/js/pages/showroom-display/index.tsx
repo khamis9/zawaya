@@ -27,8 +27,9 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
-import { displayedSummary, PRODUCT_CATEGORIES } from '@/lib/catalog';
+import { displayedSummary } from '@/lib/catalog';
 import { showroomPriceList } from '@/routes/print';
 import { index, show } from '@/routes/showroom-display';
 import type { Paginated, ShowroomDisplayItem, TableState } from '@/types';
@@ -75,6 +76,7 @@ export default function ShowroomDisplayIndex({
     table,
 }: ShowroomDisplayIndexProps) {
     const { t } = useTranslation();
+    const { categories } = useCatalog();
     const { can } = useAuth();
     const [creating, setCreating] = useState(false);
 
@@ -187,9 +189,9 @@ export default function ShowroomDisplayIndex({
             key: 'category',
             label: t('fields.category'),
             allLabel: t('models.all_categories'),
-            options: PRODUCT_CATEGORIES.map((category) => ({
-                value: category,
-                label: t(`categories.${category}`),
+            options: categories.map((category) => ({
+                value: category.key,
+                label: category.name,
             })),
         },
     ];

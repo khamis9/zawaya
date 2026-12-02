@@ -1,4 +1,5 @@
 import { Badge } from '@/components/ui/badge';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import type { ProductCategory } from '@/types';
 
@@ -16,6 +17,7 @@ export function CategoryList({
     limit?: number;
 }) {
     const { t } = useTranslation();
+    const { categoryName } = useCatalog();
 
     if (categories.length === 0) {
         return (
@@ -34,8 +36,8 @@ export function CategoryList({
                 <li key={category}>
                     <Badge variant="outline" className="font-normal">
                         {category === 'other' && note
-                            ? `${t('categories.other')}: ${note}`
-                            : t(`categories.${category}`)}
+                            ? `${categoryName(category)}: ${note}`
+                            : categoryName(category)}
                     </Badge>
                 </li>
             ))}

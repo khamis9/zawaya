@@ -5,7 +5,6 @@ namespace App\Actions\Preforms;
 use App\Enums\DiscountType;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
-use App\Enums\ProductCategory;
 use App\Enums\SaleUnit;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
@@ -162,7 +161,7 @@ class PreparePreform
             return $this->priced($id, $line, $shared + [
                 'furniture_model_id' => null,
                 'item_name' => $line['item_name'],
-                'category' => filled($line['category'] ?? null) ? ProductCategory::from((string) $line['category']) : null,
+                'category' => filled($line['category'] ?? null) ? (string) $line['category'] : null,
                 'sale_unit' => null,
             ], (string) $line['unit_price']);
         }

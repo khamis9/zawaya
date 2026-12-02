@@ -8,6 +8,7 @@ use App\Enums\RoleName;
 use App\Http\Requests\SaveFurnitureModelRequest;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Support\CatalogLists;
 use App\Support\Impersonation;
 use App\Support\PhpIni;
 use Illuminate\Http\Request;
@@ -70,6 +71,8 @@ class HandleInertiaRequests extends Middleware
                 // PHP drops files past this many in one request, without an error.
                 'max_file_uploads' => (int) ini_get('max_file_uploads'),
             ]),
+            // The managed product categories and living-room sizes (names in the user's language).
+            'catalog' => fn (): ?array => $user instanceof User ? app(CatalogLists::class)->forClient() : null,
             // The bell's count, fresh on every visit (the bell refreshes itself in between).
             'notifications' => [
                 'unread' => $user instanceof User ? $user->unreadNotifications()->count() : 0,

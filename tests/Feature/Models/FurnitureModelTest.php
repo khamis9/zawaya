@@ -2,7 +2,6 @@
 
 use App\Enums\CustomerType;
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Enums\RoleName;
 use App\Models\FurnitureModel;
 use App\Models\FurnitureModelPiece;
@@ -55,7 +54,7 @@ describe('store', function () {
 
         $model = FurnitureModel::query()->with('pieces')->sole();
 
-        expect($model->category)->toBe(ProductCategory::LivingRooms)
+        expect($model->category)->toBe('living_rooms')
             ->and($model->set_retail_price)->toBe('4800.00')
             ->and($model->set_cost_price)->toBe('2600.00')
             ->and($model->created_by)->toBe($admin->id)
@@ -99,7 +98,7 @@ describe('store', function () {
             ]))
             ->assertSessionHasNoErrors();
 
-        expect(FurnitureModel::query()->sole()->pieces->map(fn (FurnitureModelPiece $piece) => [$piece->name, $piece->size_type?->value])->all())
+        expect(FurnitureModel::query()->sole()->pieces->map(fn (FurnitureModelPiece $piece) => [$piece->name, $piece->size_type])->all())
             ->toBe([['Sofa', 'large'], ['Chairs', null], ['Corner table', null]]);
     });
 
@@ -283,9 +282,9 @@ describe('cost prices', function () {
 
 describe('index', function () {
     test('filters by category and searches by name', function () {
-        FurnitureModel::factory()->create(['name' => 'Milano', 'category' => ProductCategory::Bedrooms]);
-        FurnitureModel::factory()->create(['name' => 'Milano Dining', 'category' => ProductCategory::DiningRooms]);
-        FurnitureModel::factory()->create(['name' => 'Verona', 'category' => ProductCategory::Bedrooms]);
+        FurnitureModel::factory()->create(['name' => 'Milano', 'category' => 'bedrooms']);
+        FurnitureModel::factory()->create(['name' => 'Milano Dining', 'category' => 'dining_rooms']);
+        FurnitureModel::factory()->create(['name' => 'Verona', 'category' => 'bedrooms']);
 
         $this->actingAs(User::factory()->withRole(RoleName::Sales)->create())
             ->get(route('models.index', ['search' => 'milano', 'filter' => ['category' => 'bedrooms']]))

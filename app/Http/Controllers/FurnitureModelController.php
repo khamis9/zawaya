@@ -4,13 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Actions\Catalog\SaveFurnitureModel;
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Http\Requests\SaveFurnitureModelRequest;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\FurnitureModelResource;
 use App\Http\Resources\ShowroomDisplayItemResource;
 use App\Models\FurnitureModel;
 use App\Support\ActivityHistory;
+use App\Support\CatalogLists;
 use App\Support\TableQuery;
 use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
@@ -43,7 +43,7 @@ class FurnitureModelController extends Controller
                 ),
                 'created' => 'created_at',
             ], default: 'name')
-            ->filter('category', fn (Builder $query, string $category) => $query->where('category', $category), ProductCategory::values())
+            ->filter('category', fn (Builder $query, string $category) => $query->where('category', $category), app(CatalogLists::class)->categoryKeys())
             ->filter('status', fn (Builder $query, string $status) => match ($status) {
                 'active' => $query->where('is_active', true),
                 'inactive' => $query->where('is_active', false),

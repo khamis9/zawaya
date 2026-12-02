@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\CustomerType;
-use App\Enums\LivingRoomSize;
 use Database\Factories\FurnitureModelPieceFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,7 +19,9 @@ use Illuminate\Support\Carbon;
  * @property int $id
  * @property int $furniture_model_id
  * @property string $name
- * @property LivingRoomSize|null $size_type
+ * @property string|null $size_type
+ * @property int|null $length_cm
+ * @property int|null $depth_cm
  * @property string|null $retail_price
  * @property string|null $wholesale_price
  * @property string|null $cost_price
@@ -29,7 +30,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $updated_at
  * @property-read FurnitureModel $furnitureModel
  */
-#[Fillable(['name', 'size_type', 'retail_price', 'wholesale_price', 'cost_price', 'sort_order'])]
+#[Fillable(['name', 'size_type', 'length_cm', 'depth_cm', 'retail_price', 'wholesale_price', 'cost_price', 'sort_order'])]
 class FurnitureModelPiece extends Model
 {
     /** @use HasFactory<FurnitureModelPieceFactory> */
@@ -43,7 +44,8 @@ class FurnitureModelPiece extends Model
     protected function casts(): array
     {
         return [
-            'size_type' => LivingRoomSize::class,
+            'length_cm' => 'integer',
+            'depth_cm' => 'integer',
             'retail_price' => 'decimal:2',
             'wholesale_price' => 'decimal:2',
             'cost_price' => 'decimal:2',

@@ -2,8 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\LivingRoomSize;
-use App\Enums\ProductCategory;
 use App\Models\FurnitureModel;
 use App\Models\FurnitureModelPiece;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -24,7 +22,7 @@ class FurnitureModelFactory extends Factory
 
         return [
             'name' => ucfirst(fake()->unique()->word()).' '.fake()->randomElement(['Classic', 'Modern', 'Royal', 'Nordic', 'Cedar']),
-            'category' => ProductCategory::Bedrooms,
+            'category' => 'bedrooms',
             'description' => null,
             'set_retail_price' => number_format($retail, 2, '.', ''),
             'set_wholesale_price' => number_format($retail * 0.85, 2, '.', ''),
@@ -39,15 +37,15 @@ class FurnitureModelFactory extends Factory
     }
 
     /**
-     * A living-room model with the five sizes as pieces (and a set price).
+     * A living-room model with the original five sizes as pieces (and a set price).
      */
     public function livingRoom(): static
     {
-        return $this->state(fn (array $attributes) => ['category' => ProductCategory::LivingRooms])
+        return $this->state(fn (array $attributes) => ['category' => 'living_rooms'])
             ->afterCreating(function (FurnitureModel $model): void {
-                foreach (LivingRoomSize::cases() as $order => $size) {
+                foreach (['large', 'medium', 'small', 'pouf', 'chaise_longue'] as $order => $size) {
                     FurnitureModelPiece::factory()->for($model)->create([
-                        'name' => ucfirst(str_replace('_', ' ', $size->value)),
+                        'name' => ucfirst(str_replace('_', ' ', $size)),
                         'size_type' => $size,
                         'sort_order' => $order,
                     ]);

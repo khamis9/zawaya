@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Enums\RoleName;
 use App\Enums\WeeklyPlanSection;
 use App\Models\User;
+use App\Support\CatalogLists;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -22,6 +23,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // The managed category and size lists, read once per request.
+        $this->app->scoped(CatalogLists::class);
+
         // `php artisan serve` hands PHP only a short list of environment
         // variables. On Windows, Chromium (PDF rendering) then has no temp or
         // profile folder and fails while streaming the PDF ("IO.read: Read
@@ -54,7 +58,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRouteParameters(): void
     {
         Route::patterns(array_fill_keys(
-            ['area', 'customer', 'item', 'maintenance', 'model', 'order', 'payment', 'preform', 'role', 'supplier', 'user'],
+            ['area', 'category', 'customer', 'item', 'maintenance', 'model', 'order', 'payment', 'preform', 'role', 'size', 'supplier', 'user'],
             '[0-9]{1,18}',
         ));
     }

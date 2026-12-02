@@ -10,9 +10,9 @@ import {
     TextField,
 } from '@/components/form/form-fields';
 import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import { PRODUCT_CATEGORIES } from '@/lib/catalog';
 import { store, update } from '@/routes/suppliers';
 import type { Supplier } from '@/types';
 
@@ -47,6 +47,7 @@ function SupplierForm({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const { categoriesFor } = useCatalog();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
 
@@ -59,7 +60,7 @@ function SupplierForm({
                 phone_secondary: z.string().trim().max(30),
                 area: z.object({ id: z.number(), name: z.string() }).nullable(),
                 address: z.string().trim().max(500),
-                categories: z.array(z.enum(PRODUCT_CATEGORIES)),
+                categories: z.array(z.string()),
                 categories_note: z.string().trim().max(255),
                 notes: z.string().trim().max(2000),
                 is_active: z.boolean(),
@@ -202,10 +203,12 @@ function SupplierForm({
                     name="categories"
                     label={t('fields.categories')}
                     description={t('suppliers.categories_hint')}
-                    options={PRODUCT_CATEGORIES.map((category) => ({
-                        value: category,
-                        label: t(`categories.${category}`),
-                    }))}
+                    options={categoriesFor(supplier?.categories).map(
+                        (category) => ({
+                            value: category.key,
+                            label: category.name,
+                        }),
+                    )}
                     className="sm:col-span-2"
                 />
                 {categories.includes('other') && (

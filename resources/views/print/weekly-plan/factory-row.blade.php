@@ -15,7 +15,7 @@
         @foreach ($order['items'] as $item)
             <div class="goods">
                 <span class="num">{{ $item['quantity'] }} ×</span>
-                <bdi>{{ $item['size'] !== null ? __('sizes.'.$item['size']) : $item['name'] }}</bdi>
+                <bdi>{{ $item['size'] !== null ? app(\App\Support\CatalogLists::class)->sizeName($item['size']) : $item['name'] }}</bdi>
                 @if ($item['notes'])
                     <span class="line-sub">(<bdi>{{ $item['notes'] }}</bdi>)</span>
                 @endif

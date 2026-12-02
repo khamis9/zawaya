@@ -57,7 +57,12 @@
                     <td colspan="3" class="box">
                         <div class="box-head">
                             @if ($item)
-                                <bdi>{{ $item->name }}</bdi>
+                                <span>
+                                    <bdi>{{ $item->name }}</bdi>
+                                    @if ($measurements = PrintFormat::measurements($item->length_cm, $item->depth_cm))
+                                        <span class="num">({{ $measurements }} {{ __('print.cm') }})</span>
+                                    @endif
+                                </span>
                                 @if ($item->quantity > 1)
                                     <span class="num">× {{ $item->quantity }}</span>
                                 @endif

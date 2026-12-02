@@ -24,9 +24,10 @@ class ProductionOrderSheets
     private const int CHARACTERS_PER_LINE = 60;
 
     /**
-     * Lines of pieces without a size that fit under the size quantities.
+     * Lines that fit in the size column: its heading, a row per size (with a
+     * second line for measurements or a side) and the pieces without a size.
      */
-    private const int SIZE_COLUMN_LINES = 9;
+    private const int SIZE_COLUMN_LINES = 12;
 
     private const int CHARACTERS_PER_SIZE_COLUMN_LINE = 24;
 
@@ -87,7 +88,10 @@ class ProductionOrderSheets
             return false;
         }
 
-        $limit = $photos && $order->getMedia('images')->isNotEmpty()
+        $hasPhotos = $order->getMedia('images')->isNotEmpty()
+            || $order->items->contains(fn (ProductionOrderItem $item): bool => $item->getMedia('images')->isNotEmpty());
+
+        $limit = $photos && $hasPhotos
             ? self::HALF_PAGE_LINES_WITH_PHOTOS
             : self::HALF_PAGE_LINES;
 
@@ -95,7 +99,24 @@ class ProductionOrderSheets
         $taken = self::extraHeaderLines($order) + $marks * self::LINES_PER_MARK;
 
         return self::lineCount((string) $order->details) + $taken <= $limit
-            && self::unsizedLineCount($order) + $taken <= self::SIZE_COLUMN_LINES;
+            && self::sizeColumnLineCount($order) + $taken <= self::SIZE_COLUMN_LINES;
+    }
+
+    /**
+     * Lines of the size column: the heading, a line per size (and one more when
+     * it has measurements or a side), a blank line per size on an empty order,
+     * then the pieces without a size.
+     */
+    private static function sizeColumnLineCount(ProductionOrder $order): int
+    {
+        $sized = $order->items->whereNotNull('size_type');
+        $rows = $sized->sum(fn (ProductionOrderItem $item): int => 1 + (int) ($item->length_cm !== null || $item->depth_cm !== null || $item->side !== null));
+
+        if ($order->items->isEmpty()) {
+            $rows = app(CatalogLists::class)->activeSizes()->count();
+        }
+
+        return 1 + $rows + self::unsizedLineCount($order);
     }
 
     /**

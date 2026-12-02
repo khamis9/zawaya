@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\LivingRoomSize;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $preform_line_id
  * @property int|null $furniture_model_piece_id
  * @property string $piece_name
- * @property LivingRoomSize|null $size_type
+ * @property string|null $size_type
  * @property int $quantity
  * @property string $unit_price
  * @property string $line_total
@@ -34,7 +33,6 @@ class PreformLinePiece extends Model
     protected function casts(): array
     {
         return [
-            'size_type' => LivingRoomSize::class,
             'quantity' => 'integer',
             'unit_price' => 'decimal:2',
             'line_total' => 'decimal:2',

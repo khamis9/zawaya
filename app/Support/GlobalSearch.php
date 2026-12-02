@@ -141,7 +141,7 @@ class GlobalSearch
                 fn (FurnitureModel $row): array => [
                     'id' => $row->id,
                     'title' => $row->name,
-                    'category' => $row->category->value,
+                    'category' => $row->category,
                     // The one price the catalog shows (never a cost).
                     'price' => $row->retailPrice(),
                     'photo' => ($photo = $row->photo()) === null ? null : (new ImageResource($photo))->resolve()['thumb'],

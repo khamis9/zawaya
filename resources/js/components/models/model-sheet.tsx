@@ -15,16 +15,13 @@ import type { ImageFieldValue } from '@/components/images/image-field';
 import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import {
-    LIVING_ROOM_SIZES,
-    PRODUCT_CATEGORIES,
-    suggestedPiecesFor,
-} from '@/lib/catalog';
-import { moneyString } from '@/lib/zod';
+import { suggestedPiecesFor } from '@/lib/catalog';
+import { centimetres, moneyString } from '@/lib/zod';
 import { store, update } from '@/routes/models';
-import type { FurnitureModel, LivingRoomSize, ProductCategory } from '@/types';
+import type { FurnitureModel, ProductCategory } from '@/types';
 
 export type ModelSheetProps = {
     open: boolean;
@@ -52,7 +49,10 @@ const NO_SIZE = 'none';
 type PieceValues = {
     id: number | null;
     name: string;
-    size_type: LivingRoomSize | typeof NO_SIZE;
+    /** A size key, or NO_SIZE. */
+    size_type: string;
+    length_cm: string;
+    depth_cm: string;
     retail_price: string;
     wholesale_price: string;
     cost_price: string;
@@ -65,6 +65,7 @@ function ModelForm({
 }: Omit<ModelSheetProps, 'open' | 'onOpenChange'> & { onClose: () => void }) {
     const { t } = useTranslation();
     const { can } = useAuth();
+    const { categoriesFor, sizesFor, layoutOf, activeSizes } = useCatalog();
     const canSeeCost = can('models.view_cost');
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
@@ -77,7 +78,7 @@ function ModelForm({
             .object({
                 photo: z.custom<ImageFieldValue>(),
                 name: z.string().trim().min(1).max(160),
-                category: z.enum(PRODUCT_CATEGORIES),
+                category: z.string().min(1),
                 description: z.string().trim().max(2000),
                 is_active: z.boolean(),
                 set_retail_price: money,
@@ -88,7 +89,9 @@ function ModelForm({
                         z.object({
                             id: z.number().nullable(),
                             name: z.string().trim().min(1).max(120),
-                            size_type: z.enum([...LIVING_ROOM_SIZES, NO_SIZE]),
+                            size_type: z.string(),
+                            length_cm: centimetres(t('zod.centimetres')),
+                            depth_cm: centimetres(t('zod.centimetres')),
                             retail_price: money,
                             wholesale_price: money,
                             cost_price: money,
@@ -126,6 +129,8 @@ function ModelForm({
                 id: piece.id,
                 name: piece.name,
                 size_type: piece.size_type ?? NO_SIZE,
+                length_cm: piece.length_cm?.toString() ?? '',
+                depth_cm: piece.depth_cm?.toString() ?? '',
                 retail_price: piece.retail_price ?? '',
                 wholesale_price: piece.wholesale_price ?? '',
                 cost_price: piece.cost_price ?? '',
@@ -139,7 +144,7 @@ function ModelForm({
         name: 'category',
     }) as ProductCategory;
     const name = useWatch({ control: form.control, name: 'name' });
-    const isLivingRoom = category === 'living_rooms';
+    const isLivingRoom = layoutOf(category) === 'living_room';
     const watchedPieces = useWatch({ control: form.control, name: 'pieces' });
     // The "set or piece price" rule spans fields: once it has been flagged,
     // re-check it as piece prices change so the message clears right away.
@@ -154,14 +159,21 @@ function ModelForm({
             void form.trigger('set_retail_price');
         }
     }, [form, piecePrices, priceRuleFailed]);
-    const suggestions = suggestedPiecesFor(category);
+    const suggestions = suggestedPiecesFor({
+        categoryKey: category,
+        layout: layoutOf(category),
+        sizes: activeSizes,
+        t,
+    });
 
     const addSuggested = (): void => {
         for (const suggestion of suggestions) {
             pieces.append({
                 id: null,
-                name: t(suggestion.name),
+                name: suggestion.name,
                 size_type: suggestion.size_type ?? NO_SIZE,
+                length_cm: '',
+                depth_cm: '',
                 retail_price: '',
                 wholesale_price: '',
                 cost_price: '',
@@ -188,10 +200,13 @@ function ModelForm({
                 id: piece.id,
                 name: piece.name,
                 size_type:
-                    data.category === 'living_rooms' &&
+                    layoutOf(data.category) === 'living_room' &&
                     piece.size_type !== NO_SIZE
                         ? piece.size_type
                         : null,
+                length_cm:
+                    piece.length_cm === '' ? null : Number(piece.length_cm),
+                depth_cm: piece.depth_cm === '' ? null : Number(piece.depth_cm),
                 retail_price: optional(piece.retail_price),
                 wholesale_price: optional(piece.wholesale_price),
                 ...(canSeeCost
@@ -268,10 +283,12 @@ function ModelForm({
                         name="category"
                         label={t('fields.category')}
                         required
-                        options={PRODUCT_CATEGORIES.map((value) => ({
-                            value,
-                            label: t(`categories.${value}`),
-                        }))}
+                        options={categoriesFor([model?.category]).map(
+                            (entry) => ({
+                                value: entry.key,
+                                label: entry.name,
+                            }),
+                        )}
                     />
                     <TextareaField
                         control={form.control}
@@ -439,17 +456,36 @@ function ModelForm({
                                                                 'models.no_size',
                                                             ),
                                                         },
-                                                        ...LIVING_ROOM_SIZES.map(
-                                                            (size) => ({
-                                                                value: size,
-                                                                label: t(
-                                                                    `sizes.${size}`,
-                                                                ),
-                                                            }),
-                                                        ),
+                                                        ...sizesFor(
+                                                            model?.pieces?.map(
+                                                                (existing) =>
+                                                                    existing.size_type,
+                                                            ),
+                                                        ).map((size) => ({
+                                                            value: size.key,
+                                                            label: size.name,
+                                                        })),
                                                     ]}
                                                 />
                                             )}
+                                        </div>
+                                        <div className="mt-3 grid grid-cols-2 gap-3">
+                                            <TextField
+                                                control={form.control}
+                                                name={`pieces.${index}.length_cm`}
+                                                label={t('fields.length_cm')}
+                                                inputMode="numeric"
+                                                dir="ltr"
+                                                autoComplete="off"
+                                            />
+                                            <TextField
+                                                control={form.control}
+                                                name={`pieces.${index}.depth_cm`}
+                                                label={t('fields.depth_cm')}
+                                                inputMode="numeric"
+                                                dir="ltr"
+                                                autoComplete="off"
+                                            />
                                         </div>
                                         <div
                                             className={`mt-3 grid grid-cols-2 gap-3 ${priceColumns}`}
@@ -490,6 +526,8 @@ function ModelForm({
                                 id: null,
                                 name: '',
                                 size_type: NO_SIZE,
+                                length_cm: '',
+                                depth_cm: '',
                                 retail_price: '',
                                 wholesale_price: '',
                                 cost_price: '',

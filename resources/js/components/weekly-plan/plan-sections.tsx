@@ -11,9 +11,9 @@ import {
     SectionEmpty,
 } from '@/components/weekly-plan/plan-section';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatMoney, formatWeekday, listSeparator } from '@/lib/format';
-import type { TranslationKey } from '@/lib/i18n';
 import type {
     PlanDelivery,
     PlanFactoryOrder,
@@ -133,17 +133,14 @@ function FactoryOrderRow({
     withDate?: boolean;
 }) {
     const { t, locale } = useTranslation();
+    const { sizeName } = useCatalog();
     const separator = listSeparator(locale);
     const quantities = order.items.map((item) => (
         <span key={`${item.size ?? item.name}-${item.quantity}`}>
             <span dir="ltr" className="tabular">
                 {item.quantity} ×
             </span>{' '}
-            <bdi>
-                {item.size
-                    ? t(`sizes.${item.size}` as TranslationKey)
-                    : item.name}
-            </bdi>
+            <bdi>{item.size ? sizeName(item.size) : item.name}</bdi>
         </span>
     ));
 

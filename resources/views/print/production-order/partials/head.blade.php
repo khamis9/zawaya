@@ -39,17 +39,6 @@
         <th>{{ __('print.model_name') }}</th>
         <td><bdi>{{ $order->model_name }}</bdi></td>
         <th>{{ __('print.furniture_color') }}</th>
-        @isset($sizes)
-            <td><bdi>{{ $order->color }}</bdi></td>
-            <th colspan="2" class="size-heading">
-                <div class="size-grid size-labels">
-                    @foreach ($sizes as $size)
-                        <div>{{ __('print.sizes.'.$size->value) }}</div>
-                    @endforeach
-                </div>
-            </th>
-        @else
-            <td colspan="3"><bdi>{{ $order->color }}</bdi></td>
-        @endisset
+        <td colspan="3"><bdi>{{ $order->color }}</bdi></td>
     </tr>
 </table>

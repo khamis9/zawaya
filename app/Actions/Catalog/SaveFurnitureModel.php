@@ -3,9 +3,10 @@
 namespace App\Actions\Catalog;
 
 use App\Actions\Media\SyncPhoto;
-use App\Enums\ProductCategory;
+use App\Enums\ProductionOrderType;
 use App\Models\FurnitureModel;
 use App\Models\FurnitureModelPiece;
+use App\Support\CatalogLists;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -23,11 +24,11 @@ class SaveFurnitureModel
      *
      * @var list<string>
      */
-    private const array PIECE_FIELDS = ['name', 'size_type', 'retail_price', 'wholesale_price', 'cost_price'];
+    private const array PIECE_FIELDS = ['name', 'size_type', 'length_cm', 'depth_cm', 'retail_price', 'wholesale_price', 'cost_price'];
 
     /**
      * @param  array<string, mixed>  $attributes  model fields
-     * @param  list<array{id: int|null, name: string, size_type: string|null, retail_price: string|null, wholesale_price: string|null, cost_price: string|null}>  $pieces
+     * @param  list<array{id: int|null, name: string, size_type: string|null, length_cm: int|null, depth_cm: int|null, retail_price: string|null, wholesale_price: string|null, cost_price: string|null}>  $pieces
      */
     public static function handle(
         ?FurnitureModel $model,
@@ -72,7 +73,7 @@ class SaveFurnitureModel
     /**
      * Add, update, reorder and remove pieces to match the submitted list.
      *
-     * @param  list<array{id: int|null, name: string, size_type: string|null, retail_price: string|null, wholesale_price: string|null, cost_price: string|null}>  $pieces
+     * @param  list<array{id: int|null, name: string, size_type: string|null, length_cm: int|null, depth_cm: int|null, retail_price: string|null, wholesale_price: string|null, cost_price: string|null}>  $pieces
      * @return array{old: array<int, array<string, mixed>|null>, new: array<int, array<string, mixed>|null>}
      */
     private static function syncPieces(FurnitureModel $model, array $pieces, bool $canManageCost): array
@@ -80,12 +81,14 @@ class SaveFurnitureModel
         $existing = $model->pieces()->get()->keyBy('id');
         $keep = [];
         $changes = ['old' => [], 'new' => []];
-        $isLivingRoom = $model->category === ProductCategory::LivingRooms;
+        $isLivingRoom = app(CatalogLists::class)->layoutFor($model->category) === ProductionOrderType::LivingRoom;
 
         foreach ($pieces as $order => $input) {
             $values = [
                 'name' => $input['name'],
                 'size_type' => $isLivingRoom ? $input['size_type'] : null,
+                'length_cm' => $input['length_cm'] ?? null,
+                'depth_cm' => $input['depth_cm'] ?? null,
                 'retail_price' => $input['retail_price'],
                 'wholesale_price' => $input['wholesale_price'],
                 'sort_order' => $order,
@@ -129,7 +132,9 @@ class SaveFurnitureModel
 
         return [
             'name' => $piece->name,
-            'size_type' => $piece->size_type?->value,
+            'size_type' => $piece->size_type,
+            'length_cm' => $piece->length_cm,
+            'depth_cm' => $piece->depth_cm,
             'retail_price' => $piece->retail_price,
             'wholesale_price' => $piece->wholesale_price,
             'cost_price' => $piece->cost_price,

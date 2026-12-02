@@ -2,14 +2,14 @@
 
 namespace App\Actions\ProductionOrders;
 
-use App\Enums\LivingRoomSize;
-use App\Enums\ProductCategory;
 use App\Enums\ProductionOrderType;
 use App\Enums\SaleUnit;
 use App\Models\FurnitureModelPiece;
+use App\Models\LivingRoomSize;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
+use App\Support\CatalogLists;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -30,7 +30,7 @@ class GenerateProductionOrders
 
             $lines = $preform->lines()
                 ->whereDoesntHave('productionOrders', fn ($orders) => $orders->whereNull('cancelled_at'))
-                ->with(['pieces', 'furnitureModel.pieces', 'media'])
+                ->with(['pieces.piece', 'furnitureModel.pieces', 'media'])
                 ->get();
 
             foreach ($lines as $line) {
@@ -59,13 +59,9 @@ class GenerateProductionOrders
         });
     }
 
-    public static function typeFor(?ProductCategory $category): ProductionOrderType
+    public static function typeFor(?string $category): ProductionOrderType
     {
-        return match ($category) {
-            ProductCategory::LivingRooms => ProductionOrderType::LivingRoom,
-            ProductCategory::Bedrooms => ProductionOrderType::Bedroom,
-            default => ProductionOrderType::Generic,
-        };
+        return app(CatalogLists::class)->layoutFor($category);
     }
 
     /**
@@ -78,13 +74,22 @@ class GenerateProductionOrders
         if ($type === ProductionOrderType::LivingRoom) {
             // A row per size, then the pieces without a size (chairs and the
             // like) as lines of their own.
-            $rows = collect(LivingRoomSize::cases())
-                ->map(fn (LivingRoomSize $size): array => [
-                    'size_type' => $size,
-                    'name' => null,
-                    'quantity' => $pieces->where('size_type', $size)->sum('quantity'),
-                ])
+            $rows = app(CatalogLists::class)->sizes()
+                ->map(function (LivingRoomSize $size) use ($pieces): array {
+                    $ofSize = $pieces->where('size_type', $size->key);
+                    // The measurements come from the first piece of the size that has them.
+                    $measured = $ofSize->first(fn (array $piece): bool => $piece['length_cm'] !== null || $piece['depth_cm'] !== null);
+
+                    return [
+                        'size_type' => $size->key,
+                        'name' => null,
+                        'length_cm' => $measured['length_cm'] ?? null,
+                        'depth_cm' => $measured['depth_cm'] ?? null,
+                        'quantity' => $ofSize->sum('quantity'),
+                    ];
+                })
                 ->filter(fn (array $row): bool => $row['quantity'] > 0)
+                ->values()
                 ->concat($pieces->whereNull('size_type'));
 
             // An "other" item in the living-room category has no pieces: one named row.
@@ -105,7 +110,7 @@ class GenerateProductionOrders
     /**
      * What the line includes: its chosen pieces, or the model's pieces for a full set.
      *
-     * @return Collection<int, array{name: string, size_type: LivingRoomSize|null, quantity: int}>
+     * @return Collection<int, array{name: string, size_type: string|null, length_cm: int|null, depth_cm: int|null, quantity: int}>
      */
     private static function piecesOf(PreformLine $line): Collection
     {
@@ -113,6 +118,8 @@ class GenerateProductionOrders
             return $line->pieces->toBase()->map(fn (PreformLinePiece $piece): array => [
                 'name' => $piece->piece_name,
                 'size_type' => $piece->size_type,
+                'length_cm' => $piece->piece?->length_cm,
+                'depth_cm' => $piece->piece?->depth_cm,
                 'quantity' => $piece->quantity,
             ]);
         }
@@ -120,6 +127,8 @@ class GenerateProductionOrders
         return ($line->furnitureModel->pieces ?? collect())->toBase()->map(fn (FurnitureModelPiece $piece): array => [
             'name' => $piece->name,
             'size_type' => $piece->size_type,
+            'length_cm' => $piece->length_cm,
+            'depth_cm' => $piece->depth_cm,
             'quantity' => $line->quantity,
         ]);
     }

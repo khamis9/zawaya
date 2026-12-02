@@ -18,6 +18,7 @@ import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { piecesRetailTotal } from '@/lib/catalog';
@@ -106,6 +107,7 @@ function DisplayItemForm({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const { sizeName } = useCatalog();
     const { can } = useAuth();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
@@ -402,8 +404,8 @@ function DisplayItemForm({
                                                             </p>
                                                             <p className="text-xs text-muted-foreground">
                                                                 {piece.size_type &&
-                                                                    t(
-                                                                        `sizes.${piece.size_type}`,
+                                                                    sizeName(
+                                                                        piece.size_type,
                                                                     )}
                                                                 {can(
                                                                     'models.view',

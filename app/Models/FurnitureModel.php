@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Concerns\HasPhoto;
 use App\Enums\CustomerType;
-use App\Enums\ProductCategory;
 use App\Support\Money;
 use App\Support\SearchText;
 use Closure;
@@ -33,7 +32,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property int $id
  * @property string $name
  * @property string $search_name
- * @property ProductCategory $category
+ * @property string $category
  * @property string|null $description
  * @property string|null $set_retail_price
  * @property string|null $set_wholesale_price
@@ -78,7 +77,6 @@ class FurnitureModel extends Model implements HasMedia
     protected function casts(): array
     {
         return [
-            'category' => ProductCategory::class,
             'set_retail_price' => 'decimal:2',
             'set_wholesale_price' => 'decimal:2',
             'set_cost_price' => 'decimal:2',

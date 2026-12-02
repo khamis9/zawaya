@@ -2,7 +2,6 @@
 
 namespace Database\Seeders\Support;
 
-use App\Enums\ProductCategory;
 use GdImage;
 use RuntimeException;
 
@@ -30,7 +29,7 @@ class DemoPhotos
      *
      * @param  array{int, int, int}  $color  the furniture colour
      */
-    public static function make(ProductCategory $category, array $color, int $variant = 0): string
+    public static function make(string $category, array $color, int $variant = 0): string
     {
         $image = imagecreatetruecolor(self::WIDTH, self::HEIGHT);
 
@@ -49,13 +48,13 @@ class DemoPhotos
         $wood = self::color($image, [120, 84, 52]);
 
         match ($category) {
-            ProductCategory::LivingRooms => self::sofa($image, $main, $dark, $light, $wood),
-            ProductCategory::Bedrooms => self::bed($image, $main, $dark, $light, $wood),
-            ProductCategory::DiningRooms => self::dining($image, $main, $dark, $wood),
-            ProductCategory::Kitchens => self::kitchen($image, $main, $dark, $light),
-            ProductCategory::Tables => self::coffeeTable($image, $main, $dark, $wood),
-            ProductCategory::Curtains => self::curtains($image, $main, $dark, $light, $wall),
-            ProductCategory::Other => self::console($image, $main, $dark, $wood),
+            'living_rooms' => self::sofa($image, $main, $dark, $light, $wood),
+            'bedrooms' => self::bed($image, $main, $dark, $light, $wood),
+            'dining_rooms' => self::dining($image, $main, $dark, $wood),
+            'kitchens' => self::kitchen($image, $main, $dark, $light),
+            'tables' => self::coffeeTable($image, $main, $dark, $wood),
+            'curtains' => self::curtains($image, $main, $dark, $light, $wall),
+            default => self::console($image, $main, $dark, $wood),
         };
 
         $path = tempnam(sys_get_temp_dir(), 'zawaya-demo-').'.jpg';

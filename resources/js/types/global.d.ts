@@ -1,6 +1,7 @@
 import type { Direction, Locale, Translations } from '@/lib/i18n';
 import type { Auth } from '@/types/auth';
 import type {
+    Catalog,
     Customer,
     FurnitureModel,
     ManagedUser,
@@ -32,6 +33,8 @@ declare module '@inertiajs/core' {
                 max_post_bytes: number;
                 max_file_uploads: number;
             };
+            /** The managed product categories and living-room sizes; null for guests. */
+            catalog: Catalog | null;
             /** The bell's unread count at the time of the visit. */
             notifications: { unread: number };
             /** Web Push (VAPID) public key; null when push isn't configured. */

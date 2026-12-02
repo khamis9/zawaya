@@ -7,12 +7,12 @@ use App\Actions\Preforms\PreparePreform;
 use App\Enums\DiscountType;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Enums\SaleUnit;
 use App\Models\Customer;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\User;
+use App\Support\CatalogLists;
 use App\Support\PhotoRule;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -74,7 +74,7 @@ class SavePreformRequest extends FormRequest
             )],
             'lines.*.sale_unit' => ['required_if:lines.*.type,catalog', 'nullable', Rule::enum(SaleUnit::class)],
             'lines.*.item_name' => ['required_if:lines.*.type,custom', 'nullable', 'string', 'max:200'],
-            'lines.*.category' => ['nullable', Rule::enum(ProductCategory::class)],
+            'lines.*.category' => ['nullable', app(CatalogLists::class)->categoryRule($preform?->lines()->pluck('category')->all() ?? [])],
             'lines.*.color' => ['nullable', 'string', 'max:120'],
             'lines.*.notes' => ['nullable', 'string', 'max:2000'],
             'lines.*.quantity' => ['nullable', 'integer', 'min:1', 'max:999'],

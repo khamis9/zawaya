@@ -24,6 +24,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useGlobalSearch } from '@/hooks/use-global-search';
 import { useTranslation } from '@/hooks/use-translation';
 import { modules } from '@/lib/navigation';
@@ -67,6 +68,7 @@ function describe(
     group: SearchGroup['key'],
     item: SearchItem,
     t: ReturnType<typeof useTranslation>['t'],
+    categoryName: (key: string) => string,
 ) {
     const phone = item.phone ? (
         <span dir="ltr" className="tabular">
@@ -119,7 +121,7 @@ function describe(
             return (
                 <Line>
                     {[
-                        item.category ? t(`categories.${item.category}`) : null,
+                        item.category ? categoryName(item.category) : null,
                         item.price ? <Money amount={item.price} /> : null,
                     ]}
                 </Line>
@@ -187,6 +189,7 @@ function ResultRow({
     item: SearchItem;
 }) {
     const { t } = useTranslation();
+    const { categoryName } = useCatalog();
     const Icon = modules[group].icon;
 
     return (
@@ -222,7 +225,7 @@ function ResultRow({
                         <bdi>{item.title}</bdi>
                     )}
                 </span>
-                {describe(group, item, t)}
+                {describe(group, item, t, categoryName)}
             </span>
             <span className="shrink-0">
                 <StatusOf group={group} item={item} />

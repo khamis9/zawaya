@@ -38,6 +38,7 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { destroy, forceDelete, index, restore } from '@/routes/models';
 import type {
@@ -58,6 +59,7 @@ export default function ModelShow({
     activity,
 }: ModelShowProps) {
     const { t } = useTranslation();
+    const { categoryName, sizeName, layoutOf } = useCatalog();
     const { can, hasRole } = useAuth();
     const [editing, setEditing] = useState(false);
     const [displaying, setDisplaying] = useState(false);
@@ -65,7 +67,7 @@ export default function ModelShow({
     const archived = model.deleted_at !== null;
     const canSeeCost = can('models.view_cost');
     const pieces = model.pieces ?? [];
-    const isLivingRoom = model.category === 'living_rooms';
+    const isLivingRoom = layoutOf(model.category) === 'living_room';
     const canDisplay =
         can('showroom_display.create') && !archived && model.is_active;
 
@@ -80,7 +82,7 @@ export default function ModelShow({
                         { title: model.name, href: '' },
                     ]}
                     title={model.name}
-                    description={t(`categories.${model.category}`)}
+                    description={categoryName(model.category)}
                     meta={
                         archived ? (
                             <StatusBadge variant="neutral">
@@ -254,7 +256,7 @@ export default function ModelShow({
                             columns={1}
                         >
                             <InfoItem label={t('fields.category')}>
-                                {t(`categories.${model.category}`)}
+                                {categoryName(model.category)}
                             </InfoItem>
                             <InfoItem label={t('fields.notes')}>
                                 {model.description}
@@ -303,8 +305,8 @@ export default function ModelShow({
                                                 <TableCell>
                                                     {piece.size_type && (
                                                         <Badge variant="outline">
-                                                            {t(
-                                                                `sizes.${piece.size_type}`,
+                                                            {sizeName(
+                                                                piece.size_type,
                                                             )}
                                                         </Badge>
                                                     )}

@@ -2,7 +2,6 @@
 
 namespace Database\Factories;
 
-use App\Enums\ProductCategory;
 use App\Models\Area;
 use App\Models\Supplier;
 use Database\Factories\Concerns\GeneratesLebanesePhones;
@@ -30,7 +29,7 @@ class SupplierFactory extends Factory
             'area_id' => Area::factory(),
             'address' => fake()->streetAddress(),
             'categories' => fake()->randomElements(
-                array_filter(ProductCategory::cases(), fn (ProductCategory $category) => $category !== ProductCategory::Other),
+                ['living_rooms', 'bedrooms', 'dining_rooms', 'kitchens', 'tables', 'curtains'],
                 fake()->numberBetween(1, 3),
             ),
             'categories_note' => null,
@@ -52,7 +51,7 @@ class SupplierFactory extends Factory
     /**
      * A supplier of the given categories.
      *
-     * @param  list<ProductCategory>  $categories
+     * @param  list<string>  $categories
      */
     public function supplying(array $categories): static
     {

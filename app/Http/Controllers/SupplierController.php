@@ -3,13 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Http\Requests\SaveSupplierRequest;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\SupplierAccountResource;
 use App\Http\Resources\SupplierResource;
 use App\Models\Supplier;
 use App\Support\ActivityHistory;
+use App\Support\CatalogLists;
 use App\Support\SupplierBalances;
 use App\Support\SupplierLedger;
 use App\Support\TableQuery;
@@ -46,7 +46,7 @@ class SupplierController extends Controller
                 // Only offered with the column (an unknown sort key is ignored).
                 ...($withBalance ? ['balance' => fn (Builder $query, string $direction) => $query->orderByRaw(SupplierBalances::BALANCE.' '.($direction === 'desc' ? 'DESC' : 'ASC'))] : []),
             ], default: 'name')
-            ->filter('category', fn (Builder $query, string $category) => $query->whereJsonContains('categories', $category), ProductCategory::values())
+            ->filter('category', fn (Builder $query, string $category) => $query->whereJsonContains('categories', $category), app(CatalogLists::class)->categoryKeys())
             ->filter('status', fn (Builder $query, string $status) => match ($status) {
                 'active' => $query->where('is_active', true),
                 'inactive' => $query->where('is_active', false),

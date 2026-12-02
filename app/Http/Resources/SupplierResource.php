@@ -3,7 +3,6 @@
 namespace App\Http\Resources;
 
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Models\Supplier;
 use App\Support\Money;
 use App\Support\Phone;
@@ -29,7 +28,7 @@ class SupplierResource extends JsonResource
             'area' => $this->whenLoaded('area', fn () => $this->area === null ? null : ['id' => $this->area->id, 'name' => $this->area->name]),
             'area_id' => $this->area_id,
             'address' => $this->address,
-            'categories' => $this->categories->map(fn (ProductCategory $category): string => $category->value)->values()->all(),
+            'categories' => $this->categories,
             'categories_note' => $this->categories_note,
             'notes' => $this->notes,
             'is_active' => $this->is_active,

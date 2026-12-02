@@ -2,9 +2,10 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\LivingRoomSize;
+use App\Enums\PieceSide;
 use App\Enums\ProductionOrderType;
 use App\Models\ProductionOrder;
+use App\Support\CatalogLists;
 use App\Support\PhotoRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -30,6 +31,10 @@ class SaveProductionOrderRequest extends FormRequest
     {
         $isLivingRoom = $this->orderType() === ProductionOrderType::LivingRoom;
         $image = PhotoRule::make();
+        $lists = app(CatalogLists::class);
+        // A size archived since stays valid on an order that already has it.
+        $ownSizes = $this->order()?->items()->pluck('size_type')->all() ?? [];
+        $centimetres = ['nullable', 'integer', 'min:1', 'max:2000'];
 
         return [
             'type' => [$this->order() === null ? 'required' : 'nullable', Rule::enum(ProductionOrderType::class)],
@@ -44,7 +49,10 @@ class SaveProductionOrderRequest extends FormRequest
             'items.*.id' => ['nullable', 'integer'],
             // A living-room row is a size, or a named piece without one.
             'items.*.name' => [...($isLivingRoom ? ['nullable', 'required_without:items.*.size_type'] : ['required']), 'string', 'max:120'],
-            'items.*.size_type' => ['nullable', Rule::enum(LivingRoomSize::class), ...($isLivingRoom ? ['distinct'] : [])],
+            'items.*.size_type' => ['nullable', $lists->sizeRule($ownSizes), ...($isLivingRoom ? ['distinct'] : [])],
+            'items.*.length_cm' => $centimetres,
+            'items.*.depth_cm' => $centimetres,
+            'items.*.side' => ['nullable', Rule::enum(PieceSide::class)],
             'items.*.quantity' => ['required', 'integer', 'min:'.($isLivingRoom ? 0 : 1), 'max:999'],
             'items.*.notes' => ['nullable', 'string', 'max:2000'],
             'items.*.images' => ['nullable', 'array', 'max:8'],
@@ -69,6 +77,9 @@ class SaveProductionOrderRequest extends FormRequest
             'items' => __('fields.pieces'),
             'items.*.name' => __('fields.piece_name'),
             'items.*.size_type' => __('fields.size_type'),
+            'items.*.length_cm' => __('fields.length_cm'),
+            'items.*.depth_cm' => __('fields.depth_cm'),
+            'items.*.side' => __('fields.side'),
             'items.*.quantity' => __('fields.quantity'),
             'items.*.notes' => __('fields.notes'),
             'items.*.images.*' => __('fields.photo'),
@@ -137,6 +148,10 @@ class SaveProductionOrderRequest extends FormRequest
                     // A size row is named by its size.
                     'name' => $size === null ? $item['name'] : null,
                     'size_type' => $size,
+                    'length_cm' => filled($item['length_cm'] ?? null) ? (int) $item['length_cm'] : null,
+                    'depth_cm' => filled($item['depth_cm'] ?? null) ? (int) $item['depth_cm'] : null,
+                    // A side only means something for a size that has one.
+                    'side' => app(CatalogLists::class)->sizeHasSide($size) ? ($item['side'] ?? null) : null,
                     'quantity' => (int) $item['quantity'],
                     'notes' => $item['notes'] ?? null,
                 ],

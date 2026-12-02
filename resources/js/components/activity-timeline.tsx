@@ -28,6 +28,8 @@ import { Trans } from '@/components/trans';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UndoIcon } from '@/components/undo-icon';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
+import type { UseCatalogReturn } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import type { TranslateFn } from '@/hooks/use-translation';
 import { formatDate, formatMoney, listSeparator } from '@/lib/format';
@@ -57,10 +59,8 @@ import type {
     ActivitySubjectType,
     CustomerType,
     DisplayStatus,
-    LivingRoomSize,
     PaymentMethod,
     PreformStatus,
-    ProductCategory,
 } from '@/types';
 
 const eventKeys: Record<string, TranslationKey> = {
@@ -176,6 +176,10 @@ const fieldLabels: Record<string, TranslationKey> = {
     status_changed_on: 'fields.status_changed_on',
     piece_name: 'fields.piece_name',
     piece_size_type: 'fields.size_type',
+    piece_length_cm: 'fields.length_cm',
+    piece_depth_cm: 'fields.depth_cm',
+    length_cm: 'fields.length_cm',
+    depth_cm: 'fields.depth_cm',
     piece_retail_price: 'fields.retail_price',
     piece_wholesale_price: 'fields.wholesale_price',
     piece_cost_price: 'fields.cost_price',
@@ -300,6 +304,7 @@ function presentValue(
     field: string,
     value: unknown,
     separator: string,
+    catalog: Pick<UseCatalogReturn, 'categoryName' | 'sizeName'>,
     subjectType?: ActivitySubjectType,
 ): string | null {
     if (value === null || value === undefined || value === '') {
@@ -317,10 +322,10 @@ function presentValue(
     switch (field) {
         case 'category':
         case 'line_category':
-            return t(`categories.${value as ProductCategory}`);
+            return catalog.categoryName(plainText(value));
         case 'size_type':
         case 'piece_size_type':
-            return t(`sizes.${value as LivingRoomSize}`);
+            return catalog.sizeName(plainText(value));
         case 'sale_unit':
             return t(
                 value === 'set'
@@ -362,7 +367,7 @@ function presentValue(
             return Array.isArray(value) && value.length > 0
                 ? value
                       .map((category) =>
-                          t(`categories.${category as ProductCategory}`),
+                          catalog.categoryName(plainText(category)),
                       )
                       .join(separator)
                 : null;
@@ -481,6 +486,7 @@ function Change({
     subjectType?: ActivitySubjectType;
 }) {
     const { t, locale } = useTranslation();
+    const catalog = useCatalog();
     const separator = listSeparator(locale);
 
     if (change.field === 'permissions') {
@@ -494,7 +500,13 @@ function Change({
     ) {
         const added = change.field.endsWith('_added');
         const isLine = change.field.startsWith('line_');
-        const price = presentValue(t, 'retail_price', change.new, separator);
+        const price = presentValue(
+            t,
+            'retail_price',
+            change.new,
+            separator,
+            catalog,
+        );
 
         return (
             <li>
@@ -536,6 +548,7 @@ function Change({
         change.field,
         change.old,
         separator,
+        catalog,
         subjectType,
     );
     const after = presentValue(
@@ -543,6 +556,7 @@ function Change({
         change.field,
         change.new,
         separator,
+        catalog,
         subjectType,
     );
 

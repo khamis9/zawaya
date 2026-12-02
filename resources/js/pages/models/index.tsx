@@ -16,8 +16,9 @@ import { PageHeader } from '@/components/page-header';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
-import { modelPrice, PRODUCT_CATEGORIES } from '@/lib/catalog';
+import { modelPrice } from '@/lib/catalog';
 import { formatNumber } from '@/lib/format';
 import { index, show } from '@/routes/models';
 import type { FurnitureModel, Paginated, TableState } from '@/types';
@@ -31,6 +32,7 @@ const column = createDataTableColumnHelper<FurnitureModel>();
 
 export default function ModelsIndex({ models, table }: ModelsIndexProps) {
     const { t } = useTranslation();
+    const { categories, categoryName } = useCatalog();
     const { can } = useAuth();
     const [creating, setCreating] = useState(false);
 
@@ -54,7 +56,7 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
                                     {row.original.name}
                                 </Link>
                                 <p className="text-xs text-muted-foreground sm:hidden">
-                                    {t(`categories.${row.original.category}`)}
+                                    {categoryName(row.original.category)}
                                 </p>
                             </div>
                         </div>
@@ -62,7 +64,7 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
                 }),
                 column.accessor('category', {
                     header: t('fields.category'),
-                    cell: ({ getValue }) => t(`categories.${getValue()}`),
+                    cell: ({ getValue }) => categoryName(getValue()),
                     meta: { hideBelow: 'sm' },
                 }),
                 column.accessor((model) => modelPrice(model, 'retail') ?? '', {
@@ -112,7 +114,7 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
                     meta: { hideBelow: 'sm' },
                 }),
             ]),
-        [t],
+        [t, categoryName],
     );
 
     const filters: ServerTableFilter[] = [
@@ -120,9 +122,9 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
             key: 'category',
             label: t('fields.category'),
             allLabel: t('models.all_categories'),
-            options: PRODUCT_CATEGORIES.map((category) => ({
-                value: category,
-                label: t(`categories.${category}`),
+            options: categories.map((category) => ({
+                value: category.key,
+                label: category.name,
             })),
         },
         {

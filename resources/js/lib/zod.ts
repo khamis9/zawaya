@@ -134,3 +134,21 @@ export function moneyString(message: string, { required = false } = {}) {
               error: message,
           });
 }
+
+/**
+ * A length in whole centimetres, 1 to 2000, or empty. Kept as a string until
+ * it is sent (an empty box is "no measurement").
+ */
+export function centimetres(message: string) {
+    return z
+        .string()
+        .trim()
+        .refine(
+            (value) =>
+                value === '' ||
+                (/^[0-9]{1,4}$/.test(value) &&
+                    Number(value) >= 1 &&
+                    Number(value) <= 2000),
+            { error: message },
+        );
+}

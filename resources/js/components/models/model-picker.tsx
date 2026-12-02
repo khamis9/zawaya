@@ -1,6 +1,7 @@
 import { Combobox } from '@/components/combobox';
 import { CatalogImage } from '@/components/images/catalog-image';
 import { ModelPrice } from '@/components/models/model-price';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { getJson } from '@/lib/http';
 import { search } from '@/routes/models';
@@ -26,6 +27,7 @@ type ModelPickerProps = {
  */
 export function ModelPicker({ value, onChange, ...props }: ModelPickerProps) {
     const { t } = useTranslation();
+    const { categoryName } = useCatalog();
 
     return (
         <Combobox<FurnitureModel>
@@ -61,7 +63,7 @@ export function ModelPicker({ value, onChange, ...props }: ModelPickerProps) {
                             {model.name}
                         </span>
                         <span className="block text-xs text-muted-foreground">
-                            {t(`categories.${model.category}`)}
+                            {categoryName(model.category)}
                         </span>
                     </span>
                     <ModelPrice

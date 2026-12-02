@@ -15,8 +15,8 @@ import { Money } from '@/components/money';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
-import { PRODUCT_CATEGORIES } from '@/lib/catalog';
 import { cn } from '@/lib/utils';
 import { fromCents, piecePrefill, setPrefill, toCents } from '@/lib/preforms';
 import type {
@@ -24,7 +24,6 @@ import type {
     FurnitureModel,
     ImageValue,
     LivingRoomSize,
-    ProductCategory,
     SaleUnit,
 } from '@/types';
 
@@ -47,7 +46,7 @@ export type LineRow = {
     sale_unit: SaleUnit;
     item_name: string;
     /** "Other" items only: decides the production order type. */
-    category: ProductCategory | '';
+    category: string;
     color: string;
     notes: string;
     quantity: number;
@@ -115,6 +114,7 @@ export function PreformLineCard({
     savedImages,
 }: PreformLineCardProps) {
     const { t } = useTranslation();
+    const { categoriesFor, sizeName } = useCatalog();
     const name = `lines.${index}` as const;
     const line = useWatch({ control: form.control, name }) as LineRow;
     const lineErrors = form.formState.errors.lines as
@@ -203,10 +203,12 @@ export function PreformLineCard({
                             name={`${name}.category`}
                             label={t('fields.category')}
                             placeholder={t('preforms.category_placeholder')}
-                            options={PRODUCT_CATEGORIES.map((category) => ({
-                                value: category,
-                                label: t(`categories.${category}`),
-                            }))}
+                            options={categoriesFor([line.category]).map(
+                                (category) => ({
+                                    value: category.key,
+                                    label: category.name,
+                                }),
+                            )}
                         />
                     </div>
                 ) : (
@@ -291,7 +293,7 @@ export function PreformLineCard({
                                         </p>
                                         {piece.size_type && (
                                             <p className="text-xs text-muted-foreground">
-                                                {t(`sizes.${piece.size_type}`)}
+                                                {sizeName(piece.size_type)}
                                             </p>
                                         )}
                                     </div>

@@ -452,56 +452,55 @@ table {
     height: 70mm;
 }
 
-.size-grid {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    height: 100%;
-}
-
-.size-grid > * {
-    min-width: 0;
-    border-inline-start: var(--line);
-    text-align: center;
-}
-
-.size-grid > :first-child {
-    border-inline-start: 0;
-}
-
-.size-labels {
-    font-size: 8.5pt;
-    font-weight: 600;
-    line-height: 1.2;
-}
-
-.size-heading {
-    padding: 0;
-}
-
-.size-labels > * {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 1mm 0.5mm;
-}
-
-.size-quantity {
-    padding-block-start: 2mm;
-    font-size: 15pt;
-    font-weight: 700;
-}
-
 .half-sizes {
     display: flex;
     flex-direction: column;
     border-inline-start: var(--line);
 }
 
-/* With pieces listed underneath, the size quantities take only their row. */
-.half-sizes.with-pieces .size-grid {
-    flex: none;
-    height: 14mm;
+.size-heading {
+    padding: 1mm 1.5mm;
     border-block-end: var(--line);
+    font-size: 8.5pt;
+    font-weight: 600;
+    line-height: 1.2;
+}
+
+/* One row per size on the order: its name and quantity, then the measurements. */
+.size-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.size-rows li {
+    padding: 1mm 1.5mm;
+    border-block-end: var(--line);
+}
+
+.size-line {
+    display: flex;
+    gap: 2mm;
+    align-items: baseline;
+    justify-content: space-between;
+}
+
+.size-name {
+    min-width: 0;
+    font-size: 10pt;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.size-quantity {
+    flex: none;
+    font-size: 15pt;
+    font-weight: 700;
+}
+
+.size-detail {
+    font-size: 8.5pt;
+    line-height: 1.2;
 }
 
 .size-pieces {

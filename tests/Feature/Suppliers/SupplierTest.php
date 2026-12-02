@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ProductCategory;
 use App\Enums\RoleName;
 use App\Models\Supplier;
 use App\Models\User;
@@ -43,7 +42,7 @@ describe('store and update', function () {
         $supplier = Supplier::query()->sole();
 
         expect($supplier->phone)->toBe('08123456')
-            ->and($supplier->categories->all())->toBe([ProductCategory::LivingRooms, ProductCategory::Other])
+            ->and($supplier->categories)->toBe(['living_rooms', 'other'])
             ->and($supplier->categories_note)->toBe('Hinges and rails');
     });
 
@@ -69,7 +68,7 @@ describe('store and update', function () {
                 'phone' => $supplier->phone,
                 'area_id' => $supplier->area_id,
                 'address' => $supplier->address,
-                'categories' => $supplier->categories->map->value->all(),
+                'categories' => $supplier->categories,
                 'categories_note' => $supplier->categories_note,
                 'notes' => $supplier->notes,
                 'is_active' => false,
@@ -97,9 +96,9 @@ describe('store and update', function () {
 
 describe('index', function () {
     test('filters suppliers by category and status', function () {
-        Supplier::factory()->supplying([ProductCategory::Curtains])->create(['name' => 'Curtains, active']);
-        Supplier::factory()->supplying([ProductCategory::Curtains])->inactive()->create(['name' => 'Curtains, inactive']);
-        Supplier::factory()->supplying([ProductCategory::Kitchens])->create(['name' => 'Kitchens, active']);
+        Supplier::factory()->supplying(['curtains'])->create(['name' => 'Curtains, active']);
+        Supplier::factory()->supplying(['curtains'])->inactive()->create(['name' => 'Curtains, inactive']);
+        Supplier::factory()->supplying(['kitchens'])->create(['name' => 'Kitchens, active']);
 
         $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
             ->get(route('suppliers.index', ['filter' => ['category' => 'curtains', 'status' => 'active']]))

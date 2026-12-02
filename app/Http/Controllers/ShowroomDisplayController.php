@@ -6,7 +6,6 @@ use App\Actions\Catalog\ChangeDisplayItemStatus;
 use App\Actions\Catalog\SaveShowroomDisplayItem;
 use App\Enums\DisplayStatus;
 use App\Enums\PermissionName;
-use App\Enums\ProductCategory;
 use App\Http\Requests\SaveShowroomDisplayItemRequest;
 use App\Http\Requests\UpdateDisplayStatusRequest;
 use App\Http\Resources\ActivityResource;
@@ -15,6 +14,7 @@ use App\Http\Resources\ShowroomDisplayItemResource;
 use App\Models\FurnitureModel;
 use App\Models\ShowroomDisplayItem;
 use App\Support\ActivityHistory;
+use App\Support\CatalogLists;
 use App\Support\SearchText;
 use App\Support\TableQuery;
 use App\Support\Toast;
@@ -61,7 +61,7 @@ class ShowroomDisplayController extends Controller
             ->filter('category', fn (Builder $query, string $category) => $query->whereHas(
                 'furnitureModel',
                 fn (Builder $model) => $model->where('category', $category),
-            ), ProductCategory::values())
+            ), app(CatalogLists::class)->categoryKeys())
             ->perPage([12, 24, 48, 96], 24)
             ->views(['grid', 'table'], 'grid');
 

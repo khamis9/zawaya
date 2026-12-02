@@ -240,7 +240,7 @@ class SavePreform
         return $preform->lines()->with(['pieces', 'media'])->get()
             ->mapWithKeys(fn (PreformLine $line): array => [$line->id => [
                 'name' => $line->item_name,
-                'category' => $line->category?->value,
+                'category' => $line->category,
                 'sale_unit' => $line->sale_unit?->value,
                 'pieces' => $line->pieces
                     ->map(fn (PreformLinePiece $piece): string => $piece->quantity.' × '.$piece->piece_name.' @ $'.$piece->unit_price)

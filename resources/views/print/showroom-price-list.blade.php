@@ -18,7 +18,7 @@
         </colgroup>
         <thead>
             <tr>
-                <th colspan="5" class="category">{{ __('categories.'.$category) }}</th>
+                <th colspan="5" class="category">{{ app(\App\Support\CatalogLists::class)->categoryName($category) }}</th>
             </tr>
             <tr>
                 <th>{{ __('print.photo') }}</th>

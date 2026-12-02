@@ -32,8 +32,9 @@ import { RecordTabs } from '@/components/record-tabs';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/hooks/use-auth';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
-import { LIVING_ROOM_SIZES } from '@/lib/catalog';
+import { measurementsText } from '@/lib/catalog';
 import { show as preformShow } from '@/routes/preforms';
 import { productionOrder as printOrder } from '@/routes/print';
 import {
@@ -48,6 +49,7 @@ import type {
     FactoryProductionOrder,
     ImageValue,
     ProductionOrder,
+    ProductionOrderItem,
 } from '@/types';
 
 type ProductionOrderShowProps =
@@ -99,7 +101,29 @@ function ImageGrid({ images, alt }: { images: ImageValue[]; alt: string }) {
     );
 }
 
-/** Named rows with their quantity, notes and photos. */
+/** "280 × 95 cm", and the side when there is one. */
+function Measurements({ item }: { item: ProductionOrderItem }) {
+    const { t } = useTranslation();
+    const measurements = measurementsText(item.length_cm, item.depth_cm);
+
+    if (!measurements && !item.side) {
+        return null;
+    }
+
+    return (
+        <p className="text-sm text-muted-foreground">
+            {measurements && (
+                <span dir="ltr" className="tabular">
+                    {measurements} {t('common.cm')}
+                </span>
+            )}
+            {measurements && item.side && ' · '}
+            {item.side && t(`production_orders.sides.${item.side}`)}
+        </p>
+    );
+}
+
+/** Named rows with their quantity, measurements, notes and photos. */
 function PieceList({ items }: { items: FactoryProductionOrder['items'] }) {
     return (
         <ul className="grid gap-3 sm:grid-cols-2">
@@ -111,6 +135,7 @@ function PieceList({ items }: { items: FactoryProductionOrder['items'] }) {
                             × {item.quantity}
                         </span>
                     </p>
+                    <Measurements item={item} />
                     {item.notes && (
                         <p className="text-sm whitespace-pre-line text-muted-foreground">
                             <bdi>{item.notes}</bdi>
@@ -125,39 +150,53 @@ function PieceList({ items }: { items: FactoryProductionOrder['items'] }) {
 
 function OrderPieces({ order }: { order: FactoryProductionOrder }) {
     const { t } = useTranslation();
+    const { sizes, sizeName } = useCatalog();
     const items = order.items ?? [];
 
     if (order.type === 'living_room') {
+        // The sizes on the order, in the order the sizes are listed.
+        const position = new Map(sizes.map((size, index) => [size.key, index]));
+        const sized = items
+            .filter((item) => item.size_type !== null)
+            .sort(
+                (first, second) =>
+                    (position.get(first.size_type ?? '') ?? sizes.length) -
+                    (position.get(second.size_type ?? '') ?? sizes.length),
+            );
         const unsized = items.filter((item) => item.size_type === null);
-        const grid = (
-            <dl className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                {LIVING_ROOM_SIZES.map((size) => {
-                    const quantity =
-                        items.find((item) => item.size_type === size)
-                            ?.quantity ?? 0;
 
-                    return (
-                        <div
-                            key={size}
-                            className={
-                                quantity > 0
-                                    ? 'rounded-lg border border-primary/50 bg-caramel-soft/50 p-3 text-center'
-                                    : 'rounded-lg border p-3 text-center text-muted-foreground'
-                            }
-                        >
-                            <dt className="text-xs">{t(`sizes.${size}`)}</dt>
-                            <dd className="font-heading text-2xl font-semibold tabular">
-                                {quantity}
-                            </dd>
-                        </div>
-                    );
-                })}
-            </dl>
-        );
+        if (sized.length === 0 && unsized.length === 0) {
+            return (
+                <p className="text-sm text-muted-foreground">
+                    {t('production_orders.no_pieces')}
+                </p>
+            );
+        }
 
         return (
             <div className="space-y-3">
-                {grid}
+                {sized.length > 0 && (
+                    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        {sized.map((item) => (
+                            <li
+                                key={item.id}
+                                className="space-y-2 rounded-lg border border-primary/50 bg-caramel-soft/50 p-3"
+                            >
+                                <p className="flex items-baseline justify-between gap-3 font-medium">
+                                    <bdi>{sizeName(item.size_type)}</bdi>
+                                    <span className="shrink-0 font-heading text-2xl font-semibold tabular">
+                                        {item.quantity}
+                                    </span>
+                                </p>
+                                <Measurements item={item} />
+                                <ImageGrid
+                                    images={item.images}
+                                    alt={sizeName(item.size_type)}
+                                />
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 {unsized.length > 0 && <PieceList items={unsized} />}
             </div>
         );

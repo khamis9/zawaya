@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\DisplayStatus;
-use App\Enums\ProductCategory;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
 use App\Enums\StockStatus;
@@ -430,8 +429,8 @@ describe('index', function () {
     });
 
     test('filters by status and by the model category', function () {
-        $sofa = FurnitureModel::factory()->create(['category' => ProductCategory::LivingRooms]);
-        $bed = FurnitureModel::factory()->create(['category' => ProductCategory::Bedrooms]);
+        $sofa = FurnitureModel::factory()->create(['category' => 'living_rooms']);
+        $bed = FurnitureModel::factory()->create(['category' => 'bedrooms']);
         $soldSofa = ShowroomDisplayItem::factory()->sold()->for($sofa)->create();
         ShowroomDisplayItem::factory()->sold()->for($bed)->create();
         ShowroomDisplayItem::factory()->for($sofa)->create();

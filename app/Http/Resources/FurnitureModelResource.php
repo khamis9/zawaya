@@ -28,7 +28,7 @@ class FurnitureModelResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'category' => $this->category->value,
+            'category' => $this->category,
             'description' => $this->description,
             // Whether it sells as a full set (everyone who picks a model needs this).
             'sells_set' => $this->set_retail_price !== null,

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { CatalogImage } from '@/components/images/catalog-image';
 import { ModelPrice } from '@/components/models/model-price';
 import { StatusBadge } from '@/components/status-badge';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { show } from '@/routes/models';
 import type { FurnitureModel } from '@/types';
@@ -13,6 +14,7 @@ import type { FurnitureModel } from '@/types';
  */
 export function ModelCard({ model }: { model: FurnitureModel }) {
     const { t } = useTranslation();
+    const { categoryName } = useCatalog();
 
     return (
         <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-soft transition-[box-shadow,translate] duration-200 ease-out hover:shadow-raised has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/45 motion-safe:hover:-translate-y-0.5">
@@ -39,7 +41,7 @@ export function ModelCard({ model }: { model: FurnitureModel }) {
 
             <div className="flex flex-1 flex-col gap-1 p-3.5 sm:p-4">
                 <p className="text-xs font-medium text-muted-foreground">
-                    {t(`categories.${model.category}`)}
+                    {categoryName(model.category)}
                 </p>
                 <h3 className="line-clamp-2 text-[0.9375rem] leading-snug font-medium text-foreground">
                     <Link

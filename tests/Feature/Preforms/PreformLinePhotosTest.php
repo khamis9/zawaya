@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\ProductionOrders\CopyLinePhotos;
-use App\Enums\ProductCategory;
 use App\Enums\ProductionOrderType;
 use App\Enums\RoleName;
 use App\Models\Customer;
@@ -92,7 +91,7 @@ describe('lines', function () {
         $preform = Preform::query()->latest('id')->firstOrFail();
 
         expect($preform->lines->pluck('category')->all())
-            ->toBe([ProductCategory::LivingRooms, ProductCategory::Bedrooms, null]);
+            ->toBe(['living_rooms', 'bedrooms', null]);
 
         $this->actingAs($this->seller)->post(route('production-orders.generate', $preform));
 

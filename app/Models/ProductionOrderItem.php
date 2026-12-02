@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Concerns\HasImages;
-use App\Enums\LivingRoomSize;
+use App\Enums\PieceSide;
+use App\Support\CatalogLists;
+use App\Support\PrintFormat;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,13 +18,16 @@ use Spatie\MediaLibrary\HasMedia;
  * @property int $id
  * @property int $production_order_id
  * @property string|null $name
- * @property LivingRoomSize|null $size_type
+ * @property string|null $size_type
+ * @property int|null $length_cm
+ * @property int|null $depth_cm
+ * @property PieceSide|null $side
  * @property int $quantity
  * @property string|null $notes
  * @property int $position
  * @property-read ProductionOrder $productionOrder
  */
-#[Fillable(['name', 'size_type', 'quantity', 'notes', 'position'])]
+#[Fillable(['name', 'size_type', 'length_cm', 'depth_cm', 'side', 'quantity', 'notes', 'position'])]
 class ProductionOrderItem extends Model implements HasMedia
 {
     use HasImages;
@@ -37,7 +42,9 @@ class ProductionOrderItem extends Model implements HasMedia
     protected function casts(): array
     {
         return [
-            'size_type' => LivingRoomSize::class,
+            'length_cm' => 'integer',
+            'depth_cm' => 'integer',
+            'side' => PieceSide::class,
             'quantity' => 'integer',
             'position' => 'integer',
         ];
@@ -52,12 +59,19 @@ class ProductionOrderItem extends Model implements HasMedia
     }
 
     /**
-     * How the row reads in the activity log, e.g. "2 × Large".
+     * How the row reads in the activity log, e.g. "2 × Corner (280 × 95 cm, left)".
+     * Measurements and side are part of it, so changing them counts as a change.
      */
     public function summary(): string
     {
-        $name = $this->size_type !== null ? (string) __('sizes.'.$this->size_type->value) : $this->name;
+        $name = $this->size_type !== null ? app(CatalogLists::class)->sizeName($this->size_type) : $this->name;
 
-        return $this->quantity.' × '.$name.($this->notes ? ' ('.$this->notes.')' : '');
+        $details = array_filter([
+            PrintFormat::measurements($this->length_cm, $this->depth_cm, withUnit: true),
+            $this->side !== null ? (string) __('production_orders.sides.'.$this->side->value) : null,
+            $this->notes,
+        ]);
+
+        return $this->quantity.' × '.$name.($details !== [] ? ' ('.implode(', ', $details).')' : '');
     }
 }

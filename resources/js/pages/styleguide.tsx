@@ -38,6 +38,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { Appearance } from '@/hooks/use-appearance';
 import { useAppearance } from '@/hooks/use-appearance';
+import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import type { Direction } from '@/lib/i18n';
 import { useZodForm } from '@/hooks/use-zod-form';
@@ -301,6 +302,7 @@ function PickerExamples() {
 
 export default function Styleguide() {
     const { t, direction } = useTranslation();
+    const { activeCategories } = useCatalog();
     const { appearance, updateAppearance } = useAppearance();
     const [previewDirection, setPreviewDirection] =
         useState<Direction>(direction);
@@ -390,14 +392,10 @@ export default function Styleguide() {
         toast.success(t('styleguide.form.submitted'));
     });
 
-    const categoryOptions = [
-        { value: 'living_rooms', label: t('categories.living_rooms') },
-        { value: 'bedrooms', label: t('categories.bedrooms') },
-        { value: 'dining_rooms', label: t('categories.dining_rooms') },
-        { value: 'kitchens', label: t('categories.kitchens') },
-        { value: 'tables', label: t('categories.tables') },
-        { value: 'curtains', label: t('categories.curtains') },
-    ];
+    const categoryOptions = activeCategories.map((category) => ({
+        value: category.key,
+        label: category.name,
+    }));
 
     return (
         <>

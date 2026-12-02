@@ -1,6 +1,8 @@
 import type { TranslateFn } from '@/hooks/use-translation';
 import type { TranslationKey } from '@/lib/i18n';
 import type {
+    CatalogLayout,
+    CatalogSize,
     CustomerType,
     FurnitureModel,
     FurnitureModelPiece,
@@ -9,72 +11,103 @@ import type {
     ShowroomDisplayItem,
 } from '@/types';
 
-/** Mirrors App\Enums\ProductCategory, in display order. */
-export const PRODUCT_CATEGORIES: ProductCategory[] = [
-    'living_rooms',
-    'bedrooms',
-    'dining_rooms',
-    'kitchens',
-    'tables',
-    'curtains',
-    'other',
-];
-
-/** Mirrors App\Enums\LivingRoomSize. */
-export const LIVING_ROOM_SIZES: LivingRoomSize[] = [
-    'large',
-    'medium',
-    'small',
-    'pouf',
-    'chaise_longue',
-];
-
 export type SuggestedPiece = {
-    name: TranslationKey;
+    /** Already in the user's language; stays editable. */
+    name: string;
     size_type: LivingRoomSize | null;
 };
 
-/**
- * The usual pieces per category, offered when a model has none yet. Names are
- * inserted in the user's language and stay editable.
- */
-const CATEGORY_PIECES: Partial<Record<ProductCategory, SuggestedPiece[]>> = {
-    living_rooms: LIVING_ROOM_SIZES.map((size) => ({
-        name: `models.suggested.${size}` as TranslationKey,
-        size_type: size,
-    })),
-    bedrooms: (
-        ['bed', 'wardrobe', 'commode', 'mirror', 'nightstand'] as const
-    ).map((piece) => ({
-        name: `models.suggested.${piece}` as TranslationKey,
-        size_type: null,
-    })),
-    dining_rooms: (['table', 'chair', 'buffet'] as const).map((piece) => ({
-        name: `models.suggested.${piece}` as TranslationKey,
-        size_type: null,
-    })),
+/** Suggested names that exist for the original sizes (the others use the size's own name). */
+const SIZE_SUGGESTIONS: Record<string, TranslationKey> = {
+    large: 'models.suggested.large',
+    medium: 'models.suggested.medium',
+    small: 'models.suggested.small',
+    pouf: 'models.suggested.pouf',
+    chaise_longue: 'models.suggested.chaise_longue',
+    chairs: 'models.suggested.chairs',
 };
 
+const BEDROOM_PIECES = [
+    'models.suggested.bed',
+    'models.suggested.wardrobe',
+    'models.suggested.commode',
+    'models.suggested.mirror',
+    'models.suggested.nightstand',
+] as const satisfies readonly TranslationKey[];
+
+const DINING_PIECES = [
+    'models.suggested.table',
+    'models.suggested.chair',
+    'models.suggested.buffet',
+] as const satisfies readonly TranslationKey[];
+
 /** Offered with every category, whatever it is. */
-const COMMON_PIECES: SuggestedPiece[] = (['pouf', 'chairs'] as const).map(
-    (piece) => ({
-        name: `models.suggested.${piece}` as TranslationKey,
-        size_type: null,
-    }),
-);
+const COMMON_PIECES = [
+    'models.suggested.pouf',
+    'models.suggested.chairs',
+] as const satisfies readonly TranslationKey[];
 
 /**
- * The suggested pieces for a category: its own usual pieces, then the ones
- * every category gets (pouf, chairs), without repeating a name. A living-room
- * piece may have no size, as "Chairs" does.
+ * The usual pieces to offer when a model has none yet, by what the category
+ * makes (its layout), plus the dining set for dining rooms:
+ * - a living room: one piece per size on offer (so the factory's grid counts
+ *   them), named as usual ("3-seater sofa") or by the size's own name;
+ * - a bedroom: bed, wardrobe, commode, mirror, nightstand;
+ * - anything else: nothing of its own.
+ * Every category also gets pouf and chairs, without repeating a name. Names
+ * are in the user's language and stay editable.
  */
-export function suggestedPiecesFor(
-    category: ProductCategory | null,
-): SuggestedPiece[] {
-    const own = category ? (CATEGORY_PIECES[category] ?? []) : [];
+export function suggestedPiecesFor({
+    categoryKey,
+    layout,
+    sizes,
+    t,
+}: {
+    categoryKey: ProductCategory | null;
+    layout: CatalogLayout;
+    /** The sizes on offer. */
+    sizes: readonly CatalogSize[];
+    t: TranslateFn;
+}): SuggestedPiece[] {
+    const own: SuggestedPiece[] =
+        layout === 'living_room'
+            ? sizes.map((size) => ({
+                  name: SIZE_SUGGESTIONS[size.key]
+                      ? t(SIZE_SUGGESTIONS[size.key])
+                      : size.name,
+                  size_type: size.key,
+              }))
+            : (layout === 'bedroom'
+                  ? BEDROOM_PIECES
+                  : categoryKey === 'dining_rooms'
+                    ? DINING_PIECES
+                    : []
+              ).map((key) => ({ name: t(key), size_type: null }));
+
     const known = new Set(own.map((piece) => piece.name));
 
-    return [...own, ...COMMON_PIECES.filter((piece) => !known.has(piece.name))];
+    return [
+        ...own,
+        ...COMMON_PIECES.map((key) => ({
+            name: t(key),
+            size_type: null,
+        })).filter((piece) => !known.has(piece.name)),
+    ];
+}
+
+/**
+ * Length and depth in centimetres as "280 × 95", or the one that is set; null
+ * when neither is (the same as PrintFormat::measurements on the server).
+ */
+export function measurementsText(
+    length: number | null | undefined,
+    depth: number | null | undefined,
+): string | null {
+    const values = [length, depth].filter(
+        (value): value is number => typeof value === 'number' && value > 0,
+    );
+
+    return values.length > 0 ? values.join(' × ') : null;
 }
 
 /**

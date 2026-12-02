@@ -24,7 +24,7 @@ function photoPayload(FurnitureModel $model, array $overrides = []): array
     return [
         '_method' => 'put',
         'name' => $model->name,
-        'category' => $model->category->value,
+        'category' => $model->category,
         'set_retail_price' => $model->set_retail_price,
         'set_wholesale_price' => $model->set_wholesale_price,
         'set_cost_price' => $model->set_cost_price,

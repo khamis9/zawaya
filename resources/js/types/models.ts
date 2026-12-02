@@ -18,14 +18,8 @@ export type Reference = {
 
 export type CustomerType = 'retail' | 'wholesale';
 
-export type ProductCategory =
-    | 'living_rooms'
-    | 'bedrooms'
-    | 'dining_rooms'
-    | 'kitchens'
-    | 'tables'
-    | 'curtains'
-    | 'other';
+/** The key of a managed category (see CatalogList), e.g. 'living_rooms'. */
+export type ProductCategory = string;
 
 /** A stored photo and its conversions (App\Http\Resources\ImageResource). */
 export type ImageValue = {
@@ -36,12 +30,50 @@ export type ImageValue = {
     original: string;
 };
 
-export type LivingRoomSize =
-    | 'large'
-    | 'medium'
-    | 'small'
-    | 'pouf'
-    | 'chaise_longue';
+/** The key of a managed living-room size (see CatalogList), e.g. 'large'. */
+export type LivingRoomSize = string;
+
+export type PieceSide = 'left' | 'right';
+
+/** What a production order's rows are laid out as; a category's "layout". */
+export type CatalogLayout = 'living_room' | 'bedroom' | 'generic';
+
+/** A category as the pages need it (the shared `catalog` prop, names in the user's language). */
+export type CatalogCategory = {
+    key: ProductCategory;
+    name: string;
+    layout: CatalogLayout;
+    archived: boolean;
+};
+
+/** A living-room size as the pages need it. */
+export type CatalogSize = {
+    key: LivingRoomSize;
+    name: string;
+    has_side: boolean;
+    archived: boolean;
+};
+
+/** The managed lists (shared prop `catalog`), in the order they are listed. */
+export type Catalog = {
+    categories: CatalogCategory[];
+    sizes: CatalogSize[];
+};
+
+/** A category or size as Settings manages it (both names, usage). */
+export type ManagedCatalogEntry = {
+    id: number;
+    key: string;
+    name: string;
+    name_ar: string;
+    name_en: string | null;
+    archived: boolean;
+    in_use: boolean;
+};
+
+export type ManagedCategory = ManagedCatalogEntry & { layout: CatalogLayout };
+
+export type ManagedSize = ManagedCatalogEntry & { has_side: boolean };
 
 export type SaleUnit = 'set' | 'pieces';
 
@@ -55,6 +87,8 @@ export type FurnitureModelPiece = {
     id: number;
     name: string;
     size_type: LivingRoomSize | null;
+    length_cm?: number | null;
+    depth_cm?: number | null;
     retail_price?: string | null;
     wholesale_price?: string | null;
     cost_price?: string | null;
@@ -312,6 +346,9 @@ export type ProductionOrderItem = {
     id: number;
     name: string | null;
     size_type: LivingRoomSize | null;
+    length_cm: number | null;
+    depth_cm: number | null;
+    side: PieceSide | null;
     quantity: number;
     notes: string | null;
     images: ImageValue[];
