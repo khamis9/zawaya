@@ -253,11 +253,11 @@ describe('status', function () {
             ->and($stock->furniture_model_id)->toBe($model->id)
             ->and($stock->name)->toBe($model->name)
             ->and($stock->quantity)->toBe(1)
-            ->and($stock->contents)->toBe("1 × {$large->name}, 2 × {$small->name}")
+            ->and($stock->pieces->map(fn ($piece) => $piece->quantity.' × '.$piece->name)->implode(', '))->toBe("1 × {$large->name}, 2 × {$small->name}")
             ->and($stock->color)->toBe('Sage green')
             ->and($stock->stocked_on->toDateString())->toBe('2026-11-09')
             ->and($stock->notes)->toBe(__('showroom_display.stock_note'))
-            ->and($stock->photo())->not->toBeNull()
+            ->and($stock->getFirstMedia('images'))->not->toBeNull()
             ->and(Activity::query()->where('subject_type', $item->getMorphClass())->where('subject_id', $item->id)->where('event', 'moved_to_warehouse')->count())->toBe(1)
             ->and(Activity::query()->where('subject_type', $stock->getMorphClass())->where('subject_id', $stock->id)->where('event', 'moved_from_showroom')->count())->toBe(1);
     });
@@ -273,8 +273,8 @@ describe('status', function () {
 
         $stock = StockItem::query()->sole();
 
-        expect($stock->contents)->toBe('Bed, Wardrobe')
-            ->and($stock->photo()?->file_name)->toContain('floor');
+        expect($stock->pieces->pluck('name')->all())->toBe(['Bed', 'Wardrobe'])
+            ->and($stock->getFirstMedia('images')?->file_name)->toContain('floor');
     });
 
     test('moving to the warehouse cannot be dated in the future, and only from the floor', function () {

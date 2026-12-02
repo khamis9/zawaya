@@ -150,7 +150,6 @@ class PreformController extends Controller
                 'seller',
                 'creator',
                 'canceller',
-                'warehouseReceiver',
                 // Paid, remaining and held read these once instead of three queries.
                 'payments',
                 'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media', 'media']),

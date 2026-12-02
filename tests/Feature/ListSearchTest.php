@@ -60,7 +60,7 @@ function customerLists(): array
         'customers' => [RoleName::Sales, 'customers.index', fn (Customer $customer) => $customer->id],
         'preforms' => [RoleName::Sales, 'preforms.index', fn (Customer $customer) => Preform::factory()->for($customer)->archived()->create()->id],
         'showroom orders' => [RoleName::Sales, 'showroom-orders.index', fn (Customer $customer) => Preform::factory()->for($customer)->create(['delivery_date' => '2020-01-01'])->id],
-        'warehouse' => [RoleName::Sales, 'warehouse.index', fn (Customer $customer) => Preform::factory()->for($customer)->create()->id],
+        'warehouse' => [RoleName::Sales, 'warehouse.index', fn (Customer $customer) => ProductionOrder::factory()->arrived()->create(['preform_id' => Preform::factory()->for($customer)->create()->id])->id],
         'production orders' => [RoleName::Sales, 'production-orders.index', fn (Customer $customer) => ProductionOrder::factory()->create(['preform_id' => Preform::factory()->for($customer)->create()->id])->id],
         'maintenance' => [RoleName::Sales, 'maintenance.index', fn (Customer $customer) => MaintenanceRequest::factory()->done()->create(['customer_id' => $customer->id])->id],
         'supplier orders' => [RoleName::Accounting, 'supplier-orders.index', fn (Customer $customer) => SupplierOrder::factory()->received()->create(['customer_id' => $customer->id])->id],

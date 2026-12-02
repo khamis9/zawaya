@@ -50,7 +50,7 @@ describe('which cards link', function () {
     test('every link opens, and carries the filter that matches its figure', function () {
         Preform::factory()->count(3)->create(['delivery_date' => '2026-11-12']);
         Preform::factory()->pending()->count(2)->create();
-        Preform::factory()->count(2)->create(['warehouse_received_on' => '2026-11-09']);
+        Preform::factory()->count(2)->create()->each(fn (Preform $preform) => ProductionOrder::factory()->arrived()->create(['preform_id' => $preform->id]));
         MaintenanceRequest::factory()->count(2)->create();
         MaintenanceRequest::factory()->done()->create();
         SupplierOrder::factory()->count(2)->create();

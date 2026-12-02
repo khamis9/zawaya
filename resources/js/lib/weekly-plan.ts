@@ -16,7 +16,7 @@ import { index as maintenanceIndex } from '@/routes/maintenance';
 import { index as productionOrdersIndex } from '@/routes/production-orders';
 import { index as supplierOrdersIndex } from '@/routes/supplier-orders';
 import { index as warehouseIndex } from '@/routes/warehouse';
-import type { LineSummary } from '@/types';
+import type { LineSummary, WarehouseProgress } from '@/types';
 
 /**
  * The weekly plan's sections, each shown only with its permission.
@@ -138,7 +138,9 @@ export type PlanDelivery = {
     address: string | null;
     floor: string | null;
     goods: LineSummary[];
-    in_warehouse: boolean;
+    /** Plans made before orders had their own warehouse state have `in_warehouse` instead. */
+    warehouse_progress?: WarehouseProgress;
+    in_warehouse?: boolean;
     /** Only for people allowed to see money. */
     remaining?: string;
     delivery_date: string;
@@ -177,6 +179,10 @@ export type PlanWarehouseOrder = {
     received_on: string | null;
     delivery_date: string;
     goods: LineSummary[];
+    /** Plans made before the per-order warehouse have none of these. */
+    kind?: 'production' | 'supplier';
+    label?: string | null;
+    ready?: boolean;
 };
 
 export type PlanStaleCustomer = {

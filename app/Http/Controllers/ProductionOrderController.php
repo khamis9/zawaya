@@ -99,7 +99,7 @@ class ProductionOrderController extends Controller
         $user = $request->user();
         $this->ensureVisible($order, $user);
 
-        $order->load(['preform.customer.area', 'line.pieces', 'items.media', 'media', 'sender', 'creator']);
+        $order->load(['preform.customer.area', 'line.pieces', 'items.media', 'media', 'sender', 'creator', 'warehouseArrivedBy', 'warehouseDeliveredBy']);
 
         if ($user->seesFactoryViewOnly()) {
             return Inertia::render('production-orders/show', [

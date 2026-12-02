@@ -103,7 +103,7 @@ export function DeliveryCard({
                 )}
             </div>
 
-            {(delivery.in_warehouse || canEdit) && (
+            {(delivery.warehouse_progress.state !== null || canEdit) && (
                 <div className="flex flex-wrap items-center gap-1 empty:hidden">
                     <WarehouseBadge delivery={delivery} />
                     <span className="ms-auto hidden gap-0.5 pointer-coarse:flex">

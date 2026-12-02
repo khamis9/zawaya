@@ -58,7 +58,7 @@ class ActivityResource extends JsonResource
      *
      * @var list<string>
      */
-    private const array PRICE_FIELDS = ['set_retail_price', 'set_wholesale_price', 'retail_price', 'wholesale_price'];
+    private const array PRICE_FIELDS = ['set_retail_price', 'set_wholesale_price', 'retail_price', 'wholesale_price', 'sale_price'];
 
     /**
      * @return array<string, mixed>

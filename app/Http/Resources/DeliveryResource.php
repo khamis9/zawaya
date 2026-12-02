@@ -6,6 +6,7 @@ use App\Enums\PermissionName;
 use App\Models\Preform;
 use App\Support\LineSummary;
 use App\Support\Phone;
+use App\Support\WarehouseStates;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -37,8 +38,7 @@ class DeliveryResource extends JsonResource
             'delivery_date' => $this->delivery_date->toDateString(),
             'lines' => LineSummary::all($this->lines),
             'note' => $this->delivery_note,
-            'in_warehouse' => $this->isInWarehouse(),
-            'warehouse_received_on' => $this->warehouse_received_on?->toDateString(),
+            'warehouse_progress' => WarehouseStates::progress($this->resource),
             'remaining' => $this->when($seesMoney, fn (): string => $this->remainingAmount()),
         ];
     }

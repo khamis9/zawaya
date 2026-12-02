@@ -27,20 +27,21 @@ class MoveDisplayItemToWarehouse
         $stock->fill([
             'furniture_model_id' => $item->furniture_model_id,
             'name' => $item->furnitureModel->name,
+            'category' => $item->furnitureModel->category,
             'quantity' => 1,
-            'contents' => self::contents($item),
             'color' => $item->color,
             'stocked_on' => $date,
             'notes' => __('showroom_display.stock_note'),
         ]);
         $stock->forceFill(['showroom_display_item_id' => $item->id, 'created_by' => $userId]);
         $stock->save();
+        $stock->pieces()->createMany(self::pieces($item));
 
         $photo = $item->photo() ?? $item->furnitureModel->photo();
 
         if ($photo !== null) {
             SyncPhoto::allowLargeImages();
-            $photo->copy($stock, 'photo');
+            $photo->copy($stock, 'images');
         }
 
         $old = ['status' => $item->status->value, 'status_changed_on' => $item->status_changed_on?->toDateString(), 'stock_item_id' => null];
@@ -72,19 +73,41 @@ class MoveDisplayItemToWarehouse
     }
 
     /**
-     * What the stock is made of: the displayed pieces with their quantities,
-     * or the model's piece names for a full set.
+     * What the stock is made of, as piece rows: the displayed pieces with
+     * their quantities, or the model's pieces (one each) for a full set.
+     *
+     * @return list<array<string, mixed>>
      */
-    private static function contents(ShowroomDisplayItem $item): string
+    private static function pieces(ShowroomDisplayItem $item): array
     {
         if ($item->pieces->isNotEmpty()) {
-            return $item->pieces
-                ->map(fn (ShowroomDisplayItemPiece $piece): string => $piece->quantity.' × '.$piece->piece_name)
-                ->implode(', ');
+            $modelPieces = $item->furnitureModel->pieces->keyBy('id');
+
+            return array_values($item->pieces->values()->map(fn (ShowroomDisplayItemPiece $piece, int $index): array => [
+                'furniture_model_piece_id' => $piece->furniture_model_piece_id,
+                'name' => $piece->piece_name,
+                'size_type' => $modelPieces->get($piece->furniture_model_piece_id)?->size_type,
+                'quantity' => $piece->quantity,
+                'length_cm' => $modelPieces->get($piece->furniture_model_piece_id)?->length_cm,
+                'depth_cm' => $modelPieces->get($piece->furniture_model_piece_id)?->depth_cm,
+                'position' => $index,
+            ])->all());
         }
 
-        $names = $item->furnitureModel->pieces->pluck('name');
+        $pieces = $item->furnitureModel->pieces->values();
 
-        return $names->isEmpty() ? __('showroom_display.full_set') : $names->implode(', ');
+        if ($pieces->isEmpty()) {
+            return [['name' => __('showroom_display.full_set'), 'quantity' => 1, 'position' => 0]];
+        }
+
+        return array_values($pieces->map(fn ($piece, int $index): array => [
+            'furniture_model_piece_id' => $piece->id,
+            'name' => $piece->name,
+            'size_type' => $piece->size_type,
+            'quantity' => 1,
+            'length_cm' => $piece->length_cm,
+            'depth_cm' => $piece->depth_cm,
+            'position' => $index,
+        ])->all());
     }
 }

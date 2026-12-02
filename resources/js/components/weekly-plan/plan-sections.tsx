@@ -3,6 +3,7 @@ import { DateDisplay } from '@/components/date-display';
 import { LineSummaryList } from '@/components/line-summary';
 import { Money } from '@/components/money';
 import { StatusBadge } from '@/components/status-badge';
+import { WarehouseProgressBadge } from '@/components/warehouse/warehouse-badges';
 import {
     DayHeading,
     GroupHeading,
@@ -323,10 +324,16 @@ function DeliveryRow({
                 <LineSummaryList lines={delivery.goods} />
             </div>
             <div className="col-start-2 flex flex-wrap items-center gap-2 sm:col-start-3 sm:flex-col sm:items-end">
-                {delivery.in_warehouse && (
-                    <StatusBadge variant="success">
-                        {t('weekly_plan.in_warehouse')}
-                    </StatusBadge>
+                {delivery.warehouse_progress ? (
+                    <WarehouseProgressBadge
+                        progress={delivery.warehouse_progress}
+                    />
+                ) : (
+                    delivery.in_warehouse && (
+                        <StatusBadge variant="success">
+                            {t('weekly_plan.in_warehouse')}
+                        </StatusBadge>
+                    )
                 )}
                 {seesAmounts && delivery.remaining !== undefined && (
                     <span className="text-sm">
@@ -606,9 +613,9 @@ export function WarehouseSection({
                 <SectionEmpty>{t('weekly_plan.warehouse_empty')}</SectionEmpty>
             ) : (
                 <ul>
-                    {content.orders.map((order) => (
+                    {content.orders.map((order, index) => (
                         <PlanRow
-                            key={order.number}
+                            key={`${order.number}-${order.kind ?? ''}-${index}`}
                             className="grid gap-x-4 gap-y-1 sm:grid-cols-[minmax(0,1fr)_auto]"
                         >
                             <div className="min-w-0 space-y-1">
@@ -627,6 +634,18 @@ export function WarehouseSection({
                                         </span>
                                     )}
                                 </p>
+                                {order.label && (
+                                    <p className="flex flex-wrap items-center gap-2 text-sm">
+                                        <bdi className="font-medium">
+                                            {order.label}
+                                        </bdi>
+                                        {order.ready && (
+                                            <StatusBadge variant="success">
+                                                {t('warehouse.progress.ready')}
+                                            </StatusBadge>
+                                        )}
+                                    </p>
+                                )}
                                 <LineSummaryList lines={order.goods} />
                             </div>
                             <dl className="grid grid-cols-[auto_auto] content-start gap-x-2 text-sm sm:justify-end">

@@ -30,6 +30,9 @@ import { StockStatusDialog } from '@/components/warehouse/stock-status-dialog';
 import { WarehouseTabs } from '@/components/warehouse/warehouse-tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { useCatalog } from '@/hooks/use-catalog';
+import { Money } from '@/components/money';
+import { show as customerShow } from '@/routes/customers';
 import { show as modelShow } from '@/routes/models';
 import { show as preformShow } from '@/routes/preforms';
 import { show as displayItemShow } from '@/routes/showroom-display';
@@ -44,6 +47,7 @@ type StockShowProps = {
 export default function StockShow({ item, activity }: StockShowProps) {
     const { t } = useTranslation();
     const { can, hasRole } = useAuth();
+    const { categoryName, sizeName } = useCatalog();
     const [editing, setEditing] = useState(false);
     const [target, setTarget] = useState<StockStatus | null>(null);
     const [viewing, setViewing] = useState(false);
@@ -208,9 +212,90 @@ export default function StockShow({ item, activity }: StockShowProps) {
                                     {item.quantity}
                                 </span>
                             </InfoItem>
-                            <InfoItem label={t('fields.pieces')}>
-                                {item.contents && <bdi>{item.contents}</bdi>}
+                            <InfoItem label={t('warehouse.stock.kind')}>
+                                {t(`warehouse.stock.kinds.${item.kind}`)}
                             </InfoItem>
+                            {item.customer && (
+                                <InfoItem label={t('fields.customer')}>
+                                    {can('customers.view') ? (
+                                        <Link
+                                            href={customerShow(
+                                                item.customer.id,
+                                            )}
+                                            className="touch-hitbox font-medium text-caramel-ink underline-offset-4 hover:underline"
+                                        >
+                                            <bdi>{item.customer.name}</bdi>
+                                        </Link>
+                                    ) : (
+                                        <bdi>{item.customer.name}</bdi>
+                                    )}
+                                </InfoItem>
+                            )}
+                            {item.preform && (
+                                <InfoItem label={t('fields.preform')}>
+                                    {can('preforms.view') ? (
+                                        <Link
+                                            href={preformShow(item.preform.id)}
+                                            className="touch-hitbox font-medium text-caramel-ink tabular underline-offset-4 hover:underline"
+                                        >
+                                            #{item.preform.number}
+                                        </Link>
+                                    ) : (
+                                        <span className="tabular">
+                                            #{item.preform.number}
+                                        </span>
+                                    )}
+                                </InfoItem>
+                            )}
+                            {item.reason && (
+                                <InfoItem label={t('warehouse.stock.reason')}>
+                                    <bdi>{item.reason}</bdi>
+                                </InfoItem>
+                            )}
+                            {item.category && (
+                                <InfoItem label={t('fields.category')}>
+                                    {categoryName(item.category)}
+                                </InfoItem>
+                            )}
+                            {(item.pieces ?? []).length > 0 && (
+                                <InfoItem label={t('fields.pieces')} wide>
+                                    <ul className="grid gap-1">
+                                        {(item.pieces ?? []).map(
+                                            (piece, index) => (
+                                                <li key={piece.id ?? index}>
+                                                    <bdi>
+                                                        {piece.quantity} ×{' '}
+                                                        {piece.name}
+                                                        {piece.size_type &&
+                                                            ` (${sizeName(piece.size_type)})`}
+                                                        {piece.side &&
+                                                            `, ${t(`production_orders.sides.${piece.side}`)}`}
+                                                        {piece.length_cm !==
+                                                            null &&
+                                                            piece.depth_cm !==
+                                                                null &&
+                                                            `, ${piece.length_cm} × ${piece.depth_cm} cm`}
+                                                    </bdi>
+                                                </li>
+                                            ),
+                                        )}
+                                    </ul>
+                                </InfoItem>
+                            )}
+                            {item.sale_price !== undefined && (
+                                <InfoItem
+                                    label={t('warehouse.stock.sale_price')}
+                                >
+                                    <Money amount={item.sale_price} />
+                                </InfoItem>
+                            )}
+                            {item.cost_price !== undefined && (
+                                <InfoItem
+                                    label={t('warehouse.stock.cost_price')}
+                                >
+                                    <Money amount={item.cost_price} />
+                                </InfoItem>
+                            )}
                             <InfoItem label={t('fields.color')}>
                                 {item.color && <bdi>{item.color}</bdi>}
                             </InfoItem>

@@ -16,7 +16,6 @@ import {
     Send,
     Sparkles,
     Wallet,
-    Warehouse,
     Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -55,7 +54,10 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
 import { UndoIcon } from '@/components/undo-icon';
-import { ReceiveDialog } from '@/components/warehouse/receive-dialog';
+import {
+    WarehouseProgressBadge,
+    WarehouseStateBadge,
+} from '@/components/warehouse/warehouse-badges';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { formatMoney } from '@/lib/format';
@@ -63,7 +65,6 @@ import { isolateLtrRuns } from '@/lib/i18n';
 import { toCents } from '@/lib/preforms';
 import { show as customerShow } from '@/routes/customers';
 import { destroy, edit, index, restore } from '@/routes/preforms';
-import { undo as undoReceipt } from '@/routes/warehouse/receipt';
 import { destroy as reinstate } from '@/routes/preforms/cancellation';
 import {
     preform as printPreform,
@@ -314,6 +315,11 @@ function ProductionOrdersTab({
                                 <ProductionOrderStatusBadge
                                     status={order.status}
                                 />
+                                {order.status === 'sent' && (
+                                    <WarehouseStateBadge
+                                        state={order.warehouse.state}
+                                    />
+                                )}
                                 {order.status === 'draft' &&
                                     preform.editable &&
                                     can('production_orders.send') && (
@@ -479,7 +485,6 @@ export default function PreformShow({
 }: PreformShowProps) {
     const { t } = useTranslation();
     const { can, hasRole } = useAuth();
-    const [receiving, setReceiving] = useState(false);
     const [target, setTarget] = useState<Exclude<
         PreformStatus,
         'cancelled'
@@ -492,10 +497,6 @@ export default function PreformShow({
     const canUpdate = can('preforms.update') && !deleted;
     const { customer } = preform;
     const hasDiscount = toCents(preform.discount_amount) > 0;
-    // The warehouse stamp: the goods are in, waiting for the delivery.
-    const inWarehouse = preform.warehouse_received_on !== null;
-    const canReceive =
-        can('warehouse.update') && !deleted && preform.status === 'active';
     const preformOption: PreformOption = {
         id: preform.id,
         number: preform.number,
@@ -632,15 +633,6 @@ export default function PreformShow({
                                     }
                                 />
                             )}
-                            {canReceive && !inWarehouse && (
-                                <Button
-                                    variant="outline"
-                                    onClick={() => setReceiving(true)}
-                                >
-                                    <Warehouse aria-hidden="true" />
-                                    {t('warehouse.receive.action')}
-                                </Button>
-                            )}
                             {canUpdate && preform.editable && (
                                 <>
                                     <Button
@@ -698,27 +690,6 @@ export default function PreformShow({
                                         : undefined
                                 }
                             >
-                                {canReceive && inWarehouse && (
-                                    <>
-                                        <DropdownMenuItem
-                                            onSelect={() => setReceiving(true)}
-                                        >
-                                            <Pencil aria-hidden="true" />
-                                            {t('warehouse.receive.change')}
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                            onSelect={() =>
-                                                router.delete(
-                                                    undoReceipt.url(preform.id),
-                                                    { preserveScroll: true },
-                                                )
-                                            }
-                                        >
-                                            <UndoIcon aria-hidden="true" />
-                                            {t('warehouse.receive.undo')}
-                                        </DropdownMenuItem>
-                                    </>
-                                )}
                                 {canUpdate && preform.status === 'active' && (
                                     <DropdownMenuItem
                                         onSelect={() => setTarget('pending')}
@@ -842,25 +813,11 @@ export default function PreformShow({
                                 className="font-semibold"
                             />
                         </InfoItem>
-                        <InfoItem label={t('warehouse.in_warehouse')}>
-                            {inWarehouse && preform.warehouse_received_on ? (
-                                <span className="inline-flex flex-wrap items-center gap-x-2">
-                                    <StatusBadge variant="success">
-                                        {t('common.yes')}
-                                    </StatusBadge>
-                                    <DateDisplay
-                                        value={preform.warehouse_received_on}
-                                    />
-                                </span>
-                            ) : (
-                                <span className="text-muted-foreground">
-                                    {t('warehouse.not_received')}
-                                </span>
-                            )}
-                        </InfoItem>
-                        {preform.warehouse_note && (
-                            <InfoItem label={t('warehouse.receipt_note')}>
-                                <bdi>{preform.warehouse_note}</bdi>
+                        {preform.warehouse_progress.state !== null && (
+                            <InfoItem label={t('warehouse.in_warehouse')}>
+                                <WarehouseProgressBadge
+                                    progress={preform.warehouse_progress}
+                                />
                             </InfoItem>
                         )}
                         <InfoItem label={t('fields.seller')}>
@@ -977,22 +934,6 @@ export default function PreformShow({
                 open={cancelling}
                 onClose={() => setCancelling(false)}
             />
-            {canReceive && (
-                <ReceiveDialog
-                    order={
-                        receiving
-                            ? {
-                                  id: preform.id,
-                                  number: preform.number,
-                                  order_date: preform.order_date,
-                                  received_on: preform.warehouse_received_on,
-                                  note: preform.warehouse_note,
-                              }
-                            : null
-                    }
-                    onClose={() => setReceiving(false)}
-                />
-            )}
             {hasRole('admin') && (
                 <ConfirmDialog
                     open={reinstating}

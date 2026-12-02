@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Concerns\HasImages;
+use App\Enums\PreformStatus;
 use App\Enums\ProductionOrderStatus;
 use App\Enums\ProductionOrderType;
+use App\Enums\WarehouseState;
 use App\Support\SearchText;
 use Carbon\CarbonInterface;
 use Database\Factories\ProductionOrderFactory;
@@ -42,6 +44,12 @@ use Spatie\MediaLibrary\HasMedia;
  * @property string|null $cancel_reason
  * @property array<string, mixed>|null $review_baseline
  * @property CarbonInterface|null $review_flagged_at
+ * @property WarehouseState $warehouse_state
+ * @property Carbon|null $warehouse_arrived_on
+ * @property int|null $warehouse_arrived_by
+ * @property Carbon|null $warehouse_delivered_on
+ * @property int|null $warehouse_delivered_by
+ * @property string|null $warehouse_note
  * @property-read PreformLine|null $line
  * @property int|null $created_by
  * @property Carbon|null $created_at
@@ -59,6 +67,13 @@ class ProductionOrder extends Model implements HasMedia
     use HasFactory, HasImages, LogsActivity, SoftDeletes;
 
     /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'warehouse_state' => 'waiting',
+    ];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -72,6 +87,9 @@ class ProductionOrder extends Model implements HasMedia
             'cancelled_at' => 'datetime',
             'review_baseline' => 'array',
             'review_flagged_at' => 'datetime',
+            'warehouse_state' => WarehouseState::class,
+            'warehouse_arrived_on' => 'date:Y-m-d',
+            'warehouse_delivered_on' => 'date:Y-m-d',
         ];
     }
 
@@ -142,6 +160,45 @@ class ProductionOrder extends Model implements HasMedia
     public function scopeSent(Builder $query): void
     {
         $query->whereNotNull('sent_at');
+    }
+
+    /**
+     * Orders that count towards a preform's readiness: sent to the factory and
+     * not cancelled (deleted ones are already left out by SoftDeletes).
+     *
+     * @param  Builder<ProductionOrder>  $query
+     */
+    public function scopeCountedForWarehouse(Builder $query): void
+    {
+        $query->whereNotNull('production_orders.sent_at')->whereNull('production_orders.cancelled_at');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function warehouseArrivedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'warehouse_arrived_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function warehouseDeliveredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'warehouse_delivered_by')->withTrashed();
+    }
+
+    /**
+     * Whether its warehouse state can change: the factory has it, it is not
+     * cancelled, and its preform is still waiting for the delivery (active or
+     * pending).
+     */
+    public function canChangeWarehouse(): bool
+    {
+        return $this->sent_at !== null && $this->cancelled_at === null && ! $this->trashed()
+            && $this->preform !== null && ! $this->preform->trashed()
+            && in_array($this->preform->status, [PreformStatus::Active, PreformStatus::Pending], true);
     }
 
     /**

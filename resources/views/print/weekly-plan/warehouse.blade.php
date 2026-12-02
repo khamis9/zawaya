@@ -27,7 +27,15 @@
                 <td class="num-cell"><span class="num">{{ $order['number'] }}</span></td>
                 <td><b><bdi>{{ $order['customer'] }}</bdi></b></td>
                 <td><bdi>{{ $order['area'] }}</bdi></td>
-                <td>@include('print.partials.goods', ['lines' => $order['goods']])</td>
+                <td>
+                    @if (! empty($order['label']))
+                        <b><bdi>{{ $order['label'] }}</bdi></b>
+                    @endif
+                    @if (! empty($order['ready']))
+                        <div class="line-sub">{{ __('print.ready_for_delivery') }}</div>
+                    @endif
+                    @include('print.partials.goods', ['lines' => $order['goods']])
+                </td>
                 <td class="num-cell"><span class="num">{{ PrintFormat::isoDate($order['received_on']) }}</span></td>
                 <td class="num-cell"><span class="num">{{ PrintFormat::isoDate($order['delivery_date']) }}</span></td>
             </tr>

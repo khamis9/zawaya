@@ -1,11 +1,14 @@
 <?php
 
 use App\Enums\RoleName;
+use App\Enums\WarehouseState;
 use App\Models\Preform;
+use App\Models\ProductionOrder;
+use App\Models\SupplierOrder;
 use App\Models\User;
+use App\Support\WarehouseOrderLog;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Inertia\Testing\AssertableInertia as Assert;
-use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -18,156 +21,36 @@ function whUser(RoleName $role = RoleName::Sales): User
     return User::factory()->withRole($role)->create();
 }
 
-/**
- * @param  array<string, mixed>  $attributes
- */
-function whPreform(string $delivery = '2026-11-14', ?string $receivedOn = null, array $attributes = []): Preform
+function whPreform(string $delivery = '2026-11-14', array $attributes = []): Preform
 {
     return Preform::factory()->create([
         'order_date' => '2026-11-01',
         'delivery_date' => $delivery,
-        'warehouse_received_on' => $receivedOn,
         ...$attributes,
     ]);
 }
 
-describe('recording the receipt', function () {
-    test('sales records that the goods arrived, with a date and a note, and it is logged', function () {
-        $sales = whUser();
-        $preform = whPreform();
-
-        $this->actingAs($sales)
-            ->post(route('warehouse.receipt.store', $preform), ['received_on' => '2026-11-09', 'note' => 'One cushion missing'])
-            ->assertSessionHasNoErrors()
-            ->assertInertiaFlash('toast.message', __('warehouse.toasts.received', ['number' => $preform->displayNumber()]));
-
-        $preform->refresh();
-
-        expect($preform->warehouse_received_on->toDateString())->toBe('2026-11-09')
-            ->and($preform->warehouse_note)->toBe('One cushion missing')
-            ->and($preform->warehouse_received_by)->toBe($sales->id)
-            ->and($preform->isInWarehouse())->toBeTrue();
-
-        $entry = Activity::query()->where('event', 'warehouse_received')->sole();
-
-        expect($entry->subject_id)->toBe($preform->id)
-            ->and($entry->causer_id)->toBe($sales->id)
-            ->and($entry->properties['note'])->toBe('One cushion missing')
-            ->and($entry->attribute_changes['attributes']['warehouse_received_on'])->toBe('2026-11-09');
-    });
-
-    test('the toast offers Undo, which puts the order back to "not received yet" and logs it', function () {
-        $sales = whUser();
-        $preform = whPreform(receivedOn: '2026-11-09', attributes: ['warehouse_note' => 'Boxed']);
-
-        $this->actingAs($sales)
-            ->post(route('warehouse.receipt.store', $preform), ['received_on' => '2026-11-10'])
-            ->assertInertiaFlash('toast.action.method', 'delete')
-            ->assertInertiaFlash('toast.action.url', route('warehouse.receipt.undo', $preform, absolute: false));
-
-        $this->actingAs($sales)->delete(route('warehouse.receipt.undo', $preform))->assertSessionHasNoErrors();
-
-        $preform->refresh();
-
-        expect($preform->warehouse_received_on)->toBeNull()
-            ->and($preform->warehouse_note)->toBeNull()
-            ->and($preform->warehouse_received_by)->toBeNull();
-
-        $undone = Activity::query()->where('event', 'warehouse_receipt_undone')->sole();
-
-        expect($undone->attribute_changes['old']['warehouse_received_on'])->toBe('2026-11-10')
-            ->and($undone->causer_id)->toBe($sales->id);
-    });
-
-    test('recording it again changes the date and note, as its own log entry', function () {
-        $preform = whPreform(receivedOn: '2026-11-08', attributes: ['warehouse_note' => 'Old']);
-
-        $this->actingAs(whUser())
-            ->post(route('warehouse.receipt.store', $preform), ['received_on' => '2026-11-09', 'note' => 'New'])
-            ->assertSessionHasNoErrors();
-
-        expect($preform->refresh()->warehouse_received_on->toDateString())->toBe('2026-11-09')
-            ->and($preform->warehouse_note)->toBe('New');
-
-        $entry = Activity::query()->where('event', 'warehouse_receipt_updated')->sole();
-
-        expect($entry->attribute_changes['old']['warehouse_received_on'])->toBe('2026-11-08');
-    });
-
-    test('needs a date that is not in the future and not before the order date', function (string $date, string $message) {
-        $preform = whPreform();
-
-        $this->actingAs(whUser())
-            ->post(route('warehouse.receipt.store', $preform), ['received_on' => $date])
-            ->assertSessionHasErrors('received_on');
-
-        expect($preform->refresh()->isInWarehouse())->toBeFalse();
-    })->with([
-        'tomorrow' => ['2026-11-11', 'future'],
-        'before the order date' => ['2026-10-31', 'before ordered'],
-        'not a date' => ['soon', 'format'],
+function whOrder(Preform $preform, string $state = 'waiting', string $on = '2026-11-08'): ProductionOrder
+{
+    return ProductionOrder::factory()->sent()->create([
+        'preform_id' => $preform->id,
+        'warehouse_state' => $state,
+        'warehouse_arrived_on' => in_array($state, ['arrived', 'delivered'], true) ? $on : null,
+        'warehouse_delivered_on' => in_array($state, ['delivered', 'delivered_directly'], true) ? $on : null,
     ]);
+}
 
-    test('only an active preform can receive goods', function (Closure $make) {
-        $preform = $make();
-
-        $this->actingAs(whUser())
-            ->post(route('warehouse.receipt.store', $preform), ['received_on' => '2026-11-09'])
-            ->assertSessionHasErrors(['received_on' => __('warehouse.errors.not_receivable')]);
-
-        expect($preform->refresh()->isInWarehouse())->toBeFalse();
-    })->with([
-        'pending' => [fn () => Preform::factory()->pending()->create(['order_date' => '2026-11-01'])],
-        'archived' => [fn () => Preform::factory()->archived()->create(['order_date' => '2026-11-01'])],
-        'cancelled' => [fn () => Preform::factory()->cancelled()->create(['order_date' => '2026-11-01'])],
-    ]);
-
-    test('undoing a receipt that was never recorded is refused', function () {
-        $preform = whPreform();
-
-        $this->actingAs(whUser())
-            ->delete(route('warehouse.receipt.undo', $preform))
-            ->assertSessionHasErrors(['received_on' => __('warehouse.errors.not_in_warehouse')]);
-    });
-
-    test('a deleted preform can not be received', function () {
-        $preform = whPreform();
-        $preform->delete();
-
-        $this->actingAs(whUser())
-            ->post(route('warehouse.receipt.store', $preform), ['received_on' => '2026-11-09'])
-            ->assertNotFound();
-    });
-
-    test('needs warehouse.update: accounting and the factory may only look', function (RoleName $role) {
-        $preform = whPreform();
-
-        $this->actingAs(whUser($role))
-            ->post(route('warehouse.receipt.store', $preform), ['received_on' => '2026-11-09'])
-            ->assertForbidden();
-        $this->actingAs(whUser($role))
-            ->delete(route('warehouse.receipt.undo', whPreform(receivedOn: '2026-11-09')))
-            ->assertForbidden();
-    })->with([RoleName::Accounting, RoleName::Factory]);
-
-    test('a sales user without preforms.update can still record it (no permission on the preform needed)', function () {
-        $sales = whUser();
-        $sales->syncPermissions(['warehouse.view', 'warehouse.update']);
-
-        $this->actingAs($sales)
-            ->post(route('warehouse.receipt.store', whPreform()), ['received_on' => '2026-11-09'])
-            ->assertSessionHasNoErrors();
-    });
-});
-
-describe('the customer orders list', function () {
-    test('shows the orders in the warehouse by default, soonest delivery first', function () {
-        $later = whPreform('2026-11-20', '2026-11-09');
-        $sooner = whPreform('2026-11-12', '2026-11-08');
-        whPreform('2026-11-11');
-        Preform::factory()->pending()->create(['order_date' => '2026-11-01', 'warehouse_received_on' => '2026-11-08']);
-        Preform::factory()->archived()->create(['order_date' => '2026-11-01', 'warehouse_received_on' => '2026-11-08']);
-        Preform::factory()->cancelled()->create(['order_date' => '2026-11-01', 'warehouse_received_on' => '2026-11-08']);
+describe('the warehouse list, one row per order', function () {
+    test('shows the orders in the warehouse by default, soonest delivery first, with both kinds of order', function () {
+        $later = whPreform('2026-11-20');
+        $sooner = whPreform('2026-11-12');
+        $production = whOrder($later, 'arrived', '2026-11-09');
+        $supplier = SupplierOrder::factory()->received('2026-11-08')->create(['preform_id' => $sooner->id]);
+        // Not in the warehouse: waiting, delivered, a draft, a pending-less cancelled preform.
+        whOrder(whPreform(), 'waiting');
+        whOrder(whPreform(), 'delivered');
+        ProductionOrder::factory()->create(['preform_id' => whPreform()->id, 'warehouse_state' => 'arrived']);
+        whOrder(Preform::factory()->cancelled()->create(['order_date' => '2026-11-01']), 'arrived');
 
         $this->actingAs(whUser())
             ->get(route('warehouse.index'))
@@ -175,71 +58,128 @@ describe('the customer orders list', function () {
                 ->component('warehouse/index')
                 ->where('table.filters.stage', 'in_warehouse')
                 ->has('orders.data', 2)
-                ->where('orders.data.0.id', $sooner->id)
-                ->where('orders.data.1.id', $later->id)
-                ->where('orders.data.0.in_warehouse', true)
-                ->where('orders.data.0.received_on', '2026-11-08'));
+                ->where('orders.data.0.kind', 'supplier')
+                ->where('orders.data.0.order_id', $supplier->id)
+                ->where('orders.data.0.preform_number', $sooner->number)
+                ->where('orders.data.0.arrived_on', '2026-11-08')
+                ->where('orders.data.1.kind', 'production')
+                ->where('orders.data.1.order_id', $production->id)
+                ->where('orders.data.1.state', 'arrived')
+                ->where('summary.in_warehouse', 2));
     });
 
-    test('"not received yet" shows active orders still missing, soonest delivery first, late ones flagged', function () {
-        $late = whPreform('2026-11-05');
-        $soon = whPreform('2026-11-12');
-        $far = whPreform('2026-12-20');
-        whPreform('2026-11-08', '2026-11-07');
+    test('an order of a pending preform still shows', function () {
+        whOrder(Preform::factory()->pending()->create(['order_date' => '2026-11-01']), 'arrived');
 
         $this->actingAs(whUser())
-            ->get(route('warehouse.index', ['filter' => ['stage' => 'waiting']]))
+            ->get(route('warehouse.index'))
+            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1));
+    });
+
+    test('the stage filter: waiting, ready for delivery, delivered and all', function () {
+        $ready = whPreform('2026-11-12');
+        $partly = whPreform('2026-11-13');
+        $waiting = whPreform('2026-11-05');
+        $delivered = whPreform('2026-11-16');
+
+        whOrder($ready, 'arrived');
+        whOrder($ready, 'delivered_directly');
+        whOrder($partly, 'arrived');
+        whOrder($partly, 'waiting');
+        whOrder($waiting, 'waiting');
+        whOrder($delivered, 'delivered');
+
+        $rows = fn (string $stage) => $this->actingAs(whUser())
+            ->get(route('warehouse.index', ['filter' => ['stage' => $stage]]))
+            ->viewData('page')['props']['orders']['data'];
+
+        expect(collect($rows('waiting'))->pluck('preform_number')->all())->toBe([$waiting->number, $partly->number])
+            ->and(collect($rows('waiting'))->first()['overdue'])->toBeTrue();
+
+        // Ready: arrived orders of a preform whose every order is in.
+        expect(collect($rows('ready'))->pluck('preform_number')->all())->toBe([$ready->number]);
+
+        // The "Ready for delivery" mark is on the arrived order of the complete preform only.
+        $arrived = collect($rows('in_warehouse'));
+        expect($arrived->firstWhere('preform_number', $ready->number)['ready'])->toBeTrue()
+            ->and($arrived->firstWhere('preform_number', $partly->number)['ready'])->toBeFalse()
+            ->and($arrived->firstWhere('preform_number', $partly->number)['progress'])->toBe(['complete' => 1, 'total' => 2]);
+
+        expect(collect($rows('delivered'))->pluck('preform_number')->sort()->values()->all())->toBe(collect([$ready->number, $delivered->number])->sort()->values()->all());
+        expect($rows('all'))->toHaveCount(6);
+    });
+
+    test('the summary counts orders in the warehouse, waiting and late, and preforms ready', function () {
+        $ready = whPreform('2026-11-12');
+        whOrder($ready, 'arrived');
+        whOrder(whPreform('2026-11-05'), 'waiting');
+        whOrder(whPreform('2026-11-20'), 'waiting');
+
+        $this->actingAs(whUser())
+            ->get(route('warehouse.index'))
             ->assertInertia(fn (Assert $page) => $page
-                ->has('orders.data', 3)
-                ->where('orders.data.0.id', $late->id)
-                ->where('orders.data.0.overdue', true)
-                ->where('orders.data.0.in_warehouse', false)
-                ->where('orders.data.1.id', $soon->id)
-                ->where('orders.data.1.overdue', false)
-                ->where('orders.data.2.id', $far->id)
                 ->where('summary.in_warehouse', 1)
-                ->where('summary.count', 3)
+                ->where('summary.ready', 1)
+                ->where('summary.count', 2)
                 ->where('summary.late', 1));
     });
 
-    test('"all" lists every active order with its stage', function () {
-        whPreform('2026-11-12');
-        whPreform('2026-11-13', '2026-11-09');
-        Preform::factory()->pending()->create();
-
-        $this->actingAs(whUser())
-            ->get(route('warehouse.index', ['filter' => ['stage' => 'all']]))
-            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 2));
-    });
-
-    test('searches by preform number, customer name or phone, and filters by delivery dates', function () {
-        $match = whPreform('2026-11-12', '2026-11-09');
-        $other = whPreform('2026-11-25', '2026-11-09');
-        $match->customer->update(['name' => 'Rima Haddad']);
+    test('a typed search is never hidden by the default stage', function () {
+        $preform = whPreform('2026-11-12');
+        $preform->customer->update(['name' => 'Rima Haddad']);
+        whOrder($preform, 'waiting');
+        whOrder(whPreform('2026-11-12'), 'arrived');
 
         $this->actingAs(whUser())
             ->get(route('warehouse.index', ['search' => 'Rima']))
-            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1)->where('orders.data.0.id', $match->id));
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('table.filters.stage', 'all')
+                ->has('orders.data', 1)
+                ->where('orders.data.0.customer_name', 'Rima Haddad'));
+    });
 
-        $this->actingAs(whUser())
-            ->get(route('warehouse.index', ['search' => (string) $other->number]))
-            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1)->where('orders.data.0.id', $other->id));
+    test('filters by delivery dates', function () {
+        whOrder(whPreform('2026-11-12'), 'arrived');
+        $other = whPreform('2026-11-25');
+        whOrder($other, 'arrived');
 
         $this->actingAs(whUser())
             ->get(route('warehouse.index', ['filter' => ['delivery_from' => '2026-11-20', 'delivery_to' => '2026-11-30']]))
-            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1)->where('orders.data.0.id', $other->id));
+            ->assertInertia(fn (Assert $page) => $page->has('orders.data', 1)->where('orders.data.0.preform_number', $other->number));
     });
 
-    test('sends the factory only names, goods and dates: no prices, payments or phones', function () {
-        whPreform('2026-11-12', '2026-11-09');
+    test('the factory never gets supplier orders, prices, payments or phones', function () {
+        $preform = whPreform('2026-11-12');
+        whOrder($preform, 'arrived');
+        SupplierOrder::factory()->received('2026-11-08')->create(['preform_id' => $preform->id]);
 
         $this->actingAs(whUser(RoleName::Factory))
             ->get(route('warehouse.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
+                ->has('orders.data', 1)
+                ->where('orders.data.0.kind', 'production')
+                ->where('orders.data.0.preform_id', null)
+                ->where('orders.data.0.can_change', false)
+                ->where('summary.in_warehouse', 1)
                 ->has('orders.data.0', fn (Assert $order) => $order
-                    ->hasAll(['id', 'number', 'customer_name', 'area', 'order_date', 'delivery_date', 'lines', 'in_warehouse', 'received_on', 'received_by', 'note', 'overdue'])
-                    ->missingAll(['total', 'subtotal', 'paid', 'remaining', 'phone', 'seller'])));
+                    ->hasAll(['key', 'kind', 'order_id', 'label', 'items', 'state', 'arrived_on', 'delivered_on', 'preform_number', 'customer_name', 'area', 'delivery_date', 'ready', 'progress', 'overdue'])
+                    ->missingAll(['total', 'subtotal', 'paid', 'remaining', 'phone', 'seller', 'voucher_number'])
+                    ->etc()));
+    });
+
+    test('a supplier row carries no prices for accounting either', function () {
+        $preform = whPreform('2026-11-12');
+        SupplierOrder::factory()->received('2026-11-08')->create(['preform_id' => $preform->id, 'total' => '500.00', 'voucher_number' => 'BN-1']);
+
+        $this->actingAs(whUser(RoleName::Accounting))
+            ->get(route('warehouse.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('orders.data.0', fn (Assert $order) => $order
+                    ->where('kind', 'supplier')
+                    ->where('can_change', true)
+                    ->missingAll(['total', 'voucher_number', 'phone'])
+                    ->etc()));
     });
 
     test('accounting and the factory can open it; users without warehouse.view can not', function () {
@@ -247,44 +187,71 @@ describe('the customer orders list', function () {
         $this->actingAs(whUser(RoleName::Factory))->get(route('warehouse.index'))->assertOk();
         $this->actingAs(User::factory()->create())->get(route('warehouse.index'))->assertForbidden();
     });
+
+    test('the dashboard card counts the same orders and links to the same list', function () {
+        whOrder(whPreform(), 'arrived');
+        whOrder(whPreform(), 'arrived');
+        whOrder(whPreform(), 'waiting');
+        SupplierOrder::factory()->received()->create(['preform_id' => whPreform()->id]);
+
+        expect(WarehouseOrderLog::inWarehouseCount())->toBe(3);
+
+        $this->actingAs(whUser())
+            ->get(route('dashboard'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('stats.orders_in_warehouse', 3)
+                ->where('links.orders_in_warehouse', route('warehouse.index', ['filter' => ['stage' => 'in_warehouse']], absolute: false)));
+    });
 });
 
-describe('where else the receipt shows', function () {
-    test('the delivery schedule marks deliveries whose goods are in the warehouse', function () {
-        $in = whPreform('2026-11-12', '2026-11-09');
-        $out = whPreform('2026-11-12');
+describe('where else the state shows', function () {
+    test('the delivery schedule marks the progress of each delivery', function () {
+        $ready = whPreform('2026-11-12');
+        whOrder($ready, 'arrived');
+        $partly = whPreform('2026-11-12');
+        whOrder($partly, 'arrived');
+        whOrder($partly, 'waiting');
+        $none = whPreform('2026-11-12');
 
         $this->actingAs(whUser())
             ->get(route('deliveries.index', ['date' => '2026-11-12']))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('days.0.deliveries', fn ($deliveries) => collect($deliveries)->firstWhere('id', $in->id)['in_warehouse'] === true
-                    && collect($deliveries)->firstWhere('id', $out->id)['in_warehouse'] === false));
+                ->where('days.0.deliveries', function ($deliveries) use ($ready, $partly, $none) {
+                    $deliveries = collect($deliveries);
+
+                    return $deliveries->firstWhere('id', $ready->id)['warehouse_progress']['state'] === 'ready'
+                        && $deliveries->firstWhere('id', $partly->id)['warehouse_progress'] === ['state' => 'partly', 'complete' => 1, 'total' => 2]
+                        && $deliveries->firstWhere('id', $none->id)['warehouse_progress']['state'] === null;
+                }));
     });
 
-    test('the preform page carries the receipt, and who recorded it', function () {
-        $sales = whUser();
-        $preform = whPreform('2026-11-12', '2026-11-09', ['warehouse_note' => 'Boxed', 'warehouse_received_by' => $sales->id]);
+    test('the preform page carries its progress and each order its state', function () {
+        $preform = whPreform('2026-11-12');
+        whOrder($preform, 'arrived');
+        whOrder($preform, 'waiting');
+        SupplierOrder::factory()->create(['preform_id' => $preform->id]);
 
-        $this->actingAs($sales)
+        $this->actingAs(whUser())
             ->get(route('preforms.show', $preform))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('preform.warehouse_received_on', '2026-11-09')
-                ->where('preform.warehouse_note', 'Boxed')
-                ->where('preform.warehouse_received_by.id', $sales->id));
+                ->where('preform.warehouse_progress', ['state' => 'partly', 'complete' => 1, 'total' => 3]));
     });
 
-    test('the receipt appears in the preform\'s activity', function () {
-        $sales = whUser();
-        $preform = whPreform();
+    test('an order page tells who may press the buttons', function () {
+        $order = whOrder(whPreform(), 'waiting');
 
-        $this->actingAs($sales)->post(route('warehouse.receipt.store', $preform), ['received_on' => '2026-11-09', 'note' => 'Boxed']);
+        $this->actingAs(whUser())
+            ->get(route('production-orders.show', $order))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('order.warehouse.state', 'waiting')
+                ->where('order.warehouse.can_change', true));
 
-        $this->actingAs($sales)
-            ->get(route('preforms.show', $preform))
-            ->assertOk();
+        $this->actingAs(whUser(RoleName::Factory))
+            ->get(route('production-orders.show', $order))
+            ->assertInertia(fn (Assert $page) => $page->where('order.warehouse.can_change', false));
+    });
 
-        $this->actingAs($sales)
-            ->get(route('preforms.show', $preform), ['X-Inertia' => 'true', 'X-Inertia-Partial-Component' => 'preforms/show', 'X-Inertia-Partial-Data' => 'activity', 'X-Inertia-Version' => inertia()->getVersion()])
-            ->assertJsonPath('props.activity.0.event', 'warehouse_received');
+    test('an old order never touched is waiting by default', function () {
+        expect(ProductionOrder::factory()->create(['preform_id' => whPreform()->id])->refresh()->warehouse_state)->toBe(WarehouseState::Waiting);
     });
 });

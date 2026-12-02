@@ -149,6 +149,7 @@ class Customer extends Model
             || $this->payments()->exists()
             || $this->maintenanceRequests()->withTrashed()->exists()
             || $this->soldDisplayItems()->withTrashed()->exists()
-            || $this->supplierOrders()->withTrashed()->exists();
+            || $this->supplierOrders()->withTrashed()->exists()
+            || StockItem::withTrashed()->where('customer_id', $this->id)->exists();
     }
 }

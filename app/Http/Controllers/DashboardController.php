@@ -49,7 +49,7 @@ class DashboardController extends Controller
         }
 
         if ($user?->can(PermissionName::WarehouseView->value)) {
-            $stats['orders_in_warehouse'] = WarehouseOrderLog::inWarehouseCount();
+            $stats['orders_in_warehouse'] = WarehouseOrderLog::inWarehouseCount((bool) $user->seesFactoryViewOnly());
         }
 
         // The same scope as the maintenance list's default view (open and scheduled).

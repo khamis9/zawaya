@@ -1,11 +1,10 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { MoreHorizontal, PackageCheck, Pencil } from 'lucide-react';
+import { Head, Link } from '@inertiajs/react';
+import { MoreHorizontal, PackageCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { createDataTableColumnHelper } from '@/components/data-table/features';
 import { ServerDataTable } from '@/components/data-table/server-data-table';
 import type { ServerTableFilter } from '@/components/data-table/server-data-table';
 import { DateDisplay } from '@/components/date-display';
-import { LineSummaryList } from '@/components/line-summary';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
 import { PrintMenu } from '@/components/print-menu';
@@ -18,16 +17,28 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { UndoIcon } from '@/components/undo-icon';
-import { ReceiveDialog } from '@/components/warehouse/receive-dialog';
-import type { ReceivableOrder } from '@/components/warehouse/receive-dialog';
+import { WarehouseStateBadge } from '@/components/warehouse/warehouse-badges';
+import {
+    actionLabelKey,
+    ActionIcon,
+    nextActions,
+    undoLabelKey,
+    undoWarehouseState,
+    WarehouseStateDialog,
+} from '@/components/warehouse/warehouse-state-actions';
+import type {
+    WarehouseAction,
+    WarehouseTarget,
+} from '@/components/warehouse/warehouse-state-actions';
 import { WarehouseTabs } from '@/components/warehouse/warehouse-tabs';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { cn } from '@/lib/utils';
 import { warehouseOrders as printOrders } from '@/routes/print';
 import { show } from '@/routes/preforms';
+import { show as productionOrderShow } from '@/routes/production-orders';
+import { show as supplierOrderShow } from '@/routes/supplier-orders';
 import { index } from '@/routes/warehouse';
-import { undo } from '@/routes/warehouse/receipt';
 import type {
     Area,
     Paginated,
@@ -45,58 +56,53 @@ type WarehouseIndexProps = {
 
 const column = createDataTableColumnHelper<WarehouseOrder>();
 
-/** In the warehouse, late (past its delivery date) or simply not here yet. */
-function StageBadge({ order }: { order: WarehouseOrder }) {
+function targetOf(order: WarehouseOrder): WarehouseTarget {
+    return {
+        kind: order.kind,
+        id: order.order_id,
+        state: order.state,
+        arrived_on: order.arrived_on,
+    };
+}
+
+/** Where the goods are, with "ready for delivery" when the whole preform is in. */
+function StateBadges({ order }: { order: WarehouseOrder }) {
     const { t } = useTranslation();
 
-    if (order.in_warehouse) {
-        return (
-            <StatusBadge variant="success">
-                {t('warehouse.in_warehouse')}
-            </StatusBadge>
-        );
-    }
-
-    return order.overdue ? (
-        <StatusBadge variant="danger">{t('warehouse.late')}</StatusBadge>
-    ) : (
-        <StatusBadge variant="warning">
-            {t('warehouse.not_received')}
-        </StatusBadge>
+    return (
+        <div className="flex flex-wrap items-center gap-1">
+            {order.state === 'waiting' && order.overdue ? (
+                <StatusBadge variant="danger">
+                    {t('warehouse.late')}
+                </StatusBadge>
+            ) : (
+                <WarehouseStateBadge state={order.state} />
+            )}
+            {order.ready && (
+                <StatusBadge variant="success">
+                    {t('warehouse.progress.ready')}
+                </StatusBadge>
+            )}
+        </div>
     );
 }
 
 /**
- * "Received in warehouse" for an order still missing; for one that arrived, a
- * menu to change the date and note or to undo the receipt.
+ * What can happen to this order next (arrived, delivered, delivered directly)
+ * and Undo for the last step.
  */
 function OrderActions({
     order,
-    onReceive,
+    onAction,
 }: {
     order: WarehouseOrder;
-    onReceive: (order: ReceivableOrder) => void;
+    onAction: (order: WarehouseOrder, action: WarehouseAction) => void;
 }) {
     const { t } = useTranslation();
-    const target: ReceivableOrder = {
-        id: order.id,
-        number: order.number,
-        order_date: order.order_date,
-        received_on: order.received_on,
-        note: order.note,
-    };
+    const undoKey = undoLabelKey(order.state);
 
-    if (!order.in_warehouse) {
-        return (
-            <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onReceive(target)}
-            >
-                <PackageCheck aria-hidden="true" />
-                {t('warehouse.receive.action')}
-            </Button>
-        );
+    if (!order.can_change) {
+        return null;
     }
 
     return (
@@ -105,25 +111,30 @@ function OrderActions({
                 <Button variant="ghost" size="icon-sm">
                     <MoreHorizontal aria-hidden="true" />
                     <span className="sr-only">
-                        {t('common.actions_for', { name: `#${order.number}` })}
+                        {t('common.actions_for', {
+                            name: `#${order.preform_number}`,
+                        })}
                     </span>
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-48">
-                <DropdownMenuItem onSelect={() => onReceive(target)}>
-                    <Pencil aria-hidden="true" />
-                    {t('warehouse.receive.change')}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                    onSelect={() =>
-                        router.delete(undo.url(order.id), {
-                            preserveScroll: true,
-                        })
-                    }
-                >
-                    <UndoIcon aria-hidden="true" />
-                    {t('warehouse.receive.undo')}
-                </DropdownMenuItem>
+            <DropdownMenuContent align="end" className="min-w-52">
+                {nextActions(order.state).map((action) => (
+                    <DropdownMenuItem
+                        key={action}
+                        onSelect={() => onAction(order, action)}
+                    >
+                        <ActionIcon action={action} />
+                        {t(actionLabelKey(action))}
+                    </DropdownMenuItem>
+                ))}
+                {undoKey !== null && (
+                    <DropdownMenuItem
+                        onSelect={() => undoWarehouseState(targetOf(order))}
+                    >
+                        <UndoIcon aria-hidden="true" />
+                        {t(undoKey as 'warehouse.actions.undo_arrived')}
+                    </DropdownMenuItem>
+                )}
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -137,13 +148,16 @@ export default function WarehouseIndex({
 }: WarehouseIndexProps) {
     const { t } = useTranslation();
     const { can } = useAuth();
-    const [receiving, setReceiving] = useState<ReceivableOrder | null>(null);
-    const canUpdate = can('warehouse.update');
-    const canOpenPreform = can('preforms.view');
+    const [acting, setActing] = useState<{
+        order: WarehouseOrder;
+        action: WarehouseAction;
+    } | null>(null);
+    const onAction = (order: WarehouseOrder, action: WarehouseAction) =>
+        setActing({ order, action });
 
-    // Form 07's columns: name, order, in the warehouse, receipt date, delivery
-    // date, notes. Below `lg` the stage, the delivery date and the action move
-    // into the name cell, so what matters stays in view on a tablet.
+    // Form 07's columns: name, order, where the goods are, arrival date,
+    // delivery date, notes. Below `lg` the state, the delivery date and the
+    // actions move into the name cell, so what matters stays in view.
     const columns = useMemo(
         () =>
             column.columns([
@@ -153,67 +167,101 @@ export default function WarehouseIndex({
                     cell: ({ row }) => (
                         <div className="min-w-36 space-y-1">
                             <div>
-                                {canOpenPreform ? (
-                                    <Link
-                                        href={show(row.original.id)}
-                                        className="touch-hitbox font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline"
-                                    >
-                                        <bdi>{row.original.customer_name}</bdi>
-                                    </Link>
-                                ) : (
-                                    <span className="font-medium">
-                                        <bdi>{row.original.customer_name}</bdi>
-                                    </span>
-                                )}
+                                <span className="font-medium">
+                                    <bdi>{row.original.customer_name}</bdi>
+                                </span>
                                 <p className="text-xs text-muted-foreground tabular">
-                                    #{row.original.number}
+                                    {row.original.preform_id !== null ? (
+                                        <Link
+                                            href={show(row.original.preform_id)}
+                                            className="touch-hitbox text-caramel-ink underline-offset-4 outline-none hover:underline focus-visible:underline"
+                                        >
+                                            #{row.original.preform_number}
+                                        </Link>
+                                    ) : (
+                                        <>#{row.original.preform_number}</>
+                                    )}
                                 </p>
                             </div>
                             <div className="flex flex-col items-start gap-1.5 lg:hidden">
-                                <StageBadge order={row.original} />
+                                <StateBadges order={row.original} />
                                 <DateDisplay
                                     value={row.original.delivery_date}
                                     className={cn(
                                         'text-xs text-muted-foreground',
                                         row.original.overdue &&
-                                            !row.original.in_warehouse &&
+                                            row.original.state === 'waiting' &&
                                             'text-danger',
                                     )}
                                 />
-                                {canUpdate && (
-                                    <OrderActions
-                                        order={row.original}
-                                        onReceive={setReceiving}
-                                    />
-                                )}
+                                <OrderActions
+                                    order={row.original}
+                                    onAction={onAction}
+                                />
                             </div>
                         </div>
                     ),
                 }),
-                column.accessor('lines', {
+                column.accessor('label', {
                     id: 'order',
                     header: t('warehouse.columns.order'),
                     enableSorting: false,
-                    cell: ({ getValue }) => (
-                        <LineSummaryList
-                            lines={getValue()}
-                            className="min-w-44"
-                        />
-                    ),
+                    cell: ({ row }) => {
+                        const order = row.original;
+                        const label = (
+                            <bdi className="font-medium">{order.label}</bdi>
+                        );
+
+                        return (
+                            <div className="min-w-44 space-y-0.5 text-sm">
+                                <p className="flex flex-wrap items-baseline gap-x-2">
+                                    {order.can_open_order ? (
+                                        <Link
+                                            href={
+                                                order.kind === 'production'
+                                                    ? productionOrderShow(
+                                                          order.order_id,
+                                                      )
+                                                    : supplierOrderShow(
+                                                          order.order_id,
+                                                      )
+                                            }
+                                            className="touch-hitbox text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline"
+                                        >
+                                            {label}
+                                        </Link>
+                                    ) : (
+                                        label
+                                    )}
+                                    <span className="text-xs text-muted-foreground">
+                                        {t(`warehouse.kind.${order.kind}`)}
+                                    </span>
+                                </p>
+                                {order.items.map((item) => (
+                                    <p
+                                        key={item}
+                                        className="text-muted-foreground"
+                                    >
+                                        <bdi>{item}</bdi>
+                                    </p>
+                                ))}
+                            </div>
+                        );
+                    },
                 }),
-                column.accessor('in_warehouse', {
-                    id: 'in_warehouse',
+                column.accessor('state', {
+                    id: 'state',
                     header: t('warehouse.columns.in_warehouse'),
                     enableSorting: false,
-                    cell: ({ row }) => <StageBadge order={row.original} />,
+                    cell: ({ row }) => <StateBadges order={row.original} />,
                     meta: { hideBelow: 'lg' },
                 }),
-                column.accessor((order) => order.received_on ?? '', {
-                    id: 'received_on',
-                    header: t('fields.received_on'),
+                column.accessor((order) => order.arrived_on ?? '', {
+                    id: 'arrived_on',
+                    header: t('warehouse.columns.arrived'),
                     cell: ({ row }) =>
-                        row.original.received_on && (
-                            <DateDisplay value={row.original.received_on} />
+                        row.original.arrived_on && (
+                            <DateDisplay value={row.original.arrived_on} />
                         ),
                     meta: { hideBelow: 'lg' },
                 }),
@@ -242,7 +290,7 @@ export default function WarehouseIndex({
                         ),
                     meta: { hideBelow: 'lg' },
                 }),
-                ...(canUpdate
+                ...(can('warehouse.update') || can('supplier_orders.update')
                     ? [
                           column.display({
                               id: 'actions',
@@ -254,7 +302,7 @@ export default function WarehouseIndex({
                               cell: ({ row }) => (
                                   <OrderActions
                                       order={row.original}
-                                      onReceive={setReceiving}
+                                      onAction={onAction}
                                   />
                               ),
                               meta: { align: 'end', hideBelow: 'lg' },
@@ -262,7 +310,7 @@ export default function WarehouseIndex({
                       ]
                     : []),
             ]),
-        [t, canUpdate, canOpenPreform],
+        [t, can],
     );
 
     const filters: ServerTableFilter[] = [
@@ -276,6 +324,8 @@ export default function WarehouseIndex({
                     label: t('warehouse.stages.in_warehouse'),
                 },
                 { value: 'waiting', label: t('warehouse.stages.waiting') },
+                { value: 'ready', label: t('warehouse.stages.ready') },
+                { value: 'delivered', label: t('warehouse.stages.delivered') },
                 { value: 'all', label: t('warehouse.stages.all') },
             ],
         },
@@ -303,6 +353,11 @@ export default function WarehouseIndex({
             key: 'in_warehouse',
             label: t('warehouse.summary.in_warehouse'),
             value: summary.in_warehouse,
+        },
+        {
+            key: 'ready',
+            label: t('warehouse.summary.ready'),
+            value: summary.ready,
         },
         {
             key: 'waiting',
@@ -383,19 +438,18 @@ export default function WarehouseIndex({
                             label: t('fields.delivery_date'),
                         },
                     ]}
-                    getRowId={(order) => String(order.id)}
+                    getRowId={(order) => order.key}
                     emptyIcon={PackageCheck}
                     emptyTitle={t('warehouse.empty_title')}
                     emptyDescription={t('warehouse.empty_description')}
                 />
             </PageContainer>
 
-            {canUpdate && (
-                <ReceiveDialog
-                    order={receiving}
-                    onClose={() => setReceiving(null)}
-                />
-            )}
+            <WarehouseStateDialog
+                target={acting === null ? null : targetOf(acting.order)}
+                action={acting?.action ?? 'arrive'}
+                onClose={() => setActing(null)}
+            />
         </>
     );
 }

@@ -1,9 +1,14 @@
 <?php
 
+use App\Actions\Catalog\MoveDisplayItemToWarehouse;
 use App\Enums\RoleName;
+use App\Enums\StockKind;
 use App\Enums\StockStatus;
+use App\Models\Customer;
 use App\Models\FurnitureModel;
+use App\Models\FurnitureModelPiece;
 use App\Models\Preform;
+use App\Models\ShowroomDisplayItem;
 use App\Models\StockItem;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -28,10 +33,14 @@ function stockUser(RoleName $role = RoleName::Sales): User
 function stockPayload(array $overrides = []): array
 {
     return [
+        'kind' => 'showroom_stock',
         'furniture_model_id' => null,
         'name' => 'Corner sofa',
         'quantity' => 2,
-        'contents' => '3-seater, 2-seater, pouf',
+        'pieces' => [
+            ['name' => '3-seater', 'size_type' => 'large', 'quantity' => 1, 'length_cm' => 220, 'depth_cm' => 95],
+            ['name' => 'Pouf', 'size_type' => 'pouf', 'quantity' => 2],
+        ],
         'color' => 'Beige',
         'stocked_on' => '2026-11-05',
         'location' => 'Shelf 3',
@@ -53,7 +62,12 @@ describe('adding stock', function () {
 
         expect($item->name)->toBe('Corner sofa')
             ->and($item->quantity)->toBe(2)
-            ->and($item->contents)->toBe('3-seater, 2-seater, pouf')
+            ->and($item->pieces)->toHaveCount(2)
+            ->and($item->pieces[0]->name)->toBe('3-seater')
+            ->and($item->pieces[0]->size_type)->toBe('large')
+            ->and($item->pieces[0]->length_cm)->toBe(220)
+            ->and($item->pieces[1]->quantity)->toBe(2)
+            ->and($item->kind)->toBe(StockKind::ShowroomStock)
             ->and($item->color)->toBe('Beige')
             ->and($item->stocked_on->toDateString())->toBe('2026-11-05')
             ->and($item->location)->toBe('Shelf 3')
@@ -104,7 +118,7 @@ describe('adding stock', function () {
         $model->addMedia(UploadedFile::fake()->image('model.jpg', 800, 600))->toMediaCollection('photo');
 
         $this->actingAs(stockUser())
-            ->post(route('warehouse.stock.store'), stockPayload(['furniture_model_id' => $model->id, 'photo' => UploadedFile::fake()->image('own.jpg', 800, 600)]))
+            ->post(route('warehouse.stock.store'), stockPayload(['furniture_model_id' => $model->id, 'images' => [UploadedFile::fake()->image('own.jpg', 800, 600)]]))
             ->assertSessionHasNoErrors();
         $this->actingAs(stockUser())
             ->post(route('warehouse.stock.store'), stockPayload(['furniture_model_id' => $model->id, 'name' => 'Without photo']))
@@ -117,7 +131,7 @@ describe('adding stock', function () {
                 ->where('items.data.0.image_source', 'item')
                 ->where('items.data.1.name', 'Without photo')
                 ->where('items.data.1.image_source', 'model')
-                ->where('items.data.1.photo', null));
+                ->where('items.data.1.images', []));
     });
 
     test('needs warehouse.create', function () {
@@ -143,9 +157,14 @@ describe('editing stock', function () {
     });
 
     test('saving without changes writes no entry', function () {
-        $item = StockItem::factory()->create(stockPayload(['stocked_on' => '2026-11-05']));
+        $item = StockItem::factory()->create(['name' => 'Corner sofa', 'quantity' => 2, 'color' => 'Beige', 'location' => 'Shelf 3', 'notes' => 'Wrapped', 'stocked_on' => '2026-11-05']);
+        $sales = stockUser();
 
-        $this->actingAs(stockUser())->put(route('warehouse.stock.update', $item), stockPayload())->assertSessionHasNoErrors();
+        // The first save fills in the pieces; saving the same form again changes nothing.
+        $this->actingAs($sales)->put(route('warehouse.stock.update', $item), stockPayload())->assertSessionHasNoErrors();
+        Activity::query()->where('event', 'updated')->delete();
+
+        $this->actingAs($sales)->put(route('warehouse.stock.update', $item), stockPayload())->assertSessionHasNoErrors();
 
         expect(Activity::query()->where('event', 'updated')->count())->toBe(0);
     });
@@ -300,8 +319,9 @@ describe('the stock list', function () {
             ->assertInertia(fn (Assert $page) => $page->has('items.data', 3));
     });
 
-    test('searches name, colour, place and contents, and counts the units in stock', function () {
-        StockItem::factory()->create(['name' => 'Corner sofa', 'quantity' => 2, 'color' => 'Beige', 'location' => 'Shelf 3', 'contents' => 'pouf']);
+    test('searches name, colour, place and pieces, and counts the units in stock', function () {
+        $sofa = StockItem::factory()->create(['name' => 'Corner sofa', 'quantity' => 2, 'color' => 'Beige', 'location' => 'Shelf 3']);
+        $sofa->pieces()->create(['name' => 'pouf', 'quantity' => 1, 'position' => 0]);
         StockItem::factory()->create(['name' => 'Dining table', 'quantity' => 4, 'color' => 'Walnut', 'location' => 'Back corner']);
         $sold = StockItem::factory()->sold()->create(['name' => 'Velvet armchair', 'quantity' => 10, 'color' => 'Grey']);
 
@@ -386,5 +406,163 @@ describe('archiving', function () {
         $item->delete();
 
         expect($model->hasLinkedData())->toBeTrue();
+    });
+});
+
+describe('customer goods', function () {
+    test('need a customer; the preform is optional', function () {
+        $customer = Customer::factory()->create();
+
+        $this->actingAs(stockUser())
+            ->post(route('warehouse.stock.store'), stockPayload(['kind' => 'customer_goods']))
+            ->assertSessionHasErrors('customer_id');
+
+        $this->actingAs(stockUser())
+            ->post(route('warehouse.stock.store'), stockPayload(['kind' => 'customer_goods', 'customer_id' => $customer->id, 'reason' => 'Unpaid']))
+            ->assertSessionHasNoErrors();
+
+        $item = StockItem::query()->sole();
+
+        expect($item->kind)->toBe(StockKind::CustomerGoods)
+            ->and($item->customer_id)->toBe($customer->id)
+            ->and($item->preform_id)->toBeNull()
+            ->and($item->reason)->toBe('Unpaid');
+    });
+
+    test('may name one of the customer\'s own preforms, never another customer\'s', function () {
+        $customer = Customer::factory()->create();
+        $own = Preform::factory()->create(['customer_id' => $customer->id]);
+        $foreign = Preform::factory()->create();
+
+        $this->actingAs(stockUser())
+            ->post(route('warehouse.stock.store'), stockPayload(['kind' => 'customer_goods', 'customer_id' => $customer->id, 'preform_id' => $foreign->id]))
+            ->assertSessionHasErrors('preform_id');
+
+        $this->actingAs(stockUser())
+            ->post(route('warehouse.stock.store'), stockPayload(['kind' => 'customer_goods', 'customer_id' => $customer->id, 'preform_id' => $own->id]))
+            ->assertSessionHasNoErrors();
+
+        expect(StockItem::query()->sole()->preform_id)->toBe($own->id);
+    });
+
+    test('showroom stock keeps no customer, preform or reason', function () {
+        $customer = Customer::factory()->create();
+
+        $this->actingAs(stockUser())
+            ->post(route('warehouse.stock.store'), stockPayload(['customer_id' => $customer->id, 'reason' => 'Unpaid']))
+            ->assertSessionHasNoErrors();
+
+        $item = StockItem::query()->sole();
+
+        expect($item->customer_id)->toBeNull()->and($item->reason)->toBeNull();
+    });
+
+    test('a customer with goods can not be deleted for good', function () {
+        $item = StockItem::factory()->customerGoods()->create();
+
+        expect($item->customer->hasLinkedData())->toBeTrue();
+    });
+
+    test('the list filters by kind and customer', function () {
+        $goods = StockItem::factory()->customerGoods()->create(['name' => 'Bed']);
+        StockItem::factory()->create(['name' => 'Sofa']);
+
+        $this->actingAs(stockUser())
+            ->get(route('warehouse.stock.index', ['filter' => ['kind' => 'customer_goods']]))
+            ->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('items.data.0.name', 'Bed'));
+
+        $this->actingAs(stockUser())
+            ->get(route('warehouse.stock.index', ['filter' => ['customer' => (string) $goods->customer_id]]))
+            ->assertInertia(fn (Assert $page) => $page->has('items.data', 1)->where('items.data.0.name', 'Bed')
+                ->where('customers.0.id', $goods->customer_id));
+    });
+});
+
+describe('prices and costs', function () {
+    test('sales sees and sets the sale price but never the cost', function () {
+        $sales = stockUser();
+
+        $this->actingAs($sales)
+            ->post(route('warehouse.stock.store'), stockPayload(['sale_price' => '1200.50', 'cost_price' => '700.00']))
+            ->assertSessionHasNoErrors();
+
+        $item = StockItem::query()->sole();
+
+        expect($item->sale_price)->toBe('1200.50')->and($item->cost_price)->toBeNull();
+
+        $this->actingAs($sales)
+            ->get(route('warehouse.stock.show', $item))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('item.sale_price', '1200.50')
+                ->missing('item.cost_price'));
+
+        $this->actingAs($sales)
+            ->get(route('warehouse.stock.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('items.data.0.sale_price')
+                ->missing('items.data.0.cost_price')
+                ->where('totals.sale_value', '2401.00')
+                ->missing('totals.cost_value'));
+    });
+
+    test('an edit by sales keeps the cost an administrator set', function () {
+        $item = StockItem::factory()->create(['cost_price' => '700.00', 'sale_price' => '1000.00', 'stocked_on' => '2026-11-05']);
+
+        $this->actingAs(stockUser())
+            ->put(route('warehouse.stock.update', $item), stockPayload(['sale_price' => '1100.00', 'cost_price' => '1.00']))
+            ->assertSessionHasNoErrors();
+
+        expect($item->refresh()->cost_price)->toBe('700.00')->and($item->sale_price)->toBe('1100.00');
+    });
+
+    test('the admin sees the cost and its total, and the factory sees no prices at all', function () {
+        $item = StockItem::factory()->create(['cost_price' => '700.00', 'sale_price' => '1000.00', 'quantity' => 2]);
+
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->get(route('warehouse.stock.show', $item))
+            ->assertInertia(fn (Assert $page) => $page->where('item.cost_price', '700.00'));
+
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->get(route('warehouse.stock.index'))
+            ->assertInertia(fn (Assert $page) => $page->where('totals.cost_value', '1400.00')->where('totals.sale_value', '2000.00')->where('totals.items', 1));
+
+        $this->actingAs(stockUser(RoleName::Factory))
+            ->get(route('warehouse.stock.show', $item))
+            ->assertInertia(fn (Assert $page) => $page->missingAll(['item.sale_price', 'item.cost_price']));
+    });
+
+    test('the activity timeline hides the cost from sales', function () {
+        $item = StockItem::factory()->create(['stocked_on' => '2026-11-05']);
+
+        $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
+            ->put(route('warehouse.stock.update', $item), stockPayload(['cost_price' => '700.00']))
+            ->assertSessionHasNoErrors();
+
+        $entry = Activity::query()->where('subject_type', $item->getMorphClass())->where('event', 'updated')->sole();
+
+        expect($entry->attribute_changes['attributes'])->toHaveKey('cost_price');
+
+        $this->actingAs(stockUser())
+            ->get(route('warehouse.stock.show', $item), ['X-Inertia' => 'true', 'X-Inertia-Partial-Component' => 'warehouse/stock/show', 'X-Inertia-Partial-Data' => 'activity', 'X-Inertia-Version' => inertia()->getVersion()])
+            ->assertJsonMissingPath('props.activity.0.changes.cost_price');
+    });
+});
+
+describe('moving a display item to the warehouse', function () {
+    test('makes piece rows from the displayed pieces', function () {
+        $model = FurnitureModel::factory()->create(['category' => 'living_rooms']);
+        $piece = FurnitureModelPiece::factory()->create(['furniture_model_id' => $model->id, 'name' => 'Armchair', 'size_type' => 'small']);
+        $item = ShowroomDisplayItem::factory()->create(['furniture_model_id' => $model->id]);
+        $item->pieces()->create(['furniture_model_piece_id' => $piece->id, 'piece_name' => 'Armchair', 'quantity' => 2]);
+
+        MoveDisplayItemToWarehouse::handle($item, '2026-11-09', null);
+
+        $stock = StockItem::query()->sole();
+
+        expect($stock->category)->toBe('living_rooms')
+            ->and($stock->pieces)->toHaveCount(1)
+            ->and($stock->pieces[0]->name)->toBe('Armchair')
+            ->and($stock->pieces[0]->quantity)->toBe(2)
+            ->and($stock->pieces[0]->size_type)->toBe('small');
     });
 });

@@ -17,7 +17,7 @@ use App\Actions\SupplierOrders\SaveSupplierOrder;
 use App\Actions\SupplierPayments\RecordSupplierPayment;
 use App\Actions\SupplierPayments\VoidSupplierPayment;
 use App\Actions\Warehouse\ChangeStockStatus;
-use App\Actions\Warehouse\ReceiveInWarehouse;
+use App\Actions\Warehouse\ChangeWarehouseState;
 use App\Actions\Warehouse\SaveStockItem;
 use App\Enums\DiscountType;
 use App\Enums\DisplayStatus;
@@ -28,6 +28,7 @@ use App\Enums\PaymentMethod;
 use App\Enums\PreformStatus;
 use App\Enums\RoleName;
 use App\Enums\SaleUnit;
+use App\Enums\StockKind;
 use App\Enums\StockStatus;
 use App\Enums\SupplierPaymentMethod;
 use App\Models\Area;
@@ -165,13 +166,17 @@ class DemoSeeder extends Seeder
             Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedSupplierOrders($users[RoleName::Accounting->value]));
         }
 
-        if (Preform::query()->whereNotNull('warehouse_received_on')->doesntExist()) {
-            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedWarehouseReceipts($users[RoleName::Sales->value]));
+        if (ProductionOrder::query()->where('warehouse_state', '!=', 'waiting')->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedWarehouseStates($users[RoleName::Sales->value]));
         }
 
         // Display items moved to the warehouse make stock of their own, so look only at the rest.
         if (StockItem::withTrashed()->whereNull('showroom_display_item_id')->doesntExist()) {
             Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedStock($users[RoleName::Sales->value]));
+        }
+
+        if (StockItem::withTrashed()->where('kind', StockKind::CustomerGoods)->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Sales->value], fn () => $this->seedCustomerGoods($users[RoleName::Sales->value]));
         }
 
         if (MaintenanceRequest::withTrashed()->doesntExist() && Customer::query()->exists()) {
@@ -180,21 +185,39 @@ class DemoSeeder extends Seeder
     }
 
     /**
-     * The goods have arrived in the warehouse for every other active preform
-     * (the rest are still missing, some of them late).
+     * Where the goods are, order by order, for the active preforms: every
+     * fourth is ready (all its orders arrived), the next is partly arrived,
+     * the third has an order delivered directly, the rest are waiting (some
+     * of them late). Supplier orders received earlier already count as arrived.
      */
-    private function seedWarehouseReceipts(User $sales): void
+    private function seedWarehouseStates(User $sales): void
     {
         $preforms = Preform::query()->where('status', PreformStatus::Active)->orderBy('delivery_date')->orderBy('number')->get();
 
         foreach ($preforms->values() as $index => $preform) {
-            if ($index % 2 !== 0) {
+            $orders = ProductionOrder::query()->where('preform_id', $preform->id)->countedForWarehouse()->orderBy('id')->get();
+
+            if ($orders->isEmpty() || $index % 4 === 1) {
                 continue;
             }
 
-            $arrived = min(now(), max($preform->order_date, now()->subDays(2 + $index)));
+            $arrived = min(now(), max($preform->order_date, now()->subDays(2 + $index)))->toDateString();
 
-            ReceiveInWarehouse::handle($preform, $arrived->toDateString(), $index % 4 === 0 ? 'Boxed and labelled, shelf '.(1 + $index) : null, $sales);
+            foreach ($orders as $position => $order) {
+                if ($index % 4 === 2 && $position > 0) {
+                    continue;
+                }
+
+                if ($index % 4 === 3) {
+                    if ($position === 0) {
+                        ChangeWarehouseState::deliverDirectly($order, $arrived, 'Went straight from the factory to the customer', $sales);
+                    }
+
+                    continue;
+                }
+
+                ChangeWarehouseState::arrive($order, $arrived, $index % 4 === 0 && $position === 0 ? 'Boxed and labelled, shelf '.(1 + $index) : null, $sales);
+            }
         }
     }
 
@@ -208,11 +231,11 @@ class DemoSeeder extends Seeder
         $models = FurnitureModel::query()->where('is_active', true)->orderBy('id')->take(5)->get()->values();
         $preform = Preform::query()->where('status', PreformStatus::Active)->orderBy('number')->first();
 
-        /** @var list<array{model: int|null, name: string|null, quantity: int, contents: string|null, color: string, days: int, location: string|null, notes: string|null, status: string}> $entries */
+        /** @var list<array{model: int|null, name: string|null, quantity: int, contents: string|null, color: string, price?: string, days: int, location: string|null, notes: string|null, status: string}> $entries */
         $entries = [
-            ['model' => 0, 'name' => null, 'quantity' => 2, 'contents' => null, 'color' => 'Sage green', 'days' => 30, 'location' => 'Aisle A, shelf 2', 'notes' => 'Made for the spring batch', 'status' => 'in_stock'],
-            ['model' => 1, 'name' => null, 'quantity' => 1, 'contents' => '3-seater, 2 armchairs', 'color' => 'Caramel', 'days' => 21, 'location' => 'Aisle A, shelf 4', 'notes' => null, 'status' => 'in_stock'],
-            ['model' => 2, 'name' => null, 'quantity' => 3, 'contents' => null, 'color' => 'Walnut', 'days' => 45, 'location' => 'Back corner', 'notes' => 'Wrapped in plastic', 'status' => 'in_stock'],
+            ['model' => 0, 'name' => null, 'quantity' => 2, 'contents' => null, 'color' => 'Sage green', 'price' => '1450.00', 'days' => 30, 'location' => 'Aisle A, shelf 2', 'notes' => 'Made for the spring batch', 'status' => 'in_stock'],
+            ['model' => 1, 'name' => null, 'quantity' => 1, 'contents' => '3-seater, 2 armchairs', 'color' => 'Caramel', 'price' => '2100.00', 'days' => 21, 'location' => 'Aisle A, shelf 4', 'notes' => null, 'status' => 'in_stock'],
+            ['model' => 2, 'name' => null, 'quantity' => 3, 'contents' => null, 'color' => 'Walnut', 'price' => '380.00', 'days' => 45, 'location' => 'Back corner', 'notes' => 'Wrapped in plastic', 'status' => 'in_stock'],
             ['model' => 3, 'name' => null, 'quantity' => 2, 'contents' => 'Bed, 2 nightstands', 'color' => 'Light oak', 'days' => 12, 'location' => 'Aisle B', 'notes' => null, 'status' => 'in_stock'],
             ['model' => null, 'name' => 'Round coffee table', 'quantity' => 6, 'contents' => null, 'color' => 'Marble white', 'days' => 18, 'location' => 'Aisle C', 'notes' => 'Four with a brass base', 'status' => 'in_stock'],
             ['model' => null, 'name' => 'كنبة زاوية', 'quantity' => 1, 'contents' => 'قطعة زاوية وبوف', 'color' => 'رمادي', 'days' => 9, 'location' => 'الرف الأمامي', 'notes' => null, 'status' => 'in_stock'],
@@ -231,12 +254,17 @@ class DemoSeeder extends Seeder
                 'furniture_model_id' => $model?->id,
                 'name' => $entry['name'] ?? $model?->name,
                 'quantity' => $entry['quantity'],
-                'contents' => $entry['contents'],
                 'color' => $entry['color'],
                 'stocked_on' => now()->subDays($entry['days'])->toDateString(),
                 'location' => $entry['location'],
                 'notes' => $entry['notes'],
-            ], null, false, $sales->id);
+                'kind' => StockKind::ShowroomStock->value,
+                'customer_id' => null,
+                'preform_id' => null,
+                'category' => $model?->category,
+                'sale_price' => $entry['price'] ?? null,
+                'cost_price' => isset($entry['price']) ? number_format((float) $entry['price'] * 0.6, 2, '.', '') : null,
+            ], self::stockPieces($entry['contents'], $model), [], [], $sales->id);
 
             if ($entry['status'] === 'sold') {
                 $link = ! $soldToPreform ? $preform : null;
@@ -246,6 +274,86 @@ class DemoSeeder extends Seeder
             } elseif ($entry['status'] === 'removed') {
                 ChangeStockStatus::handle($item, StockStatus::Removed, now()->subDays(max(1, $entry['days'] - 5))->toDateString(), null, 'Sent back to the factory for repair');
             }
+        }
+    }
+
+    /**
+     * What one unit is made of, as piece rows: the typed list when there is
+     * one ("3-seater, 2 armchairs"), else the model's own pieces.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function stockPieces(?string $contents, ?FurnitureModel $model): array
+    {
+        if ($contents !== null) {
+            return array_map(
+                fn (string $name): array => ['furniture_model_piece_id' => null, 'name' => $name, 'size_type' => null, 'side' => null, 'quantity' => 1, 'length_cm' => null, 'depth_cm' => null],
+                array_values(array_filter(array_map(trim(...), preg_split('/[,،]/u', $contents) ?: []))),
+            );
+        }
+
+        return $model === null ? [] : array_values($model->pieces->map(fn ($piece): array => [
+            'furniture_model_piece_id' => $piece->id,
+            'name' => $piece->name,
+            'size_type' => $piece->size_type,
+            'side' => null,
+            'quantity' => 1,
+            'length_cm' => $piece->length_cm,
+            'depth_cm' => $piece->depth_cm,
+        ])->all());
+    }
+
+    /**
+     * Goods that belong to customers: one waiting for a customer's final
+     * payment on their preform, one damaged in transport with no preform
+     * (goods from before the system).
+     */
+    private function seedCustomerGoods(User $sales): void
+    {
+        $preform = Preform::query()->where('status', PreformStatus::Active)->orderByDesc('number')->first();
+        $other = Customer::query()->orderBy('id')->skip(3)->first();
+
+        if ($preform !== null) {
+            SaveStockItem::handle(null, [
+                'kind' => StockKind::CustomerGoods->value,
+                'customer_id' => $preform->customer_id,
+                'preform_id' => $preform->id,
+                'reason' => 'Waiting for the final payment',
+                'furniture_model_id' => null,
+                'name' => 'Bedroom set',
+                'category' => 'bedrooms',
+                'quantity' => 1,
+                'color' => 'Light oak',
+                'sale_price' => '1850.00',
+                'cost_price' => '1100.00',
+                'stocked_on' => now()->subDays(4)->toDateString(),
+                'location' => 'Customer shelf 2',
+                'notes' => null,
+            ], [
+                ['furniture_model_piece_id' => null, 'name' => 'Bed', 'size_type' => null, 'side' => null, 'quantity' => 1, 'length_cm' => 200, 'depth_cm' => 180],
+                ['furniture_model_piece_id' => null, 'name' => 'Nightstand', 'size_type' => null, 'side' => null, 'quantity' => 2, 'length_cm' => 50, 'depth_cm' => 40],
+            ], [], [], $sales->id);
+        }
+
+        if ($other !== null) {
+            SaveStockItem::handle(null, [
+                'kind' => StockKind::CustomerGoods->value,
+                'customer_id' => $other->id,
+                'preform_id' => null,
+                'reason' => 'Kept for the customer since before the system',
+                'furniture_model_id' => null,
+                'name' => 'Corner sofa',
+                'category' => 'living_rooms',
+                'quantity' => 1,
+                'color' => 'Grey',
+                'sale_price' => null,
+                'cost_price' => null,
+                'stocked_on' => now()->subDays(60)->toDateString(),
+                'location' => 'Back corner',
+                'notes' => 'Damaged in transport, to be repaired',
+            ], [
+                ['furniture_model_piece_id' => null, 'name' => 'Corner', 'size_type' => 'corner', 'side' => 'left', 'quantity' => 1, 'length_cm' => 280, 'depth_cm' => 95],
+            ], [], [], $sales->id);
         }
     }
 

@@ -3,6 +3,7 @@
 namespace App\Actions\SupplierOrders;
 
 use App\Enums\SupplierOrderStatus;
+use App\Enums\WarehouseState;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use App\Models\User;
@@ -18,9 +19,9 @@ use Illuminate\Validation\ValidationException;
  */
 class ChangeSupplierOrderStatus
 {
-    public static function receive(SupplierOrder $order, string $receivedOn): SupplierOrder
+    public static function receive(SupplierOrder $order, string $receivedOn, ?User $actor = null, ?string $note = null): SupplierOrder
     {
-        return self::change($order, function (SupplierOrder $order) use ($receivedOn): array {
+        return self::change($order, function (SupplierOrder $order) use ($receivedOn, $actor, $note): array {
             if (! $order->canBeReceived()) {
                 self::refuse();
             }
@@ -31,23 +32,63 @@ class ChangeSupplierOrderStatus
 
             $order->status = SupplierOrderStatus::Received;
             $order->received_on = Carbon::parse($receivedOn);
+            $order->received_by = $actor?->id;
+            $order->warehouse_state = WarehouseState::Arrived;
+            $order->warehouse_note = filled($note) ? trim((string) $note) : null;
 
-            return ['event' => 'received', 'attributes' => ['status' => 'received', 'received_on' => $receivedOn], 'old' => ['status' => 'ordered', 'received_on' => null]];
+            return ['event' => 'received', 'attributes' => ['status' => 'received', 'received_on' => $receivedOn, 'warehouse_state' => 'arrived'], 'old' => ['status' => 'ordered', 'received_on' => null, 'warehouse_state' => 'waiting'], 'note' => $order->warehouse_note];
         });
     }
 
+    /**
+     * The goods went straight from the supplier to the customer, never into
+     * the warehouse. The order counts as received on that date.
+     */
+    public static function deliverDirectly(SupplierOrder $order, string $deliveredOn, User $actor, ?string $note = null): SupplierOrder
+    {
+        return self::change($order, function (SupplierOrder $order) use ($deliveredOn, $actor, $note): array {
+            if (! $order->canBeReceived()) {
+                self::refuse();
+            }
+
+            if ($deliveredOn < $order->ordered_on->toDateString()) {
+                throw ValidationException::withMessages(['delivered_on' => __('supplier_orders.errors.received_before_ordered')]);
+            }
+
+            $order->status = SupplierOrderStatus::Received;
+            $order->received_on = Carbon::parse($deliveredOn);
+            $order->received_by = $actor->id;
+            $order->warehouse_state = WarehouseState::DeliveredDirectly;
+            $order->warehouse_delivered_on = Carbon::parse($deliveredOn);
+            $order->warehouse_delivered_by = $actor->id;
+            $order->warehouse_note = filled($note) ? trim((string) $note) : null;
+
+            return ['event' => 'delivered_directly', 'attributes' => ['status' => 'received', 'received_on' => $deliveredOn, 'warehouse_state' => 'delivered_directly'], 'old' => ['status' => 'ordered', 'received_on' => null, 'warehouse_state' => 'waiting'], 'note' => $order->warehouse_note];
+        });
+    }
+
+    /**
+     * Back to ordered. Goods already handed to the customer from the warehouse
+     * must first have their delivery undone.
+     */
     public static function undoReceipt(SupplierOrder $order): SupplierOrder
     {
         return self::change($order, function (SupplierOrder $order): array {
-            if ($order->trashed() || ! $order->isReceived()) {
+            if ($order->trashed() || ! $order->isReceived() || $order->warehouse_state === WarehouseState::Delivered) {
                 self::refuse();
             }
 
             $previous = $order->received_on?->toDateString();
+            $previousState = $order->warehouse_state->value;
             $order->status = SupplierOrderStatus::Ordered;
             $order->received_on = null;
+            $order->received_by = null;
+            $order->warehouse_state = WarehouseState::Waiting;
+            $order->warehouse_delivered_on = null;
+            $order->warehouse_delivered_by = null;
+            $order->warehouse_note = null;
 
-            return ['event' => 'receipt_undone', 'attributes' => ['status' => 'ordered', 'received_on' => null], 'old' => ['status' => 'received', 'received_on' => $previous]];
+            return ['event' => 'receipt_undone', 'attributes' => ['status' => 'ordered', 'received_on' => null, 'warehouse_state' => 'waiting'], 'old' => ['status' => 'received', 'received_on' => $previous, 'warehouse_state' => $previousState]];
         });
     }
 

@@ -20,6 +20,8 @@ import type { LightboxImage } from '@/components/images/image-lightbox';
 import { InfoCard, InfoItem } from '@/components/info-card';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
+import { WarehouseStateBadge } from '@/components/warehouse/warehouse-badges';
+import { WarehouseStateActions } from '@/components/warehouse/warehouse-state-actions';
 import { PhoneLink } from '@/components/phone-link';
 import { PrintMenu } from '@/components/print-menu';
 import { ProductionOrderCancelDialog } from '@/components/production-orders/production-order-cancel-dialog';
@@ -287,6 +289,16 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                                     ]}
                                 />
                             )}
+                            {!deleted && order.warehouse.can_change && (
+                                <WarehouseStateActions
+                                    target={{
+                                        kind: 'production',
+                                        id: order.id,
+                                        state: order.warehouse.state,
+                                        arrived_on: order.warehouse.arrived_on,
+                                    }}
+                                />
+                            )}
                             {showroomOrder && (
                                 <>
                                     {canSend && (
@@ -464,6 +476,28 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                                 <DateDisplay value={order.sent_at} withTime />
                                 {showroomOrder?.sent_by &&
                                     ` · ${showroomOrder.sent_by.name}`}
+                            </InfoItem>
+                        )}
+                        {order.sent_at && order.status !== 'cancelled' && (
+                            <InfoItem label={t('warehouse.in_warehouse')}>
+                                <span className="inline-flex flex-wrap items-center gap-x-2">
+                                    <WarehouseStateBadge
+                                        state={order.warehouse.state}
+                                    />
+                                    {order.warehouse.state !== 'waiting' && (
+                                        <DateDisplay
+                                            value={
+                                                order.warehouse.delivered_on ??
+                                                order.warehouse.arrived_on
+                                            }
+                                        />
+                                    )}
+                                </span>
+                            </InfoItem>
+                        )}
+                        {showroomOrder?.warehouse_note && (
+                            <InfoItem label={t('warehouse.receipt_note')}>
+                                <bdi>{showroomOrder.warehouse_note}</bdi>
                             </InfoItem>
                         )}
                     </InfoCard>

@@ -68,6 +68,9 @@ final class WeeklyPlanView
         /** @var list<array<string, mixed>> $orders */
         $orders = $content['orders'] ?? [];
 
+        // Supplier orders are never the factory's business.
+        $orders = array_values(array_filter($orders, fn (array $order): bool => ($order['kind'] ?? 'production') !== 'supplier'));
+
         return [...$content, 'orders' => array_map(fn (array $order): array => Arr::except($order, ['preform_id']), $orders)];
     }
 

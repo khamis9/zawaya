@@ -5,12 +5,14 @@ namespace App\Support;
 use App\Enums\MaintenanceStatus;
 use App\Enums\PreformStatus;
 use App\Enums\SupplierOrderStatus;
+use App\Enums\WarehouseState;
 use App\Models\MaintenanceRequest;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderItem;
 use App\Models\SupplierOrder;
 use App\Models\SupplierOrderLine;
+use App\Models\WarehouseEntry;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -66,9 +68,9 @@ final class WeeklyPlanBuilder
     {
         $orders = ProductionOrder::query()
             ->whereNull('cancelled_at')
+            ->where('warehouse_state', WarehouseState::Waiting->value)
             ->whereIn('preform_id', Preform::query()
                 ->deliverable()
-                ->notInWarehouse()
                 ->whereDate('delivery_date', '<=', $to)
                 ->select('id'))
             ->with(['preform.customer.area', 'items'])
@@ -137,7 +139,7 @@ final class WeeklyPlanBuilder
                 'address' => $preform->customer->address,
                 'floor' => $preform->customer->floor,
                 'goods' => LineSummary::all($preform->lines),
-                'in_warehouse' => $preform->isInWarehouse(),
+                'warehouse_progress' => WarehouseStates::progress($preform),
                 'remaining' => Money::fromCents(max(0, $preform->owedCents())),
                 'delivery_date' => $preform->delivery_date->toDateString(),
             ]);
@@ -220,29 +222,41 @@ final class WeeklyPlanBuilder
     }
 
     /**
-     * Customer orders received in the warehouse and waiting for delivery.
+     * Orders sitting in the warehouse now (a production order or a supplier
+     * order for a preform), waiting for the delivery. A row also says whether
+     * its preform is ready for delivery.
      *
      * @return array{orders: list<array<string, mixed>>}
      */
     private static function warehouse(): array
     {
+        $entries = WarehouseEntry::source()
+            ->where('warehouse_entries.state', WarehouseState::Arrived->value)
+            ->whereHas('preform', fn ($preform) => $preform->whereNull('preforms.deleted_at')->whereIn('preforms.status', [PreformStatus::Active->value, PreformStatus::Pending->value]))
+            ->with(['preform.customer.area', 'preform.lines.pieces'])
+            ->get();
+
+        WarehouseEntry::loadOrders($entries);
+
         return [
-            'orders' => array_values(Preform::query()
-                ->deliverable()
-                ->inWarehouse()
-                ->with(['customer.area', 'lines.pieces'])
-                ->orderBy('delivery_date')
-                ->orderBy('number')
-                ->get()
-                ->map(fn (Preform $preform): array => [
-                    'preform_id' => $preform->id,
-                    'number' => $preform->number,
-                    'customer' => $preform->customer->name,
-                    'area' => $preform->customer->area->name,
-                    'received_on' => $preform->warehouse_received_on?->toDateString(),
-                    'delivery_date' => $preform->delivery_date->toDateString(),
-                    'goods' => LineSummary::all($preform->lines),
-                ])->all()),
+            'orders' => array_values($entries
+                ->sortBy([
+                    fn (WarehouseEntry $a, WarehouseEntry $b): int => $a->preform->delivery_date <=> $b->preform->delivery_date,
+                    fn (WarehouseEntry $a, WarehouseEntry $b): int => $a->preform->number <=> $b->preform->number,
+                    fn (WarehouseEntry $a, WarehouseEntry $b): int => strcmp($a->row_key, $b->row_key),
+                ])
+                ->map(fn (WarehouseEntry $entry): array => [
+                    'preform_id' => $entry->preform->id,
+                    'number' => $entry->preform->number,
+                    'customer' => $entry->preform->customer->name,
+                    'area' => $entry->preform->customer->area->name,
+                    'kind' => $entry->kind,
+                    'label' => $entry->order instanceof SupplierOrder ? $entry->order->supplier->name : $entry->order?->model_name,
+                    'received_on' => $entry->arrived_on,
+                    'delivery_date' => $entry->preform->delivery_date->toDateString(),
+                    'ready' => $entry->preform_ready,
+                    'goods' => LineSummary::all($entry->preform->lines),
+                ])->values()->all()),
         ];
     }
 

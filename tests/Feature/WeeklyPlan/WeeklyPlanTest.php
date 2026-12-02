@@ -43,8 +43,8 @@ function busyWeek(): array
     $draft = ProductionOrder::factory()->create(['preform_id' => $due->id, 'model_name' => 'Draft chair', 'review_flagged_at' => now()]);
     ProductionOrder::factory()->cancelled()->create(['preform_id' => $due->id, 'model_name' => 'Cancelled table']);
 
-    $received = Preform::factory()->create(['delivery_date' => '2026-12-03', 'warehouse_received_on' => '2026-11-27']);
-    ProductionOrder::factory()->sent()->create(['preform_id' => $received->id, 'model_name' => 'Already finished']);
+    $received = Preform::factory()->create(['delivery_date' => '2026-12-03']);
+    ProductionOrder::factory()->arrived('2026-11-27')->create(['preform_id' => $received->id, 'model_name' => 'Already finished']);
 
     $late = Preform::factory()->create(['delivery_date' => '2026-11-20']);
     ProductionOrder::factory()->sent()->create(['preform_id' => $late->id, 'model_name' => 'Late bed']);

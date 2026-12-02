@@ -65,14 +65,25 @@ export function Clip({
 export function WarehouseBadge({ delivery }: { delivery: Delivery }) {
     const { t } = useTranslation();
 
-    return delivery.in_warehouse ? (
+    const progress = delivery.warehouse_progress;
+
+    return progress.state === null ? null : (
         <StatusBadge
-            variant="success"
+            variant={
+                progress.state === 'ready'
+                    ? 'success'
+                    : progress.state === 'partly'
+                      ? 'warning'
+                      : 'neutral'
+            }
             className="px-2 py-0 text-[0.6875rem] whitespace-nowrap"
         >
-            {t('warehouse.in_warehouse')}
+            {t(`warehouse.progress.${progress.state}`, {
+                complete: progress.complete,
+                total: progress.total,
+            })}
         </StatusBadge>
-    ) : null;
+    );
 }
 
 /** The delivery's place in the day's route, in a caramel disc. */

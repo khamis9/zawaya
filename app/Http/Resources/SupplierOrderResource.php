@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\WarehouseState;
 use App\Models\SupplierOrder;
 use App\Models\SupplierOrderLine;
+use App\Support\WarehouseStates;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -50,7 +52,14 @@ class SupplierOrderResource extends JsonResource
             'editable' => $this->isEditable(),
             'can_receive' => $this->canBeReceived(),
             'can_cancel' => $this->canBeCancelled(),
-            'can_undo_receipt' => ! $this->trashed() && $this->isReceived(),
+            'can_undo_receipt' => ! $this->trashed() && $this->isReceived() && $this->warehouse_state !== WarehouseState::Delivered,
+            'warehouse' => [
+                'state' => $this->warehouse_state->value,
+                'arrived_on' => $this->preform_id !== null && in_array($this->warehouse_state->value, ['arrived', 'delivered'], true) ? $this->received_on?->toDateString() : null,
+                'delivered_on' => $this->warehouse_delivered_on?->toDateString(),
+                'note' => $this->warehouse_note,
+                'can_change' => $request->user() !== null && WarehouseStates::canChange($request->user(), $this->resource) && $this->canChangeWarehouse(),
+            ],
             'can_delete' => $this->canBeDeleted(),
             'created_by' => $this->whenLoaded('creator', fn () => $this->creator === null ? null : ['id' => $this->creator->id, 'name' => $this->creator->name]),
             'created_at' => $this->created_at?->toIso8601String(),

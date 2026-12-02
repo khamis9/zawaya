@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\SupplierOrderStatus;
+use App\Enums\WarehouseState;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -35,7 +36,7 @@ class SupplierOrderFactory extends Factory
 
     public function received(string $on = '2026-11-08'): static
     {
-        return $this->state(fn (array $attributes) => ['status' => SupplierOrderStatus::Received, 'received_on' => $on]);
+        return $this->state(fn (array $attributes) => ['status' => SupplierOrderStatus::Received, 'received_on' => $on, 'warehouse_state' => WarehouseState::Arrived]);
     }
 
     public function cancelled(): static

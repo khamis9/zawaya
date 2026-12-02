@@ -6,10 +6,11 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 /**
- * The date the goods for a preform arrived in the warehouse (not in the
- * future) and an optional note.
+ * The day an order's goods arrived in the warehouse, were delivered to the
+ * customer or delivered directly (any past day, never the future), and an
+ * optional note.
  */
-class ReceiveInWarehouseRequest extends FormRequest
+class ChangeWarehouseStateRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -22,7 +23,7 @@ class ReceiveInWarehouseRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'received_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'note' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -33,14 +34,14 @@ class ReceiveInWarehouseRequest extends FormRequest
     public function attributes(): array
     {
         return [
-            'received_on' => __('fields.received_on'),
+            'date' => __('fields.date'),
             'note' => __('fields.notes'),
         ];
     }
 
-    public function receivedOn(): string
+    public function stateDate(): string
     {
-        return (string) $this->validated('received_on');
+        return (string) $this->validated('date');
     }
 
     public function note(): ?string

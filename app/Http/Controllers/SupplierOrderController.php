@@ -85,7 +85,7 @@ class SupplierOrderController extends Controller
 
     public function received(ReceiveSupplierOrderRequest $request, SupplierOrder $order): RedirectResponse
     {
-        ChangeSupplierOrderStatus::receive($order, $request->receivedOn());
+        ChangeSupplierOrderStatus::receive($order, $request->receivedOn(), $request->user());
         Notifier::supplierGoodsArrived($order, $request->user()?->id);
 
         Toast::success('supplier_orders.toasts.received', ['number' => $order->displayNumber()]);

@@ -1,5 +1,5 @@
-@use('App\Support\LineSummary')
 @use('App\Support\PrintFormat')
+@use('App\Models\WarehouseEntry')
 
 <header class="list-head">
     <img class="brand" src="{{ asset('brand/zawaya-logo-black.svg') }}" alt="{{ config('app.name') }}">
@@ -7,15 +7,15 @@
     <span class="num">{{ PrintFormat::date($date) }}</span>
 </header>
 
-{{-- Form 07's columns: name, order, in the warehouse, receipt date, delivery date, notes. --}}
+{{-- Form 07's columns: name, order, where the goods are, receipt date, delivery date, notes. One row per order. --}}
 <table class="log warehouse-log">
     <colgroup>
-        <col style="width: 16%">
-        <col style="width: 32%">
-        <col style="width: 9%">
+        <col style="width: 17%">
+        <col style="width: 29%">
+        <col style="width: 14%">
         <col style="width: 10%">
         <col style="width: 10%">
-        <col style="width: 23%">
+        <col style="width: 20%">
     </colgroup>
     <thead>
         <tr>
@@ -28,17 +28,34 @@
         </tr>
     </thead>
     <tbody>
-        @forelse ($orders as $preform)
+        @forelse ($orders as $entry)
+            @php
+                $order = $entry->order;
+            @endphp
             <tr>
                 <td>
-                    <bdi>{{ $preform->customer->name }}</bdi>
-                    <div class="line-sub"><span class="num">#{{ $preform->number }}</span></div>
+                    <bdi>{{ $entry->preform->customer->name }}</bdi>
+                    <div class="line-sub"><span class="num">#{{ $entry->preform->number }}</span></div>
                 </td>
-                <td>@include('print.partials.goods', ['lines' => LineSummary::all($preform->lines)])</td>
-                <td class="center">{{ $preform->isInWarehouse() ? __('common.yes') : __('common.no') }}</td>
-                <td class="center">@if ($preform->warehouse_received_on)<span class="num">{{ PrintFormat::date($preform->warehouse_received_on) }}</span>@endif</td>
-                <td class="center"><span class="num">{{ PrintFormat::date($preform->delivery_date) }}</span></td>
-                <td>@if ($preform->warehouse_note)<bdi>{{ $preform->warehouse_note }}</bdi>@endif</td>
+                <td>
+                    @if ($entry->kind === WarehouseEntry::SUPPLIER)
+                        <b><bdi>{{ $order?->supplier->name }}</bdi></b>
+                        @foreach ($order?->lines ?? [] as $line)
+                            <div class="line-sub"><bdi>{{ $line->summary() }}</bdi></div>
+                        @endforeach
+                    @else
+                        <b><bdi>{{ $order?->model_name }}</bdi></b>
+                    @endif
+                </td>
+                <td class="center">
+                    {{ __('print.warehouse_state.'.$entry->state->value) }}
+                    @if ($entry->preform_ready && $entry->state->value === 'arrived')
+                        <div class="line-sub">{{ __('print.ready_for_delivery') }}</div>
+                    @endif
+                </td>
+                <td class="center">@if ($entry->arrived_on)<span class="num">{{ PrintFormat::isoDate($entry->arrived_on) }}</span>@endif</td>
+                <td class="center"><span class="num">{{ PrintFormat::date($entry->preform->delivery_date) }}</span></td>
+                <td>@if ($order?->warehouse_note)<bdi>{{ $order->warehouse_note }}</bdi>@endif</td>
             </tr>
         @empty
             <tr>

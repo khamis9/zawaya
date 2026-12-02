@@ -23,6 +23,7 @@ import { StockStatusBadge } from '@/components/warehouse/stock-status-badge';
 import { StockStatusDialog } from '@/components/warehouse/stock-status-dialog';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { listSeparator } from '@/lib/format';
 import { show } from '@/routes/warehouse/stock';
 import type { StockItem, StockStatus } from '@/types';
 
@@ -164,7 +165,7 @@ export function StockStatusLine({ item }: { item: StockItem }) {
  * place and quantity, with quick status actions.
  */
 export function StockItemCard({ item }: { item: StockItem }) {
-    const { t } = useTranslation();
+    const { t, locale } = useTranslation();
     const { items, dialog } = useStockStatusActions(item);
 
     return (
@@ -216,9 +217,22 @@ export function StockItemCard({ item }: { item: StockItem }) {
                         <bdi>{item.name}</bdi>
                     </Link>
                 </h3>
-                {item.contents && (
+                {item.kind === 'customer_goods' && item.customer && (
+                    <p className="line-clamp-1 text-xs font-medium text-caramel-ink">
+                        <bdi>{item.customer.name}</bdi>
+                        {item.preform && ` · #${item.preform.number}`}
+                    </p>
+                )}
+                {item.pieces && item.pieces.length > 0 && (
                     <p className="line-clamp-2 text-xs text-muted-foreground">
-                        <bdi>{item.contents}</bdi>
+                        <bdi>
+                            {item.pieces
+                                .map(
+                                    (piece) =>
+                                        `${piece.quantity} × ${piece.name}`,
+                                )
+                                .join(listSeparator(locale))}
+                        </bdi>
                     </p>
                 )}
                 {item.color && (

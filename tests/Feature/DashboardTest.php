@@ -3,6 +3,7 @@
 use App\Enums\RoleName;
 use App\Models\MaintenanceRequest;
 use App\Models\Preform;
+use App\Models\ProductionOrder;
 use App\Models\SupplierOrder;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -41,10 +42,13 @@ describe('the figures', function () {
     ]);
 
     test('the warehouse and maintenance cards use the same calculation as their lists', function () {
-        Preform::factory()->count(2)->create(['warehouse_received_on' => '2026-11-09']);
+        // Orders count, not preforms: two arrived orders of one preform are two.
+        $first = Preform::factory()->create();
+        ProductionOrder::factory()->count(2)->arrived()->create(['preform_id' => $first->id]);
         Preform::factory()->create();
-        Preform::factory()->pending()->create(['warehouse_received_on' => '2026-11-09']);
-        Preform::factory()->archived()->create(['warehouse_received_on' => '2026-11-09']);
+        ProductionOrder::factory()->arrived()->create(['preform_id' => Preform::factory()->pending()->create()->id]);
+        ProductionOrder::factory()->arrived()->create(['preform_id' => Preform::factory()->archived()->create()->id]);
+        ProductionOrder::factory()->sent()->create(['preform_id' => Preform::factory()->create()->id]);
 
         MaintenanceRequest::factory()->count(2)->create();
         MaintenanceRequest::factory()->scheduled()->create();
@@ -56,11 +60,11 @@ describe('the figures', function () {
 
         $this->actingAs($admin)->get(route('dashboard'))
             ->assertInertia(fn (Assert $page) => $page
-                ->where('stats.orders_in_warehouse', 2)
+                ->where('stats.orders_in_warehouse', 3)
                 ->where('stats.open_maintenance', 3));
 
         $this->actingAs($admin)->get(route('warehouse.index'))
-            ->assertInertia(fn (Assert $page) => $page->where('orders.meta.total', 2));
+            ->assertInertia(fn (Assert $page) => $page->where('orders.meta.total', 3));
         $this->actingAs($admin)->get(route('maintenance.index'))
             ->assertInertia(fn (Assert $page) => $page->where('requests.meta.total', 3));
     });

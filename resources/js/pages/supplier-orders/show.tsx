@@ -15,6 +15,8 @@ import { InfoCard, InfoItem } from '@/components/info-card';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
+import { WarehouseStateBadge } from '@/components/warehouse/warehouse-badges';
+import { WarehouseStateActions } from '@/components/warehouse/warehouse-state-actions';
 import { RecordActions } from '@/components/record-actions';
 import { RecordTabs } from '@/components/record-tabs';
 import {
@@ -52,6 +54,9 @@ export default function SupplierOrderShow({
 
     const deleted = order.deleted_at !== null;
     const canUpdate = can('supplier_orders.update') && !deleted;
+    // Linked to a preform: arrival and delivery are the warehouse's buttons.
+    const linkedToWarehouse =
+        order.preform_id !== null && order.warehouse.can_change && !deleted;
     const title = `${order.number} · ${order.supplier?.name ?? ''}`;
 
     const undoReceipt = (): void => {
@@ -84,12 +89,24 @@ export default function SupplierOrderShow({
                     meta={<SupplierOrderStatusBadge status={order.status} />}
                     actions={
                         <>
-                            {canUpdate && order.can_receive && (
-                                <Button onClick={() => setReceiving(true)}>
-                                    <CheckCheck aria-hidden="true" />
-                                    {t('supplier_orders.mark_received')}
-                                </Button>
+                            {linkedToWarehouse && (
+                                <WarehouseStateActions
+                                    target={{
+                                        kind: 'supplier',
+                                        id: order.id,
+                                        state: order.warehouse.state,
+                                        arrived_on: order.warehouse.arrived_on,
+                                    }}
+                                />
                             )}
+                            {canUpdate &&
+                                order.can_receive &&
+                                !linkedToWarehouse && (
+                                    <Button onClick={() => setReceiving(true)}>
+                                        <CheckCheck aria-hidden="true" />
+                                        {t('supplier_orders.mark_received')}
+                                    </Button>
+                                )}
                             {canUpdate && order.editable && (
                                 <Button
                                     variant="outline"
@@ -124,15 +141,17 @@ export default function SupplierOrderShow({
                                         : undefined
                                 }
                             >
-                                {canUpdate && order.can_undo_receipt && (
-                                    <DropdownMenuItem
-                                        disabled={busy}
-                                        onSelect={undoReceipt}
-                                    >
-                                        <UndoIcon aria-hidden="true" />
-                                        {t('supplier_orders.undo_receipt')}
-                                    </DropdownMenuItem>
-                                )}
+                                {canUpdate &&
+                                    order.can_undo_receipt &&
+                                    !linkedToWarehouse && (
+                                        <DropdownMenuItem
+                                            disabled={busy}
+                                            onSelect={undoReceipt}
+                                        >
+                                            <UndoIcon aria-hidden="true" />
+                                            {t('supplier_orders.undo_receipt')}
+                                        </DropdownMenuItem>
+                                    )}
                                 {canUpdate && order.can_cancel && (
                                     <DropdownMenuItem
                                         variant="destructive"
@@ -239,6 +258,23 @@ export default function SupplierOrderShow({
                                 className="font-semibold"
                             />
                         </InfoItem>
+                        {order.preform_id !== null &&
+                            order.status !== 'cancelled' && (
+                                <InfoItem label={t('warehouse.in_warehouse')}>
+                                    <span className="inline-flex flex-wrap items-center gap-x-2">
+                                        <WarehouseStateBadge
+                                            state={order.warehouse.state}
+                                        />
+                                        {order.warehouse.delivered_on && (
+                                            <DateDisplay
+                                                value={
+                                                    order.warehouse.delivered_on
+                                                }
+                                            />
+                                        )}
+                                    </span>
+                                </InfoItem>
+                            )}
                         <InfoItem label={t('fields.created_by')}>
                             {order.created_by?.name}
                         </InfoItem>

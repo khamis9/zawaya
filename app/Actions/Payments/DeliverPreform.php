@@ -3,6 +3,7 @@
 namespace App\Actions\Payments;
 
 use App\Actions\Preforms\ChangePreformStatus;
+use App\Actions\Warehouse\ChangeWarehouseState;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionName;
 use App\Enums\PreformStatus;
@@ -31,6 +32,10 @@ class DeliverPreform
             if ($collected !== null) {
                 RecordPayment::handle($preform, $collected, $method, today()->toDateString(), __('payments.collected_on_delivery'), $actor, field: 'collected_amount');
             }
+
+            // Everything in the warehouse goes to the customer today, the same
+            // day the collected payment above is dated.
+            ChangeWarehouseState::deliverArrived($preform, today()->toDateString(), $actor);
 
             ChangePreformStatus::handle($preform, PreformStatus::Archived, $note);
         });

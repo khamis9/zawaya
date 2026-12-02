@@ -15,6 +15,7 @@ use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\SystemSetting;
 use App\Models\User;
+use App\Models\WarehouseEntry;
 use App\Models\WeeklyPlan;
 use App\Support\CatalogLists;
 use App\Support\CustomerLedger;
@@ -247,6 +248,7 @@ class PrintController extends Controller
     public function warehouseOrders(Request $request): View|Response
     {
         $orders = WarehouseOrderLog::table($request)->rows(1000);
+        WarehouseEntry::loadOrders($orders);
 
         return $this->job(__('print.warehouse_orders_title'), [
             new PrintSheet('print.warehouse-orders', [

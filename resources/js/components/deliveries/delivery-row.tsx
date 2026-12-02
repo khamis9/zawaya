@@ -133,9 +133,7 @@ export function DeliveryRow({
 
             {/* What to do about it */}
             <div className="col-span-2 row-start-3 flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 empty:hidden @3xl:col-span-1 @3xl:col-start-3 @3xl:row-start-1 @3xl:flex-col @3xl:items-end">
-                {delivery.in_warehouse && (
-                    <WarehouseBadge delivery={delivery} />
-                )}
+                <WarehouseBadge delivery={delivery} />
                 <AmountDue delivery={delivery} className="gap-3" />
                 <div className="w-full empty:hidden @3xl:flex @3xl:justify-end @3xl:[&>p]:w-full">
                     <DeliveryNote delivery={delivery} onAction={onAction} />

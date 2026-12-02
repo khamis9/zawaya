@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\Preform;
+use App\Support\WarehouseStates;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -38,10 +39,8 @@ class PreformResource extends JsonResource
             // Paid on a cancelled preform and not yet refunded or moved: part
             // of customer accounts, so absent for everyone else.
             'held' => $this->when((bool) $request->user()?->seesCustomerAccounts(), fn () => $this->heldAmount()),
-            // Goods received in the warehouse (a stamp the warehouse team sets).
-            'warehouse_received_on' => $this->warehouse_received_on?->toDateString(),
-            'warehouse_note' => $this->warehouse_note,
-            'warehouse_received_by' => $this->whenLoaded('warehouseReceiver', fn () => $this->warehouseReceiver === null ? null : ['id' => $this->warehouseReceiver->id, 'name' => $this->warehouseReceiver->name]),
+            // Where the preform's orders are: ready for delivery, partly arrived or waiting.
+            'warehouse_progress' => WarehouseStates::progress($this->resource),
             'lines' => PreformLineResource::collection($this->whenLoaded('lines')),
             'cancel_reason' => $this->cancel_reason,
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),

@@ -7,6 +7,7 @@ use App\Enums\PaymentKind;
 use App\Enums\PreformStatus;
 use App\Support\Money;
 use App\Support\SearchText;
+use App\Support\WarehouseStates;
 use Carbon\CarbonInterface;
 use Database\Factories\PreformFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Expression;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
@@ -39,9 +41,6 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $notes
  * @property int|null $delivery_position
  * @property string|null $delivery_note
- * @property Carbon|null $warehouse_received_on
- * @property string|null $warehouse_note
- * @property int|null $warehouse_received_by
  * @property string $subtotal
  * @property DiscountType|null $discount_type
  * @property string|null $discount_value
@@ -58,7 +57,6 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property-read User $seller
  * @property-read User|null $creator
  * @property-read User|null $canceller
- * @property-read User|null $warehouseReceiver
  * @property-read Collection<int, PreformLine> $lines
  * @property-read Collection<int, Payment> $payments
  * @property-read Collection<int, ProductionOrder> $productionOrders
@@ -88,7 +86,6 @@ class Preform extends Model
             'status' => PreformStatus::class,
             'order_date' => 'date:Y-m-d',
             'delivery_date' => 'date:Y-m-d',
-            'warehouse_received_on' => 'date:Y-m-d',
             'subtotal' => 'decimal:2',
             'discount_type' => DiscountType::class,
             'discount_value' => 'decimal:2',
@@ -137,16 +134,6 @@ class Preform extends Model
     public function canceller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by')->withTrashed();
-    }
-
-    /**
-     * Who recorded the goods as received in the warehouse.
-     *
-     * @return BelongsTo<User, $this>
-     */
-    public function warehouseReceiver(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'warehouse_received_by')->withTrashed();
     }
 
     /**
@@ -204,22 +191,43 @@ class Preform extends Model
     }
 
     /**
-     * Preforms whose goods have arrived in the warehouse (the warehouse's
-     * "in warehouse" list and the dashboard count both come from here).
+     * Adds `warehouse_total` and `warehouse_complete` (see WarehouseStates):
+     * how many orders the preform has and how many of them are in.
+     *
+     * @param  Builder<Preform>  $query
+     */
+    public function scopeWithWarehouseProgress(Builder $query): void
+    {
+        if ($query->getQuery()->columns === null) {
+            $query->select('preforms.*');
+        }
+
+        $query->addSelect([
+            new Expression(WarehouseStates::TOTAL.' as warehouse_total'),
+            new Expression(WarehouseStates::COMPLETE.' as warehouse_complete'),
+        ]);
+    }
+
+    /**
+     * Preforms with at least one order, all of them arrived, delivered or
+     * delivered directly.
+     *
+     * @param  Builder<Preform>  $query
+     */
+    public function scopeReadyForDelivery(Builder $query): void
+    {
+        $query->whereRaw(new Expression(WarehouseStates::TOTAL.' > 0'))
+            ->whereRaw(new Expression(WarehouseStates::TOTAL.' = '.WarehouseStates::COMPLETE));
+    }
+
+    /**
+     * Preforms with at least one order sitting in the warehouse now.
      *
      * @param  Builder<Preform>  $query
      */
     public function scopeInWarehouse(Builder $query): void
     {
-        $query->whereNotNull('preforms.warehouse_received_on');
-    }
-
-    /**
-     * @param  Builder<Preform>  $query
-     */
-    public function scopeNotInWarehouse(Builder $query): void
-    {
-        $query->whereNull('preforms.warehouse_received_on');
+        $query->whereRaw(new Expression(WarehouseStates::HAS_ARRIVED));
     }
 
     /**
@@ -285,20 +293,6 @@ class Preform extends Model
             ->where('kind', '!=', PaymentKind::FirstPayment)
             ->whereDate('paid_on', '<', $date)
             ->exists();
-    }
-
-    public function isInWarehouse(): bool
-    {
-        return $this->warehouse_received_on !== null;
-    }
-
-    /**
-     * Goods can be received in the warehouse while the preform is waiting
-     * for its delivery: active and not deleted.
-     */
-    public function acceptsWarehouseReceipt(): bool
-    {
-        return ! $this->trashed() && $this->status === PreformStatus::Active;
     }
 
     public function displayNumber(): string

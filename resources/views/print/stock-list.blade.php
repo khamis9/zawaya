@@ -32,8 +32,8 @@
             <tr>
                 <td>
                     <b><bdi>{{ $item->name }}</bdi></b>
-                    @if ($item->contents)
-                        <div class="line-sub"><bdi>{{ $item->contents }}</bdi></div>
+                    @if ($item->pieces->isNotEmpty())
+                        <div class="line-sub"><bdi>{{ $item->piecesSummary() }}</bdi></div>
                     @endif
                 </td>
                 <td class="center"><span class="num">{{ $item->quantity }}</span></td>

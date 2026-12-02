@@ -36,6 +36,8 @@ class StockItemController extends Controller
             'items' => StockItemResource::collection($table->paginate()),
             'table' => $table->state(),
             'units_in_stock' => StockLog::unitsInStock(),
+            'totals' => StockLog::totals($request->user()),
+            'customers' => StockLog::customerOptions(),
         ]);
     }
 
@@ -43,17 +45,17 @@ class StockItemController extends Controller
     {
         abort_if($item->trashed() && ! $this->canDelete($request), 404);
 
-        $item->load(['media', 'furnitureModel.media', 'soldPreform.customer', 'creator', 'showroomDisplayItem.furnitureModel']);
+        $item->load(['media', 'pieces', 'customer', 'preform', 'furnitureModel.media', 'soldPreform.customer', 'creator', 'showroomDisplayItem.furnitureModel']);
 
         return Inertia::render('warehouse/stock/show', [
             'item' => new StockItemResource($item),
-            'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($item))),
+            'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($item, $request->user()))),
         ]);
     }
 
     public function store(SaveStockItemRequest $request): RedirectResponse
     {
-        $item = SaveStockItem::handle(null, $request->attributesForModel(), $request->photo(), false, $request->user()?->id);
+        $item = SaveStockItem::handle(null, $request->attributesForModel(), $request->pieces(), $request->images(), [], $request->user()?->id);
 
         Toast::success('warehouse.stock.toasts.created', ['name' => $item->name]);
 
@@ -62,7 +64,7 @@ class StockItemController extends Controller
 
     public function update(SaveStockItemRequest $request, StockItem $item): RedirectResponse
     {
-        $item = SaveStockItem::handle($item, $request->attributesForModel(), $request->photo(), $request->boolean('remove_photo'), $request->user()?->id);
+        $item = SaveStockItem::handle($item, $request->attributesForModel(), $request->pieces(), $request->images(), $request->removeImages(), $request->user()?->id);
 
         Toast::success('warehouse.stock.toasts.updated', ['name' => $item->name]);
 

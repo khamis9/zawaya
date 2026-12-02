@@ -147,11 +147,15 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
 
     // Warehouse: customer orders whose goods arrived (form 07) and ready stock.
-    // The receipt is a stamp on the preform, so it needs no permission on preforms.
+    // The state is kept on each order, so it needs no permission on preforms.
     Route::controller(WarehouseController::class)->prefix('warehouse')->name('warehouse.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::WarehouseView)->name('index');
-        Route::post('orders/{preform}/receipt', 'receive')->permission(PermissionName::WarehouseUpdate)->name('receipt.store');
-        Route::delete('orders/{preform}/receipt', 'undo')->permission(PermissionName::WarehouseUpdate)->name('receipt.undo');
+        // Per order: arrive, deliver and deliver-directly (POST), undo (DELETE).
+        // Supplier orders also open to whoever may receive them.
+        Route::post('production-orders/{order}/{action}', 'productionOrder')->whereIn('action', WarehouseController::ACTIONS)->permission(PermissionName::WarehouseUpdate)->name('production-orders.change');
+        Route::delete('production-orders/{order}', 'undoProductionOrder')->permission(PermissionName::WarehouseUpdate)->name('production-orders.undo');
+        Route::post('supplier-orders/{order}/{action}', 'supplierOrder')->whereIn('action', WarehouseController::ACTIONS)->middleware('permission:warehouse.update|supplier_orders.update')->name('supplier-orders.change');
+        Route::delete('supplier-orders/{order}', 'undoSupplierOrder')->middleware('permission:warehouse.update|supplier_orders.update')->name('supplier-orders.undo');
     });
     Route::controller(StockItemController::class)->prefix('warehouse/stock')->name('warehouse.stock.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::WarehouseView)->name('index');

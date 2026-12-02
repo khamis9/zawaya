@@ -25,12 +25,15 @@ import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { stockList as printStock } from '@/routes/print';
 import { index, show } from '@/routes/warehouse/stock';
-import type { Paginated, StockItem, TableState } from '@/types';
+import { Money } from '@/components/money';
+import type { Paginated, StockItem, StockTotals, TableState } from '@/types';
 
 type StockIndexProps = {
     items: Paginated<StockItem>;
     table: TableState;
     units_in_stock: number;
+    totals: StockTotals;
+    customers: { id: number; name: string }[];
 };
 
 const column = createDataTableColumnHelper<StockItem>();
@@ -38,7 +41,8 @@ const column = createDataTableColumnHelper<StockItem>();
 export default function StockIndex({
     items,
     table,
-    units_in_stock: unitsInStock,
+    totals,
+    customers,
 }: StockIndexProps) {
     const { t } = useTranslation();
     const { can } = useAuth();
@@ -63,11 +67,16 @@ export default function StockIndex({
                                 >
                                     <bdi>{row.original.name}</bdi>
                                 </Link>
-                                {row.original.contents && (
-                                    <p className="truncate text-xs text-muted-foreground">
-                                        <bdi>{row.original.contents}</bdi>
-                                    </p>
-                                )}
+                                {row.original.kind === 'customer_goods' &&
+                                    row.original.customer && (
+                                        <p className="truncate text-xs text-muted-foreground">
+                                            <bdi>
+                                                {row.original.customer.name}
+                                            </bdi>
+                                            {row.original.preform &&
+                                                ` · #${row.original.preform.number}`}
+                                        </p>
+                                    )}
                             </div>
                         </div>
                     ),
@@ -125,6 +134,30 @@ export default function StockIndex({
     );
 
     const filters: ServerTableFilter[] = [
+        {
+            key: 'kind',
+            label: t('warehouse.stock.kind'),
+            allLabel: t('warehouse.stock.all_kinds'),
+            options: [
+                {
+                    value: 'showroom_stock',
+                    label: t('warehouse.stock.kinds.showroom_stock'),
+                },
+                {
+                    value: 'customer_goods',
+                    label: t('warehouse.stock.kinds.customer_goods'),
+                },
+            ],
+        },
+        {
+            key: 'customer',
+            label: t('fields.customer'),
+            allLabel: t('warehouse.stock.all_customers'),
+            options: customers.map((customer) => ({
+                value: String(customer.id),
+                label: customer.name,
+            })),
+        },
         {
             key: 'status',
             label: t('fields.status'),
@@ -216,14 +249,44 @@ export default function StockIndex({
 
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <WarehouseTabs current="stock" />
-                    <p className="flex items-baseline gap-1.5 text-sm">
-                        <span className="text-base font-semibold tabular">
-                            {unitsInStock}
-                        </span>
-                        <span className="text-muted-foreground">
-                            {t('warehouse.stock.units_in_stock')}
-                        </span>
-                    </p>
+                    <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                        <div className="flex items-baseline gap-1.5">
+                            <dd className="order-first text-base font-semibold tabular">
+                                {totals.items}
+                            </dd>
+                            <dt className="text-muted-foreground">
+                                {t('warehouse.stock.items_in_stock')}
+                            </dt>
+                        </div>
+                        <div className="flex items-baseline gap-1.5">
+                            <dd className="order-first text-base font-semibold tabular">
+                                {totals.units}
+                            </dd>
+                            <dt className="text-muted-foreground">
+                                {t('warehouse.stock.units_in_stock')}
+                            </dt>
+                        </div>
+                        {totals.sale_value !== undefined && (
+                            <div className="flex items-baseline gap-1.5">
+                                <dd className="order-first text-base font-semibold tabular">
+                                    <Money amount={totals.sale_value} />
+                                </dd>
+                                <dt className="text-muted-foreground">
+                                    {t('warehouse.stock.sale_value')}
+                                </dt>
+                            </div>
+                        )}
+                        {totals.cost_value !== undefined && (
+                            <div className="flex items-baseline gap-1.5">
+                                <dd className="order-first text-base font-semibold tabular">
+                                    <Money amount={totals.cost_value} />
+                                </dd>
+                                <dt className="text-muted-foreground">
+                                    {t('warehouse.stock.cost_value')}
+                                </dt>
+                            </div>
+                        )}
+                    </dl>
                 </div>
 
                 <ServerDataTable
@@ -231,7 +294,7 @@ export default function StockIndex({
                     rows={items}
                     state={table}
                     url={index.url()}
-                    only={['items', 'table', 'units_in_stock']}
+                    only={['items', 'table', 'totals', 'customers']}
                     label={t('warehouse.tabs.stock')}
                     searchPlaceholder={t('warehouse.stock.search_placeholder')}
                     filters={filters}

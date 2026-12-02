@@ -5,6 +5,7 @@ namespace App\Actions\Preforms;
 use App\Models\Customer;
 use App\Models\Preform;
 use App\Models\ShowroomDisplayItem;
+use App\Models\StockItem;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
@@ -28,6 +29,7 @@ class MoveRecordsToCustomer
         // read again and left alone.
         self::reassign($preform->supplierOrders()->withTrashed()->lockForUpdate()->get(), 'customer_id', $to);
         self::reassign($preform->maintenanceRequests()->withTrashed()->lockForUpdate()->get(), 'customer_id', $to);
+        self::reassign(StockItem::withTrashed()->where('preform_id', $preform->id)->lockForUpdate()->get(), 'customer_id', $to);
         self::reassign(
             ShowroomDisplayItem::withTrashed()->where('sold_preform_id', $preform->id)->lockForUpdate()->get(),
             'sold_customer_id',

@@ -10,6 +10,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { listSeparator } from '@/lib/format';
 import { show } from '@/routes/supplier-orders';
 import type { PreformSupplierOrder } from '@/types';
+import { WarehouseStateBadge } from '@/components/warehouse/warehouse-badges';
 import { SupplierOrderStatusBadge } from './supplier-order-status-badge';
 
 /**
@@ -90,9 +91,16 @@ export function PreformSupplierOrders({
                                         </dd>
                                     </div>
                                 </dl>
-                                <SupplierOrderStatusBadge
-                                    status={order.status}
-                                />
+                                <div className="flex flex-wrap items-center gap-1">
+                                    <SupplierOrderStatusBadge
+                                        status={order.status}
+                                    />
+                                    {order.status !== 'cancelled' && (
+                                        <WarehouseStateBadge
+                                            state={order.warehouse_state}
+                                        />
+                                    )}
+                                </div>
                             </li>
                         ))}
                     </ul>

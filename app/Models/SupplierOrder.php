@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\PreformStatus;
 use App\Enums\SupplierOrderStatus;
+use App\Enums\WarehouseState;
 use Carbon\CarbonInterface;
 use Database\Factories\SupplierOrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -36,6 +38,11 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $total
  * @property SupplierOrderStatus $status
  * @property Carbon|null $received_on
+ * @property int|null $received_by
+ * @property WarehouseState $warehouse_state
+ * @property Carbon|null $warehouse_delivered_on
+ * @property int|null $warehouse_delivered_by
+ * @property string|null $warehouse_note
  * @property CarbonInterface|null $cancelled_at
  * @property int|null $cancelled_by
  * @property string|null $cancel_reason
@@ -56,6 +63,13 @@ class SupplierOrder extends Model
     use HasFactory, LogsActivity, SoftDeletes;
 
     /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'warehouse_state' => 'waiting',
+    ];
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -69,6 +83,8 @@ class SupplierOrder extends Model
             'total' => 'decimal:2',
             'status' => SupplierOrderStatus::class,
             'cancelled_at' => 'datetime',
+            'warehouse_state' => WarehouseState::class,
+            'warehouse_delivered_on' => 'date:Y-m-d',
         ];
     }
 
@@ -141,6 +157,44 @@ class SupplierOrder extends Model
     public function scopeCounted(Builder $query): void
     {
         $query->where('supplier_orders.status', '!=', SupplierOrderStatus::Cancelled);
+    }
+
+    /**
+     * Orders that count towards a preform's readiness: linked to it and not
+     * cancelled (deleted ones are already left out by SoftDeletes).
+     *
+     * @param  Builder<SupplierOrder>  $query
+     */
+    public function scopeCountedForWarehouse(Builder $query): void
+    {
+        $query->whereNotNull('supplier_orders.preform_id')->where('supplier_orders.status', '!=', SupplierOrderStatus::Cancelled);
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function receiver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'received_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function warehouseDeliveredBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'warehouse_delivered_by')->withTrashed();
+    }
+
+    /**
+     * Whether the warehouse buttons apply: the order is for a preform, is not
+     * cancelled or deleted, and the preform is still waiting for its delivery.
+     */
+    public function canChangeWarehouse(): bool
+    {
+        return $this->preform_id !== null && ! $this->trashed() && ! $this->isCancelled()
+            && $this->preform !== null && ! $this->preform->trashed()
+            && in_array($this->preform->status, [PreformStatus::Active, PreformStatus::Pending], true);
     }
 
     public function isOrdered(): bool

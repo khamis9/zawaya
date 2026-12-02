@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\ProductionOrderType;
+use App\Enums\WarehouseState;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -31,6 +32,14 @@ class ProductionOrderFactory extends Factory
     public function sent(): static
     {
         return $this->state(fn (array $attributes) => ['sent_at' => now()->subDay()]);
+    }
+
+    /**
+     * Sent and already in the warehouse since a day.
+     */
+    public function arrived(string $on = '2026-11-08'): static
+    {
+        return $this->sent()->state(fn (array $attributes) => ['warehouse_state' => WarehouseState::Arrived, 'warehouse_arrived_on' => $on]);
     }
 
     public function cancelled(): static

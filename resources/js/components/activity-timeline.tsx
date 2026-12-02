@@ -82,6 +82,12 @@ const eventKeys: Record<string, TranslationKey> = {
     warehouse_received: 'activity.events.warehouse_received',
     warehouse_receipt_updated: 'activity.events.warehouse_receipt_updated',
     warehouse_receipt_undone: 'activity.events.warehouse_receipt_undone',
+    warehouse_arrived: 'activity.events.warehouse_arrived',
+    warehouse_delivered: 'activity.events.warehouse_delivered',
+    delivered_directly: 'activity.events.delivered_directly',
+    warehouse_arrival_undone: 'activity.events.warehouse_arrival_undone',
+    warehouse_delivery_undone: 'activity.events.warehouse_delivery_undone',
+    delivered_directly_undone: 'activity.events.delivered_directly_undone',
     moved_to_warehouse: 'activity.events.moved_to_warehouse',
     moved_from_showroom: 'activity.events.moved_from_showroom',
     returned_to_showroom: 'activity.events.returned_to_showroom',
@@ -113,6 +119,12 @@ const eventIcons: Record<string, LucideIcon> = {
     warehouse_received: Warehouse,
     warehouse_receipt_updated: Pencil,
     warehouse_receipt_undone: UndoIcon,
+    warehouse_arrived: Warehouse,
+    warehouse_delivered: PackageCheck,
+    delivered_directly: PackageCheck,
+    warehouse_arrival_undone: UndoIcon,
+    warehouse_delivery_undone: UndoIcon,
+    delivered_directly_undone: UndoIcon,
     moved_to_warehouse: Warehouse,
     moved_from_showroom: Warehouse,
     returned_to_showroom: UndoIcon,
@@ -223,7 +235,14 @@ const fieldLabels: Record<string, TranslationKey> = {
     is_advance: 'fields.advance_payment',
     warehouse_received_on: 'fields.received_on',
     quantity: 'fields.quantity',
-    contents: 'fields.pieces',
+    pieces: 'fields.pieces',
+    kind: 'warehouse.stock.kind',
+    reason: 'warehouse.stock.reason',
+    sale_price: 'warehouse.stock.sale_price',
+    cost_price: 'warehouse.stock.cost_price',
+    warehouse_state: 'warehouse.columns.in_warehouse',
+    warehouse_arrived_on: 'warehouse.columns.arrived',
+    warehouse_delivered_on: 'warehouse.actions.deliver',
     location: 'fields.location',
     stocked_on: 'fields.date_in',
     requested_on: 'fields.request_date',
@@ -263,6 +282,8 @@ const dateFields = new Set([
     'expected_on',
     'received_on',
     'warehouse_received_on',
+    'warehouse_arrived_on',
+    'warehouse_delivered_on',
     'stocked_on',
     'requested_on',
     'visit_on',
@@ -334,6 +355,10 @@ function presentValue(
             );
         case 'status':
             return statusLabel(t, plainText(value), subjectType);
+        case 'warehouse_state':
+            return t(`warehouse.state.${value as 'waiting'}`);
+        case 'kind':
+            return t(`warehouse.stock.kinds.${value as 'showroom_stock'}`);
         case 'preform_status':
             return t(`status.${value as PreformStatus}`);
         case 'method':

@@ -1,11 +1,11 @@
 <?php
 
 use App\Enums\RoleName;
-use App\Enums\SaleUnit;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\MaintenanceRequest;
 use App\Models\Preform;
+use App\Models\ProductionOrder;
 use App\Models\StockItem;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -27,10 +27,8 @@ describe('the warehouse list (form 07)', function () {
             'customer_id' => $customer->id,
             'order_date' => '2026-11-01',
             'delivery_date' => '2026-11-20',
-            'warehouse_received_on' => '2026-11-09',
-            'warehouse_note' => 'Boxed, one cushion missing',
         ]);
-        $preform->lines()->create(['item_name' => 'Milano sofa', 'sale_unit' => SaleUnit::Set, 'quantity' => 1, 'unit_price' => '900', 'line_total' => '900']);
+        ProductionOrder::factory()->arrived('2026-11-09')->create(['preform_id' => $preform->id, 'model_name' => 'Milano sofa', 'warehouse_note' => 'Boxed, one cushion missing']);
 
         $this->actingAs(wpUser())
             ->get(route('print.warehouse-orders'))
@@ -49,20 +47,23 @@ describe('the warehouse list (form 07)', function () {
     });
 
     test('prints exactly what the filters select, with a "not received yet" list too', function () {
-        $in = Preform::factory()->create(['warehouse_received_on' => '2026-11-09']);
+        $in = Preform::factory()->create();
         $waiting = Preform::factory()->create();
+        ProductionOrder::factory()->arrived('2026-11-09')->create(['preform_id' => $in->id]);
+        ProductionOrder::factory()->sent()->create(['preform_id' => $waiting->id]);
         $in->customer->update(['name' => 'Inside Customer']);
         $waiting->customer->update(['name' => 'Waiting Customer']);
 
         $this->actingAs(wpUser())->get(route('print.warehouse-orders'))
             ->assertSee('Inside Customer')->assertDontSee('Waiting Customer');
         $this->actingAs(wpUser())->get(route('print.warehouse-orders', ['filter' => ['stage' => 'waiting']]))
-            ->assertSee('Waiting Customer')->assertDontSee('Inside Customer')->assertSee(__('common.no'));
+            ->assertSee('Waiting Customer')->assertDontSee('Inside Customer')->assertSee(__('print.warehouse_state.waiting'));
     });
 
     test('never prints prices, payments or phone numbers (the factory can print it)', function () {
         $customer = Customer::factory()->create(['phone' => '03123456']);
-        Preform::factory()->create(['customer_id' => $customer->id, 'total' => '4321.00', 'warehouse_received_on' => '2026-11-09']);
+        $preform = Preform::factory()->create(['customer_id' => $customer->id, 'total' => '4321.00']);
+        ProductionOrder::factory()->arrived('2026-11-09')->create(['preform_id' => $preform->id]);
 
         $this->actingAs(wpUser(RoleName::Factory))
             ->get(route('print.warehouse-orders'))
@@ -100,14 +101,17 @@ describe('the warehouse list (form 07)', function () {
 
 describe('the stock list', function () {
     test('prints item, quantity, colour, date in, place, notes and status in landscape', function () {
-        StockItem::factory()->create([
+        $item = StockItem::factory()->create([
             'name' => 'Corner sofa',
             'quantity' => 2,
-            'contents' => '3-seater, pouf',
             'color' => 'Beige',
             'stocked_on' => '2026-11-05',
             'location' => 'Shelf 3',
             'notes' => 'Wrapped in plastic',
+        ]);
+        $item->pieces()->createMany([
+            ['name' => '3-seater', 'quantity' => 1, 'position' => 0],
+            ['name' => 'pouf', 'quantity' => 1, 'position' => 1],
         ]);
 
         $this->actingAs(wpUser())
@@ -117,7 +121,7 @@ describe('the stock list', function () {
             ->assertSee('dir="rtl"', false)
             ->assertSee(__('print.stock_title'))
             ->assertSee('Corner sofa')
-            ->assertSee('3-seater, pouf')
+            ->assertSee('1 × 3-seater, 1 × pouf')
             ->assertSee('Beige')
             ->assertSee('05/11/2026')
             ->assertSee('Shelf 3')

@@ -228,10 +228,8 @@ export type Preform = {
      * `customer_accounts.view`.
      */
     held?: string;
-    /** yyyy-MM-dd: when the goods arrived in the warehouse, if they did. */
-    warehouse_received_on: string | null;
-    warehouse_note: string | null;
-    warehouse_received_by?: Reference | null;
+    /** Where the preform's orders are (null: no order yet, or no longer waiting for delivery). */
+    warehouse_progress: WarehouseProgress;
     lines?: PreformLine[];
     cancel_reason: string | null;
     cancelled_at: string | null;
@@ -364,6 +362,8 @@ export type FactoryProductionOrder = {
     details: string | null;
     items?: ProductionOrderItem[];
     images?: ImageValue[];
+    /** Where its goods are: waiting, in the warehouse, delivered. */
+    warehouse: OrderWarehouse;
     preform_number: number | null;
     customer_name: string | null;
     customer_area: string | null;
@@ -397,6 +397,9 @@ export type ProductionOrder = FactoryProductionOrder & {
     editable: boolean;
     /** Set while the preform line changed after the order was made. */
     review: { flagged_at: string; changes: ReviewChange[] } | null;
+    warehouse_note: string | null;
+    warehouse_arrived_by?: string | null;
+    warehouse_delivered_by?: string | null;
     preform_id: number;
     preform_line_id: number | null;
     customer_id: number;
@@ -636,9 +639,7 @@ export type Delivery = {
     delivery_date: string;
     lines: LineSummary[];
     note: string | null;
-    /** The goods are in the warehouse, ready to load. */
-    in_warehouse: boolean;
-    warehouse_received_on: string | null;
+    warehouse_progress: WarehouseProgress;
     remaining?: string;
 };
 
@@ -691,6 +692,8 @@ export type SupplierOrder = {
     can_cancel: boolean;
     can_undo_receipt: boolean;
     can_delete: boolean;
+    /** Where the goods are, for an order linked to a preform. */
+    warehouse: OrderWarehouse;
     created_by?: Reference | null;
     created_at: string;
     deleted_at: string | null;
@@ -705,6 +708,7 @@ export type PreformSupplierOrder = {
     ordered_on: string;
     expected_on: string | null;
     received_on: string | null;
+    warehouse_state: WarehouseState;
     items: string[];
 };
 
@@ -767,46 +771,110 @@ export type PreformOption = {
     delivery_date?: string;
 };
 
+export type WarehouseState =
+    | 'waiting'
+    | 'arrived'
+    | 'delivered'
+    | 'delivered_directly';
+
+/** A preform's orders in the warehouse: ready for delivery, partly arrived or waiting. */
+export type WarehouseProgress = {
+    state: 'ready' | 'partly' | 'waiting' | null;
+    complete: number;
+    total: number;
+};
+
+/** Where one order's goods are, on the order's own page. */
+export type OrderWarehouse = {
+    state: WarehouseState;
+    /** yyyy-MM-dd */
+    arrived_on: string | null;
+    /** yyyy-MM-dd */
+    delivered_on: string | null;
+    note?: string | null;
+    /** The viewer may press the warehouse buttons and the order allows it. */
+    can_change: boolean;
+};
+
 /**
- * One customer order on the warehouse list (form 07). No prices, payments or
- * phone numbers: the factory can see the warehouse too.
+ * One order on the warehouse list (form 07): a production order or a supplier
+ * order for a preform. No prices, payments or phone numbers: the factory can
+ * see the warehouse too (and never gets supplier orders).
  */
 export type WarehouseOrder = {
+    key: string;
+    /** The order's own id, within its kind. */
     id: number;
-    number: number;
+    kind: 'production' | 'supplier';
+    order_id: number;
+    /** The model (production) or the supplier. */
+    label: string | null;
+    items: string[];
+    state: WarehouseState;
+    /** yyyy-MM-dd */
+    arrived_on: string | null;
+    delivered_on: string | null;
+    arrived_by: string | null;
+    delivered_by: string | null;
+    note: string | null;
+    /** Null in the factory view, which has no preform pages. */
+    preform_id: number | null;
+    preform_number: number;
     customer_name: string;
     area: string;
     /** yyyy-MM-dd */
-    order_date: string;
-    /** yyyy-MM-dd */
     delivery_date: string;
-    lines: LineSummary[];
-    in_warehouse: boolean;
-    /** yyyy-MM-dd */
-    received_on: string | null;
-    received_by?: string | null;
-    note: string | null;
+    /** Arrived, and every order of the preform is in. */
+    ready: boolean;
+    progress: { complete: number; total: number };
     /** The delivery date has passed. */
     overdue: boolean;
+    can_open_order: boolean;
+    can_change: boolean;
 };
 
 export type WarehouseSummary = {
     in_warehouse: number;
+    ready: number;
     count: number;
     late: number;
 };
 
 export type StockStatus = 'in_stock' | 'sold' | 'removed';
 
-/** A piece of ready stock: finished goods that belong to no customer. */
+export type StockKind = 'showroom_stock' | 'customer_goods';
+
+export type StockPiece = {
+    id?: number;
+    furniture_model_piece_id: number | null;
+    name: string;
+    size_type: string | null;
+    side: PieceSide | null;
+    quantity: number;
+    length_cm: number | null;
+    depth_cm: number | null;
+};
+
+/** Goods in the warehouse: showroom stock, or goods that belong to a customer. */
 export type StockItem = {
     id: number;
+    kind: StockKind;
+    customer?: Reference | null;
+    customer_id: number | null;
+    preform?: { id: number; number: number } | null;
+    preform_id: number | null;
+    reason: string | null;
     furniture_model_id: number | null;
     model?: { id: number; name: string; archived: boolean } | null;
     name: string;
+    category: string | null;
     quantity: number;
-    contents: string | null;
+    pieces?: StockPiece[];
     color: string | null;
+    /** Only with `models.view`. */
+    sale_price?: string | null;
+    /** Only with `models.view_cost`. */
+    cost_price?: string | null;
     /** yyyy-MM-dd */
     stocked_on: string;
     location: string | null;
@@ -821,13 +889,20 @@ export type StockItem = {
         name: string;
         status: DisplayStatus;
     } | null;
-    photo: ImageValue | null;
-    /** The item's own photo, else its model's. */
+    images: ImageValue[];
+    /** The item's first photo, else its model's. */
     image: ImageValue | null;
     image_source: 'item' | 'model' | null;
     created_by?: Reference | null;
     created_at: string;
     deleted_at: string | null;
+};
+
+export type StockTotals = {
+    items: number;
+    units: number;
+    sale_value?: string;
+    cost_value?: string;
 };
 
 export type MaintenanceStatus = 'open' | 'scheduled' | 'done' | 'cancelled';

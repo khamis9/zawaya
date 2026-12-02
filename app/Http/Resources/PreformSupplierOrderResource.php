@@ -29,6 +29,7 @@ class PreformSupplierOrderResource extends JsonResource
             'ordered_on' => $this->ordered_on->toDateString(),
             'expected_on' => $this->expected_on?->toDateString(),
             'received_on' => $this->received_on?->toDateString(),
+            'warehouse_state' => $this->warehouse_state->value,
             'items' => $this->lines->map(fn (SupplierOrderLine $line): string => $line->summary())->values()->all(),
         ];
     }

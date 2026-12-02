@@ -46,8 +46,11 @@
                     <td class="num-cell"><span class="num">{{ $delivery['number'] }}</span></td>
                     <td>
                         <b><bdi>{{ $delivery['customer'] }}</bdi></b>
-                        @if ($delivery['in_warehouse'])
-                            <div class="line-sub">{{ __('print.weekly_plan.in_warehouse') }}</div>
+                        @php
+                            $progress = $delivery['warehouse_progress'] ?? null;
+                        @endphp
+                        @if ($progress && $progress['state'])
+                            <div class="line-sub">{{ __('print.weekly_plan.warehouse_'.$progress['state'], ['complete' => $progress['complete'], 'total' => $progress['total']]) }}</div>
                         @endif
                     </td>
                     <td>

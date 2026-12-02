@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderItem;
+use App\Support\WarehouseStates;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -55,6 +56,14 @@ class FactoryProductionOrderResource extends JsonResource
             'updated_after_sending_at' => $this->updated_after_sending_at?->toIso8601String(),
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'cancel_reason' => $this->cancel_reason,
+            // Where the goods are: waiting, in the warehouse, delivered. The
+            // buttons only show to whoever may press them.
+            'warehouse' => [
+                'state' => $this->warehouse_state->value,
+                'arrived_on' => $this->warehouse_arrived_on?->toDateString(),
+                'delivered_on' => $this->warehouse_delivered_on?->toDateString(),
+                'can_change' => $request->user() !== null && WarehouseStates::canChange($request->user(), $this->resource) && $this->canChangeWarehouse(),
+            ],
         ];
     }
 
