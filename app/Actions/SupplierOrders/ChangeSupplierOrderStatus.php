@@ -13,8 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * The status flow of a supplier order: ordered → received (and back, to correct
- * a mistake) and ordered → cancelled with a reason. Each change is logged by
- * hand. The supplier row is locked, so a cancellation can't slip in while a
+ * a mistake) and ordered → cancelled with a reason; and whether it was sent to
+ * the supplier. Each change is logged by hand. The supplier row is locked, so a cancellation can't slip in while a
  * payment against the balance is being checked.
  */
 class ChangeSupplierOrderStatus
@@ -109,6 +109,51 @@ class ChangeSupplierOrderStatus
     }
 
     /**
+     * The supplier has been sent the order (again, after a change). Sending says
+     * nothing about the goods or the balance. A repeat does nothing.
+     */
+    public static function markSent(SupplierOrder $order, User $actor): SupplierOrder
+    {
+        return self::change($order, function (SupplierOrder $order) use ($actor): ?array {
+            if ($order->trashed() || $order->isCancelled()) {
+                self::refuse();
+            }
+
+            if ($order->isSent() && $order->updated_after_sending_at === null) {
+                return null;
+            }
+
+            $order->sent_at = now();
+            $order->sent_by = $actor->id;
+            $order->updated_after_sending_at = null;
+
+            return ['event' => 'sent_to_supplier'];
+        });
+    }
+
+    /**
+     * "Not sent yet" again, for a confirmation given by mistake.
+     */
+    public static function undoSent(SupplierOrder $order): SupplierOrder
+    {
+        return self::change($order, function (SupplierOrder $order): ?array {
+            if ($order->trashed() || $order->isCancelled()) {
+                self::refuse();
+            }
+
+            if (! $order->isSent()) {
+                return null;
+            }
+
+            $order->sent_at = null;
+            $order->sent_by = null;
+            $order->updated_after_sending_at = null;
+
+            return ['event' => 'sending_undone'];
+        });
+    }
+
+    /**
      * Delete hides an order entered by mistake (restorable); one already
      * received is a real purchase and can't be deleted. Deleted orders stop
      * counting towards what we owe.
@@ -140,7 +185,7 @@ class ChangeSupplierOrderStatus
     }
 
     /**
-     * @param  callable(SupplierOrder): array{event: string, attributes?: array<string, mixed>, old?: array<string, mixed>, note?: string}  $apply
+     * @param  callable(SupplierOrder): (array{event: string, attributes?: array<string, mixed>, old?: array<string, mixed>, note?: string}|null)  $apply  null when there is nothing to change
      */
     private static function change(SupplierOrder $order, callable $apply): SupplierOrder
     {
@@ -155,6 +200,10 @@ class ChangeSupplierOrderStatus
             $fresh->disableLogging();
 
             $result = $apply($fresh);
+
+            if ($result === null) {
+                return $fresh;
+            }
 
             $fresh->saveQuietly();
 

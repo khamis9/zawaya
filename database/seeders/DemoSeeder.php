@@ -12,6 +12,7 @@ use App\Actions\Preforms\ChangePreformStatus;
 use App\Actions\Preforms\PreparePreform;
 use App\Actions\Preforms\SavePreform;
 use App\Actions\ProductionOrders\GenerateProductionOrders;
+use App\Actions\SupplierItems\SaveSupplierItem;
 use App\Actions\SupplierOrders\ChangeSupplierOrderStatus;
 use App\Actions\SupplierOrders\SaveSupplierOrder;
 use App\Actions\SupplierPayments\RecordSupplierPayment;
@@ -21,6 +22,7 @@ use App\Actions\Warehouse\ChangeWarehouseState;
 use App\Actions\Warehouse\SaveStockItem;
 use App\Enums\DiscountType;
 use App\Enums\DisplayStatus;
+use App\Enums\LineSource;
 use App\Enums\Locale;
 use App\Enums\MaintenanceStatus;
 use App\Enums\PaymentKind;
@@ -38,11 +40,14 @@ use App\Models\FurnitureModelPiece;
 use App\Models\MaintenanceRequest;
 use App\Models\Payment;
 use App\Models\Preform;
+use App\Models\PreformLine;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\StockItem;
 use App\Models\Supplier;
+use App\Models\SupplierItem;
 use App\Models\SupplierOrder;
+use App\Models\SupplierOrderLine;
 use App\Models\SupplierPayment;
 use App\Models\User;
 use App\Support\Money;
@@ -51,6 +56,7 @@ use Database\Seeders\Support\DemoCatalog;
 use Database\Seeders\Support\DemoPhotos;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
+use Illuminate\Http\UploadedFile;
 use Spatie\Activitylog\Facades\Activity;
 
 /**
@@ -123,6 +129,21 @@ class DemoSeeder extends Seeder
         ['name' => 'Jounieh Lighting', 'contact' => 'Christelle Bou Khalil', 'categories' => ['other'], 'area' => 'Jounieh', 'note' => 'Lamps and fixtures'],
     ];
 
+    /**
+     * What a few suppliers sell: [supplier, item, category, description,
+     * buy, wholesale, retail, colour of the drawn photo].
+     *
+     * @var list<array{string, string, string, string, string|null, string|null, string|null, array{int, int, int}}>
+     */
+    private const array SUPPLIER_ITEMS = [
+        ['Zahle Marble', 'Marble tabletop 180×90', 'tables', 'Carrara white, polished, 3 cm', '320.00', '420.00', '490.00', [222, 220, 214]],
+        ['Zahle Marble', 'Kitchen marble worktop', 'kitchens', 'Cut to measure', '480.00', null, null, [150, 142, 132]],
+        ['Gemmayzeh Fabrics', 'Velvet fabric, per metre', 'living_rooms', 'Stain resistant, 140 cm wide', '14.50', '19.00', '24.00', [92, 110, 84]],
+        ['Nahas Upholstery Supplies', 'Upholstered headboard', 'bedrooms', 'Foam and fabric, 180 cm', '95.00', '140.00', '175.00', [176, 140, 110]],
+        ['Orient Glass & Mirrors', 'Glass top 10mm', 'tables', 'Tempered, polished edges', '145.00', '190.00', '230.00', [170, 196, 205]],
+        ['Al Masri Curtains', 'ستارة قماش كتان', 'curtains', 'للشباك بعرض 3 أمتار', null, '120.00', '160.00', [201, 176, 138]],
+    ];
+
     public function run(): void
     {
         if (! app()->isLocal()) {
@@ -146,6 +167,10 @@ class DemoSeeder extends Seeder
             Activity::defaultCauser($users[RoleName::Admin->value], fn () => $this->seedSuppliers($users[RoleName::Admin->value]));
         }
 
+        if (SupplierItem::query()->doesntExist() && Supplier::query()->exists()) {
+            Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedSupplierItems($users[RoleName::Accounting->value]));
+        }
+
         if (FurnitureModel::withTrashed()->doesntExist()) {
             Activity::defaultCauser($users[RoleName::Admin->value], fn () => $this->seedModels($users[RoleName::Admin->value]));
         }
@@ -164,6 +189,10 @@ class DemoSeeder extends Seeder
 
         if (SupplierOrder::withTrashed()->doesntExist() && Supplier::query()->exists()) {
             Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedSupplierOrders($users[RoleName::Accounting->value]));
+        }
+
+        if (SupplierOrderLine::query()->whereNotNull('preform_line_id')->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedSourcing($users[RoleName::Accounting->value]));
         }
 
         if (ProductionOrder::query()->where('warehouse_state', '!=', 'waiting')->doesntExist()) {
@@ -476,6 +505,83 @@ class DemoSeeder extends Seeder
 
         if ($voidable instanceof SupplierPayment) {
             VoidSupplierPayment::handle($voidable, 'Entered twice by mistake', $accounting);
+        }
+    }
+
+    private function seedSupplierItems(User $accounting): void
+    {
+        foreach (self::SUPPLIER_ITEMS as $index => [$supplierName, $name, $category, $description, $buy, $wholesale, $retail, $color]) {
+            $supplier = Supplier::query()->where('name', $supplierName)->first();
+
+            if ($supplier === null) {
+                continue;
+            }
+
+            $path = DemoPhotos::make($category, $color, $index);
+
+            SaveSupplierItem::handle(null, [
+                'supplier_id' => $supplier->id,
+                'name' => $name,
+                'category' => $category,
+                'description' => $description,
+                'buy_price' => $buy,
+                'wholesale_price' => $wholesale,
+                'retail_price' => $retail,
+            ], [new UploadedFile($path, 'item-'.($index + 1).'.jpg', 'image/jpeg', null, true)], [], $accounting);
+        }
+    }
+
+    /**
+     * Supplier orders made from preform lines: a mixed line split between two
+     * suppliers (one sent on WhatsApp, one not yet), and a supplier-only line
+     * picked from that supplier's catalog and sent.
+     */
+    private function seedSourcing(User $accounting): void
+    {
+        $lines = PreformLine::query()
+            ->whereIn('source', [LineSource::Supplier, LineSource::Mixed])
+            ->whereHas('preform', fn ($preform) => $preform->where('status', PreformStatus::Active))
+            ->with('preform')
+            ->orderBy('id')
+            ->get();
+        $suppliers = Supplier::query()->where('is_active', true)->orderBy('id')->take(3)->get()->values();
+
+        if ($lines->isEmpty() || $suppliers->count() < 3) {
+            return;
+        }
+
+        $order = fn (Supplier $supplier, PreformLine $line, string $details, ?string $price = null, ?int $itemId = null): SupplierOrder => SaveSupplierOrder::handle(null, [
+            'supplier_id' => $supplier->id,
+            'customer_id' => null,
+            'preform_id' => $line->preform_id,
+            'ordered_on' => now()->subDays(2)->toDateString(),
+            'expected_on' => now()->addDays(10)->toDateString(),
+            'voucher_number' => null,
+            'notes' => null,
+        ], [[
+            'id' => null,
+            'preform_line_id' => $line->id,
+            'supplier_item_id' => $itemId,
+            'description' => $line->item_name,
+            'details' => $details,
+            'quantity' => 1,
+            'unit_price' => $price,
+        ]], $accounting);
+
+        $mixed = $lines->firstWhere('source', LineSource::Mixed);
+
+        if ($mixed !== null) {
+            $first = $order($suppliers[1], $mixed, 'Upholstery and cushions only', '180.00');
+            ChangeSupplierOrderStatus::markSent($first, $accounting);
+            $order($suppliers[2], $mixed, 'Brass legs, set of 4');
+        }
+
+        $supplierOnly = $lines->firstWhere('source', LineSource::Supplier);
+
+        if ($supplierOnly !== null) {
+            $item = SupplierItem::query()->active()->with('supplier')->orderBy('id')->first();
+            $second = $order($item->supplier ?? $suppliers[0], $supplierOnly, 'Walnut, 240 cm', $item?->buy_price, $item?->id);
+            ChangeSupplierOrderStatus::markSent($second, $accounting);
         }
     }
 
@@ -803,6 +909,16 @@ class DemoSeeder extends Seeder
                 'quantity' => 1,
                 'unit_price' => '850',
             ];
+        }
+
+        // Some of it comes from suppliers: the third preform's custom work, and
+        // part of the seventh preform's first item.
+        if ($index === 2) {
+            $lines[count($lines) - 1]['source'] = LineSource::Supplier->value;
+        }
+
+        if ($index === 6) {
+            $lines[0]['source'] = LineSource::Mixed->value;
         }
 
         $discount = match ($index % 6) {

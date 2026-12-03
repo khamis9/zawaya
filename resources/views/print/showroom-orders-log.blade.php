@@ -1,4 +1,5 @@
 @use('App\Enums\PreformStatus')
+@use('App\Support\LineDestinations')
 @use('App\Support\LineSummary')
 @use('App\Support\Phone')
 @use('App\Support\PrintFormat')
@@ -48,7 +49,10 @@
                     <td><span class="num">{{ PrintFormat::date($preform->order_date) }}</span></td>
                     <td><span class="num">{{ PrintFormat::date($preform->delivery_date) }}</span></td>
                     <td><bdi>{{ $preform->customer->area->name }}</bdi></td>
-                    <td>@include('print.partials.goods', ['lines' => LineSummary::all($preform->lines)])</td>
+                    <td>@include('print.partials.goods', [
+                        'lines' => LineSummary::all($preform->lines),
+                        'destinations' => $preform->lines->map(fn ($line) => LineDestinations::of($line))->values()->all(),
+                    ])</td>
                 </tr>
             @endforeach
         @empty

@@ -16,6 +16,7 @@ import {
     Send,
     Sparkles,
     Wallet,
+    TriangleAlert,
     Wrench,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -47,6 +48,8 @@ import { ProductionOrderSheet } from '@/components/production-orders/production-
 import { ProductionOrderStatusBadge } from '@/components/production-orders/production-order-status-badge';
 import { RecordActions } from '@/components/record-actions';
 import { RecordTabs } from '@/components/record-tabs';
+import { LineDestinations } from '@/components/preforms/line-destinations';
+import { MixedLineReminder } from '@/components/production-orders/mixed-line-reminder';
 import { PreformSupplierOrders } from '@/components/supplier-orders/preform-supplier-orders';
 import type { RecordTab } from '@/components/record-tabs';
 import { StatusBadge } from '@/components/status-badge';
@@ -86,6 +89,7 @@ import type {
     PreformOption,
     PreformStatus,
     PreformSupplierOrder,
+    SupplierPrefillLine,
     ProductionOrder,
 } from '@/types';
 
@@ -97,6 +101,8 @@ type PreformShowProps = {
     production_orders?: ProductionOrder[];
     /** Goods ordered from outside suppliers: status and dates, no prices. */
     supplier_orders?: PreformSupplierOrder[];
+    /** What the lines offer a new supplier order (supplier_orders.create). */
+    supplier_prefill?: SupplierPrefillLine[];
     /** After-sales requests for this sale (maintenance.view). */
     maintenance?: MaintenanceRequest[];
     activity?: ActivityEntry[];
@@ -106,6 +112,14 @@ function LineRow({ line }: { line: PreformLine }) {
     const { t } = useTranslation();
     const byPieces = line.sale_unit === 'pieces';
     const images = line.images ?? [];
+    const destinations = line.destinations ?? [];
+    // Nothing is cancelled by itself when the source changes: say so instead.
+    const stillWithFactory =
+        line.source === 'supplier' &&
+        destinations.some((d) => d.kind === 'factory' && d.order_id);
+    const stillWithSupplier =
+        line.source === 'factory' &&
+        destinations.some((d) => d.kind === 'supplier' && d.order_id);
     const [viewing, setViewing] = useState<number | null>(null);
 
     return (
@@ -138,6 +152,22 @@ function LineRow({ line }: { line: PreformLine }) {
                         </>
                     )}
                 </p>
+                <p className="text-xs text-muted-foreground">
+                    {t('fields.made_by')}:{' '}
+                    {t(`preforms.sources.${line.source}`)}
+                </p>
+                <LineDestinations destinations={destinations} />
+                {(stillWithFactory || stillWithSupplier) && (
+                    <p className="flex items-start gap-1.5 rounded-lg bg-warning-soft p-2 text-sm text-warning">
+                        <TriangleAlert
+                            aria-hidden="true"
+                            className="mt-0.5 size-4 shrink-0"
+                        />
+                        {stillWithFactory
+                            ? t('preforms.source_warning.factory_order')
+                            : t('preforms.source_warning.supplier_order')}
+                    </p>
+                )}
                 {!byPieces && (
                     <p className="text-sm text-muted-foreground tabular">
                         {line.quantity} × <Money amount={line.unit_price} />
@@ -239,7 +269,9 @@ function ProductionOrdersTab({
     const canGenerate =
         preform.editable &&
         can('production_orders.create') &&
-        preform.lines?.some((line) => !line.has_production_order);
+        preform.lines?.some(
+            (line) => line.source !== 'supplier' && !line.has_production_order,
+        );
     const drafts = orders?.filter((order) => order.status === 'draft') ?? [];
     const canSendAll =
         preform.editable && can('production_orders.send') && drafts.length > 0;
@@ -326,6 +358,9 @@ function ProductionOrdersTab({
                                 <ProductionOrderStatusBadge
                                     status={order.status}
                                 />
+                                {order.mixed_line_reminder && (
+                                    <MixedLineReminder className="order-last w-full" />
+                                )}
                                 {order.status === 'sent' && (
                                     <WarehouseStateBadge
                                         state={order.warehouse.state}
@@ -491,6 +526,7 @@ export default function PreformShow({
     transfer_targets: transferTargets,
     production_orders: productionOrders,
     supplier_orders: supplierOrders,
+    supplier_prefill: supplierPrefill,
     maintenance,
     activity,
 }: PreformShowProps) {
@@ -564,7 +600,13 @@ export default function PreformShow({
             value: 'supplier_orders',
             label: t('modules.supplier_orders.title'),
             icon: PackageSearch,
-            content: <PreformSupplierOrders orders={supplierOrders} />,
+            content: (
+                <PreformSupplierOrders
+                    preform={preform}
+                    orders={supplierOrders}
+                    prefill={supplierPrefill}
+                />
+            ),
         },
         ...(can('maintenance.view') && customer
             ? [

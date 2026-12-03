@@ -26,6 +26,7 @@ import { PhoneLink } from '@/components/phone-link';
 import { PrintMenu } from '@/components/print-menu';
 import { ProductionOrderCancelDialog } from '@/components/production-orders/production-order-cancel-dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { MixedLineReminder } from '@/components/production-orders/mixed-line-reminder';
 import { ProductionOrderReviewBanner } from '@/components/production-orders/production-order-review-banner';
 import { ProductionOrderSheet } from '@/components/production-orders/production-order-sheet';
 import { ProductionOrderStatusBadge } from '@/components/production-orders/production-order-status-badge';
@@ -388,6 +389,25 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                         </p>
                     </div>
                 )}
+
+                {showroomOrder?.mixed_line_reminder && !deleted && (
+                    <MixedLineReminder />
+                )}
+
+                {showroomOrder?.line_source === 'supplier' &&
+                    order.status !== 'cancelled' &&
+                    !deleted && (
+                        <p
+                            role="status"
+                            className="flex items-start gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm font-medium text-warning"
+                        >
+                            <TriangleAlert
+                                aria-hidden="true"
+                                className="mt-0.5 size-4 shrink-0"
+                            />
+                            {t('preforms.source_warning.factory_order')}
+                        </p>
+                    )}
 
                 {showroomOrder?.review && !deleted && (
                     <ProductionOrderReviewBanner

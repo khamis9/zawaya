@@ -1,17 +1,24 @@
 import { Link } from '@inertiajs/react';
 import { Deferred } from '@inertiajs/react';
-import { PackageSearch } from 'lucide-react';
-import { Fragment } from 'react';
+import { PackageSearch, Plus } from 'lucide-react';
+import { Fragment, useState } from 'react';
 import { DateDisplay } from '@/components/date-display';
 import { EmptyState } from '@/components/empty-state';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { listSeparator } from '@/lib/format';
 import { show } from '@/routes/supplier-orders';
-import type { PreformSupplierOrder } from '@/types';
+import type {
+    Preform,
+    PreformSupplierOrder,
+    SupplierPrefillLine,
+} from '@/types';
 import { WarehouseStateBadge } from '@/components/warehouse/warehouse-badges';
+import { SupplierOrderSheet } from './supplier-order-sheet';
 import { SupplierOrderStatusBadge } from './supplier-order-status-badge';
+import { SentBadge } from './sent-badge';
 
 /**
  * Goods ordered from outside suppliers for a preform: what, from whom, the
@@ -19,15 +26,53 @@ import { SupplierOrderStatusBadge } from './supplier-order-status-badge';
  * Each order links to its page only for people who may open supplier orders.
  */
 export function PreformSupplierOrders({
+    preform,
     orders,
+    prefill,
 }: {
+    preform: Preform;
     orders: PreformSupplierOrder[] | undefined;
+    prefill: SupplierPrefillLine[] | undefined;
 }) {
     const { t, locale } = useTranslation();
     const { can } = useAuth();
+    const [creating, setCreating] = useState(false);
+    // Lines bought from a supplier that have no order yet: one sheet per supplier.
+    const waiting =
+        prefill?.filter((line) => line.source !== 'factory' && !line.ordered) ??
+        [];
+    const canCreate =
+        preform.editable && can('supplier_orders.create') && waiting.length > 0;
 
     return (
         <section className="space-y-4 rounded-xl border bg-card p-4 shadow-soft sm:p-6">
+            {canCreate && (
+                <div className="flex flex-wrap items-center gap-3">
+                    <Button onClick={() => setCreating(true)}>
+                        <Plus aria-hidden="true" />
+                        {t('supplier_orders.create_from_preform')}
+                    </Button>
+                    <p className="text-sm text-muted-foreground">
+                        {t('supplier_orders.waiting_lines', {
+                            count: waiting.length,
+                        })}
+                    </p>
+                </div>
+            )}
+            {canCreate && (
+                <SupplierOrderSheet
+                    open={creating}
+                    onOpenChange={setCreating}
+                    preform={{
+                        id: preform.id,
+                        number: preform.number,
+                        customer_id: preform.customer_id,
+                        customer_name: preform.customer?.name ?? '',
+                    }}
+                    prefillLines={waiting}
+                />
+            )}
+
             <Deferred
                 data="supplier_orders"
                 fallback={<Skeleton className="h-16 w-full" />}
@@ -95,6 +140,9 @@ export function PreformSupplierOrders({
                                     <SupplierOrderStatusBadge
                                         status={order.status}
                                     />
+                                    {order.status !== 'cancelled' && (
+                                        <SentBadge sentOn={order.sent_on} />
+                                    )}
                                     {order.status !== 'cancelled' && (
                                         <WarehouseStateBadge
                                             state={order.warehouse_state}

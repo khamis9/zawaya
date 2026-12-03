@@ -1,14 +1,17 @@
 import { Fragment } from 'react';
+import { LineDestinations } from '@/components/preforms/line-destinations';
 import { useTranslation } from '@/hooks/use-translation';
 import { listSeparator } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { LineSummary } from '@/types';
+import type { LineDestination, LineSummary } from '@/types';
 
 type LineSummaryListProps = {
     lines: LineSummary[];
     className?: string;
     /** One truncated line per item (narrow columns); the full text is its tooltip. */
     compact?: boolean;
+    /** Where each line went, indexed like `lines` (the showroom orders log). */
+    destinations?: LineDestination[][];
 };
 
 /**
@@ -24,6 +27,7 @@ export function LineSummaryList({
     lines,
     className,
     compact = false,
+    destinations,
 }: LineSummaryListProps) {
     const { t, locale } = useTranslation();
     const separator = listSeparator(locale);
@@ -89,6 +93,10 @@ export function LineSummaryList({
                             </span>
                         )}
                     </span>
+                    <LineDestinations
+                        destinations={destinations?.[index] ?? []}
+                        compact
+                    />
                 </li>
             ))}
         </ul>

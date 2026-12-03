@@ -28,6 +28,7 @@ export type PrintQuery = {
     photos?: 0;
     amounts?: 0;
     cancelled?: 1;
+    prices?: 1;
     /** The same document as a PDF, rendered on the server. */
     format?: 'pdf';
     /** With `format: 'pdf'`: save the file instead of showing it. */
@@ -48,6 +49,8 @@ type PrintMenuProps = {
     amounts?: boolean;
     /** Offer "Include cancelled orders" (a preform's orders). */
     cancelled?: boolean;
+    /** Offer "With prices", off by default (a supplier's order). */
+    prices?: boolean;
 };
 
 /**
@@ -66,6 +69,7 @@ export function PrintMenu({
     photos = false,
     amounts = false,
     cancelled = false,
+    prices = false,
 }: PrintMenuProps) {
     const { t } = useTranslation();
     const isIos = useIsIos();
@@ -76,6 +80,7 @@ export function PrintMenu({
     const [withoutPhotos, setWithoutPhotos] = useState(false);
     const [withoutAmounts, setWithoutAmounts] = useState(false);
     const [withCancelled, setWithCancelled] = useState(false);
+    const [withPrices, setWithPrices] = useState(false);
     const [primary, ...others] = actions;
 
     const query: PrintQuery = {
@@ -83,6 +88,7 @@ export function PrintMenu({
         ...(photos && withoutPhotos ? { photos: 0 as const } : {}),
         ...(amounts && withoutAmounts ? { amounts: 0 as const } : {}),
         ...(cancelled && withCancelled ? { cancelled: 1 as const } : {}),
+        ...(prices && withPrices ? { prices: 1 as const } : {}),
     };
 
     const pdfQuery: PrintQuery = { ...query, format: 'pdf' };
@@ -188,7 +194,7 @@ export function PrintMenu({
                             {t('print.language_en')}
                         </DropdownMenuRadioItem>
                     </DropdownMenuRadioGroup>
-                    {(photos || amounts || cancelled) && (
+                    {(photos || amounts || cancelled || prices) && (
                         <DropdownMenuSeparator />
                     )}
                     {photos && (
@@ -200,6 +206,17 @@ export function PrintMenu({
                             onSelect={(event) => event.preventDefault()}
                         >
                             {t('print.without_photos')}
+                        </DropdownMenuCheckboxItem>
+                    )}
+                    {prices && (
+                        <DropdownMenuCheckboxItem
+                            checked={withPrices}
+                            onCheckedChange={(checked) =>
+                                setWithPrices(checked === true)
+                            }
+                            onSelect={(event) => event.preventDefault()}
+                        >
+                            {t('print.show_prices')}
                         </DropdownMenuCheckboxItem>
                     )}
                     {amounts && (

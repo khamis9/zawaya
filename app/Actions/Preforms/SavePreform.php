@@ -2,17 +2,19 @@
 
 namespace App\Actions\Preforms;
 
+use App\Actions\Media\CopyLinePhotos;
 use App\Actions\Media\SyncImages;
-use App\Actions\ProductionOrders\CopyLinePhotos;
 use App\Actions\ProductionOrders\FlagOrdersForReview;
 use App\Actions\ProductionOrders\RetireProductionOrders;
 use App\Enums\PaymentKind;
+use App\Enums\SupplierOrderStatus;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
 use App\Models\ProductionOrder;
+use App\Models\SupplierOrderLine;
 use App\Models\User;
 use App\Support\LineScope;
 use App\Support\Money;
@@ -160,8 +162,9 @@ class SavePreform
 
     /**
      * Add and remove a line's photos, then bring the change onto the line's
-     * draft production orders. Sent orders keep theirs: the review flag tells
-     * the showroom the line changed.
+     * draft production orders and onto the supplier order lines not sent yet.
+     * Sent orders keep theirs: the review flag tells the showroom the line
+     * changed, and a supplier only gets a change when the order is sent again.
      *
      * @param  array{images: list<UploadedFile>, remove_images: list<int>}|null  $images
      */
@@ -180,6 +183,12 @@ class SavePreform
         $after = $line->media()->where('collection_name', 'images')->get();
         $added = $after->reject(fn (Media $media): bool => in_array($media->id, $before, true));
         $removedIds = array_values(array_diff($before, $after->pluck('id')->all()));
+
+        SupplierOrderLine::query()
+            ->where('preform_line_id', $line->id)
+            ->whereHas('order', fn ($order) => $order->where('status', SupplierOrderStatus::Ordered)->whereNull('sent_at'))
+            ->get()
+            ->each(fn (SupplierOrderLine $orderLine) => CopyLinePhotos::handle($orderLine, $added, $removedIds));
 
         ProductionOrder::query()
             ->where('preform_line_id', $line->id)
@@ -242,6 +251,7 @@ class SavePreform
                 'name' => $line->item_name,
                 'category' => $line->category,
                 'sale_unit' => $line->sale_unit?->value,
+                'source' => $line->source->value,
                 'pieces' => $line->pieces
                     ->map(fn (PreformLinePiece $piece): string => $piece->quantity.' × '.$piece->piece_name.' @ $'.$piece->unit_price)
                     ->implode(', '),

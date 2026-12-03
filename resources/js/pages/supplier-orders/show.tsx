@@ -4,21 +4,28 @@ import {
     CalendarDays,
     CheckCheck,
     History,
+    MessageCircle,
     NotebookText,
     Pencil,
+    TriangleAlert,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
 import { ArchivedNotice } from '@/components/archived-notice';
 import { DateDisplay } from '@/components/date-display';
+import { CatalogImage } from '@/components/images/catalog-image';
+import { ImageLightbox } from '@/components/images/image-lightbox';
 import { InfoCard, InfoItem } from '@/components/info-card';
 import { Money } from '@/components/money';
 import { PageContainer } from '@/components/page-container';
 import { PageHeader } from '@/components/page-header';
+import { PrintMenu } from '@/components/print-menu';
 import { WarehouseStateBadge } from '@/components/warehouse/warehouse-badges';
 import { WarehouseStateActions } from '@/components/warehouse/warehouse-state-actions';
 import { RecordActions } from '@/components/record-actions';
 import { RecordTabs } from '@/components/record-tabs';
+import { SendWhatsAppDialog } from '@/components/supplier-orders/send-whatsapp-dialog';
+import { SentBadge } from '@/components/supplier-orders/sent-badge';
 import {
     CancelOrderDialog,
     ReceiveOrderDialog,
@@ -33,16 +40,26 @@ import { useTranslation } from '@/hooks/use-translation';
 import { show as customerShow } from '@/routes/customers';
 import { show as preformShow } from '@/routes/preforms';
 import { show as supplierShow } from '@/routes/suppliers';
-import { destroy, index, reopen, restore } from '@/routes/supplier-orders';
-import type { ActivityEntry, SupplierOrder } from '@/types';
+import { supplierOrder as printSupplierOrder } from '@/routes/print';
+import {
+    destroy,
+    index,
+    reopen,
+    restore,
+    sent,
+} from '@/routes/supplier-orders';
+import type { ActivityEntry, ImageValue, SupplierOrder } from '@/types';
 
 type SupplierOrderShowProps = {
     order: SupplierOrder;
+    /** Null when the supplier has no phone (or the order is cancelled). */
+    whatsapp_url: string | null;
     activity?: ActivityEntry[];
 };
 
 export default function SupplierOrderShow({
     order,
+    whatsapp_url: whatsappUrl,
     activity,
 }: SupplierOrderShowProps) {
     const { t } = useTranslation();
@@ -51,6 +68,12 @@ export default function SupplierOrderShow({
     const [receiving, setReceiving] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [sending, setSending] = useState(false);
+    const [viewing, setViewing] = useState<{
+        images: ImageValue[];
+        start: number;
+        alt: string;
+    } | null>(null);
 
     const deleted = order.deleted_at !== null;
     const canUpdate = can('supplier_orders.update') && !deleted;
@@ -58,6 +81,16 @@ export default function SupplierOrderShow({
     const linkedToWarehouse =
         order.preform_id !== null && order.warehouse.can_change && !deleted;
     const title = `${order.number} · ${order.supplier?.name ?? ''}`;
+
+    const undoSending = (): void => {
+        router.delete(sent.url(order.id), {
+            preserveScroll: true,
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+        });
+    };
+
+    const canSend = !deleted && order.status !== 'cancelled';
 
     const undoReceipt = (): void => {
         router.post(
@@ -89,6 +122,44 @@ export default function SupplierOrderShow({
                     meta={<SupplierOrderStatusBadge status={order.status} />}
                     actions={
                         <>
+                            {!deleted && (
+                                <PrintMenu
+                                    photos
+                                    prices
+                                    actions={[
+                                        {
+                                            label: t(
+                                                'supplier_orders.print_order',
+                                            ),
+                                            url: (query) =>
+                                                printSupplierOrder.url(
+                                                    order.id,
+                                                    { query },
+                                                ),
+                                        },
+                                    ]}
+                                />
+                            )}
+                            {canSend && (
+                                <span
+                                    title={
+                                        whatsappUrl
+                                            ? undefined
+                                            : t(
+                                                  'supplier_orders.whatsapp.no_phone',
+                                              )
+                                    }
+                                >
+                                    <Button
+                                        variant="outline"
+                                        disabled={!whatsappUrl}
+                                        onClick={() => setSending(true)}
+                                    >
+                                        <MessageCircle aria-hidden="true" />
+                                        {t('supplier_orders.whatsapp.send')}
+                                    </Button>
+                                </span>
+                            )}
                             {linkedToWarehouse && (
                                 <WarehouseStateActions
                                     target={{
@@ -188,6 +259,20 @@ export default function SupplierOrderShow({
                     </div>
                 )}
 
+                {order.updated_after_sending_at &&
+                    order.status === 'ordered' && (
+                        <p
+                            role="status"
+                            className="flex items-start gap-2 rounded-xl bg-warning-soft px-4 py-3 text-sm font-medium text-warning"
+                        >
+                            <TriangleAlert
+                                aria-hidden="true"
+                                className="mt-0.5 size-4 shrink-0"
+                            />
+                            {t('supplier_orders.updated_after_sending')}
+                        </p>
+                    )}
+
                 <div className="grid gap-6 lg:grid-cols-2">
                     <InfoCard
                         title={t('supplier_orders.order_title')}
@@ -275,6 +360,34 @@ export default function SupplierOrderShow({
                                     </span>
                                 </InfoItem>
                             )}
+                        {order.status !== 'cancelled' && (
+                            <InfoItem label={t('supplier_orders.sending')}>
+                                <span className="flex flex-wrap items-center gap-2">
+                                    <SentBadge sentOn={order.sent_at} />
+                                    {order.sent_by && (
+                                        <bdi className="text-muted-foreground">
+                                            {order.sent_by.name}
+                                        </bdi>
+                                    )}
+                                    {order.sent_at && canUpdate && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            disabled={busy}
+                                            onClick={undoSending}
+                                        >
+                                            <UndoIcon aria-hidden="true" />
+                                            {t('supplier_orders.undo_sent')}
+                                        </Button>
+                                    )}
+                                </span>
+                                {!whatsappUrl && !deleted && (
+                                    <span className="block text-xs text-muted-foreground">
+                                        {t('supplier_orders.whatsapp.no_phone')}
+                                    </span>
+                                )}
+                            </InfoItem>
+                        )}
                         <InfoItem label={t('fields.created_by')}>
                             {order.created_by?.name}
                         </InfoItem>
@@ -296,7 +409,7 @@ export default function SupplierOrderShow({
                                         {t('fields.quantity')}
                                     </th>
                                     <th className="py-2 pe-3 text-end font-medium">
-                                        {t('fields.unit_price')}
+                                        {t('fields.buy_price')}
                                     </th>
                                     <th className="py-2 text-end font-medium">
                                         {t('fields.line_total')}
@@ -308,6 +421,43 @@ export default function SupplierOrderShow({
                                     <tr key={line.id} className="align-top">
                                         <td className="py-2.5 pe-3">
                                             <bdi>{line.description}</bdi>
+                                            {line.details && (
+                                                <span
+                                                    dir="auto"
+                                                    className="block text-xs whitespace-pre-line text-muted-foreground"
+                                                >
+                                                    {line.details}
+                                                </span>
+                                            )}
+                                            {line.images.length > 0 && (
+                                                <span className="mt-1.5 flex flex-wrap gap-2">
+                                                    {line.images.map(
+                                                        (image, position) => (
+                                                            <button
+                                                                key={image.id}
+                                                                type="button"
+                                                                aria-label={`${t('images.view')}: ${line.description}`}
+                                                                onClick={() =>
+                                                                    setViewing({
+                                                                        images: line.images,
+                                                                        start: position,
+                                                                        alt: line.description,
+                                                                    })
+                                                                }
+                                                                className="block overflow-hidden rounded-lg border outline-none focus-visible:ring-[3px] focus-visible:ring-ring/45"
+                                                            >
+                                                                <CatalogImage
+                                                                    image={
+                                                                        image
+                                                                    }
+                                                                    alt=""
+                                                                    className="size-14 pointer-coarse:size-16"
+                                                                />
+                                                            </button>
+                                                        ),
+                                                    )}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="py-2.5 pe-3 text-end tabular">
                                             {line.quantity}
@@ -366,6 +516,27 @@ export default function SupplierOrderShow({
                     ]}
                 />
             </PageContainer>
+
+            {whatsappUrl && (
+                <SendWhatsAppDialog
+                    open={sending}
+                    onOpenChange={setSending}
+                    orderId={order.id}
+                    url={whatsappUrl}
+                    canConfirm={canUpdate}
+                />
+            )}
+            {viewing && (
+                <ImageLightbox
+                    images={viewing.images.map((image) => ({
+                        image,
+                        alt: viewing.alt,
+                    }))}
+                    open
+                    startIndex={viewing.start}
+                    onOpenChange={(open) => !open && setViewing(null)}
+                />
+            )}
 
             {canUpdate && order.editable && (
                 <SupplierOrderSheet

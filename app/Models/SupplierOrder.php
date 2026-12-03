@@ -47,6 +47,9 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int|null $cancelled_by
  * @property string|null $cancel_reason
  * @property int|null $created_by
+ * @property CarbonInterface|null $sent_at When it was sent to the supplier (null: not sent yet)
+ * @property int|null $sent_by
+ * @property CarbonInterface|null $updated_after_sending_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
@@ -54,6 +57,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property-read Customer|null $customer
  * @property-read Preform|null $preform
  * @property-read User|null $creator
+ * @property-read User|null $sender
  * @property-read Collection<int, SupplierOrderLine> $lines
  */
 #[Fillable(['supplier_id', 'customer_id', 'preform_id', 'ordered_on', 'expected_on', 'voucher_number', 'notes'])]
@@ -83,13 +87,15 @@ class SupplierOrder extends Model
             'total' => 'decimal:2',
             'status' => SupplierOrderStatus::class,
             'cancelled_at' => 'datetime',
+            'sent_at' => 'datetime',
+            'updated_after_sending_at' => 'datetime',
             'warehouse_state' => WarehouseState::class,
             'warehouse_delivered_on' => 'date:Y-m-d',
         ];
     }
 
     /**
-     * `status`, `received_on` and cancellation are logged by hand as events.
+     * `status`, `received_on`, sending and cancellation are logged by hand as events.
      */
     public function getActivitylogOptions(): LogOptions
     {
@@ -138,6 +144,14 @@ class SupplierOrder extends Model
     public function canceller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'cancelled_by')->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by')->withTrashed();
     }
 
     /**
@@ -200,6 +214,11 @@ class SupplierOrder extends Model
     public function isOrdered(): bool
     {
         return $this->status === SupplierOrderStatus::Ordered;
+    }
+
+    public function isSent(): bool
+    {
+        return $this->sent_at !== null;
     }
 
     public function isReceived(): bool

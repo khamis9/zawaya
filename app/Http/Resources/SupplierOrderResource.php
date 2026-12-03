@@ -8,6 +8,7 @@ use App\Models\SupplierOrderLine;
 use App\Support\WarehouseStates;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
  * A supplier order with its prices. Only sent to people with supplier_orders.view;
@@ -39,14 +40,26 @@ class SupplierOrderResource extends JsonResource
             'notes' => $this->notes,
             'total' => $this->total,
             'status' => $this->status->value,
+            'sent_at' => $this->sent_at?->toIso8601String(),
+            'sent_by' => $this->whenLoaded('sender', fn () => $this->sender === null ? null : ['id' => $this->sender->id, 'name' => $this->sender->name]),
+            'updated_after_sending_at' => $this->updated_after_sending_at?->toIso8601String(),
             'cancelled_at' => $this->cancelled_at?->toIso8601String(),
             'cancel_reason' => $this->cancel_reason,
             'lines' => $this->whenLoaded('lines', fn () => $this->lines->map(fn (SupplierOrderLine $line): array => [
                 'id' => $line->id,
                 'description' => $line->description,
+                'details' => $line->details,
                 'quantity' => $line->quantity,
                 'unit_price' => $line->unit_price,
                 'line_total' => $line->line_total,
+                'preform_line_id' => $line->preform_line_id,
+                'supplier_item_id' => $line->supplier_item_id,
+                'supplier_item' => $line->relationLoaded('supplierItem') && $line->supplierItem !== null
+                    ? ['id' => $line->supplierItem->id, 'name' => $line->supplierItem->name]
+                    : null,
+                'images' => $line->relationLoaded('media')
+                    ? $line->getMedia('images')->map(fn (Media $media): array => (new ImageResource($media))->resolve($request))->values()->all()
+                    : [],
             ])->values()->all()),
             'details' => $this->whenLoaded('lines', fn () => $this->detailsSummary()),
             'editable' => $this->isEditable(),

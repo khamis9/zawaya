@@ -31,7 +31,7 @@ class ShowroomOrderLog
     public static function table(Request $request): TableQuery
     {
         $query = Preform::query()
-            ->with(['customer.area', 'lines.pieces'])
+            ->with(['customer.area', 'lines.pieces', 'lines.productionOrders', 'lines.supplierOrderLines.order.supplier'])
             ->whereIn('status', [PreformStatus::Active, PreformStatus::Pending]);
 
         return TableQuery::for($query, $request)

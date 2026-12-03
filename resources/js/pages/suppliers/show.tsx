@@ -1,6 +1,7 @@
 import { Head } from '@inertiajs/react';
 import {
     History,
+    Boxes,
     MapPin,
     NotebookText,
     PackageSearch,
@@ -23,23 +24,32 @@ import { CategoryList } from '@/components/suppliers/category-list';
 import { SupplierSheet } from '@/components/suppliers/supplier-sheet';
 import { SupplierStatusBadge } from '@/components/suppliers/supplier-status-badge';
 import { SupplierAccountView } from '@/components/supplier-orders/supplier-account-view';
+import { SupplierItemsTab } from '@/components/supplier-items/supplier-items-tab';
 import { SupplierOrdersTab } from '@/components/supplier-orders/supplier-orders-tab';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { destroy, forceDelete, index, restore } from '@/routes/suppliers';
-import type { ActivityEntry, Supplier, SupplierAccount } from '@/types';
+import type {
+    ActivityEntry,
+    Supplier,
+    SupplierAccount,
+    SupplierItem,
+} from '@/types';
 
 type SupplierShowProps = {
     supplier: Supplier;
     /** Orders, payments and the ledger; only sent with supplier_orders.view. */
     account: SupplierAccount | null;
+    /** Their catalog; null without supplier_items.view. */
+    items: SupplierItem[] | null;
     activity?: ActivityEntry[];
 };
 
 export default function SupplierShow({
     supplier,
     account,
+    items,
     activity,
 }: SupplierShowProps) {
     const { t } = useTranslation();
@@ -184,6 +194,21 @@ export default function SupplierShow({
                                           <SupplierAccountView
                                               supplierId={supplier.id}
                                               account={account}
+                                          />
+                                      ),
+                                  },
+                              ]
+                            : []),
+                        ...(items
+                            ? [
+                                  {
+                                      value: 'items',
+                                      label: t('modules.supplier_items.title'),
+                                      icon: Boxes,
+                                      content: (
+                                          <SupplierItemsTab
+                                              supplier={supplier}
+                                              items={items}
                                           />
                                       ),
                                   },

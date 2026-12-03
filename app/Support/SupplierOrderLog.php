@@ -55,6 +55,11 @@ class SupplierOrderLog
                 self::DELETED => $query->onlyTrashed(),
                 default => $query->where('status', $status),
             }, $statuses, default: SupplierOrderStatus::Ordered->value, searchDefault: self::ALL)
+            ->filter('sent', function (Builder $query, string $sent): void {
+                if ($sent !== self::ALL) {
+                    $sent === 'sent' ? $query->whereNotNull('sent_at') : $query->whereNull('sent_at');
+                }
+            }, [self::ALL, 'sent', 'not_sent'])
             ->filter('supplier', fn (Builder $query, string $supplier) => $query->where('supplier_id', (int) $supplier), self::supplierIds())
             ->dateRange('from', 'to', 'ordered_on')
             ->perPage([25, 50, 100], 50);

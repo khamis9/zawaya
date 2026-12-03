@@ -243,9 +243,12 @@ export function SelectField<TValues extends FieldValues>({
     className,
     options,
     placeholder,
+    onValueChange,
 }: BaseFieldProps<TValues> & {
     options: SelectOption[];
     placeholder?: string;
+    /** Also told of a choice, to fill other fields from it. */
+    onValueChange?: (value: string) => void;
 }) {
     const id = useId();
     const descriptionId = `${id}-description`;
@@ -264,7 +267,10 @@ export function SelectField<TValues extends FieldValues>({
                     <Select
                         name={field.name}
                         value={field.value ?? ''}
-                        onValueChange={field.onChange}
+                        onValueChange={(value) => {
+                            field.onChange(value);
+                            onValueChange?.(value);
+                        }}
                         disabled={field.disabled}
                     >
                         <SelectTrigger

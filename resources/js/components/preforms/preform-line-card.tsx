@@ -3,6 +3,7 @@ import { Controller, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import { QuantityStepper } from '@/components/form/quantity-stepper';
 import {
+    ChoiceField,
     MoneyField,
     SelectField,
     TextareaField,
@@ -23,9 +24,12 @@ import type {
     CustomerType,
     FurnitureModel,
     ImageValue,
+    LineSource,
     LivingRoomSize,
     SaleUnit,
 } from '@/types';
+
+const LINE_SOURCES = ['factory', 'supplier', 'mixed'] as const;
 
 /** Photos a line can hold (`SavePreformRequest::MAX_LINE_PHOTOS`). */
 export const MAX_LINE_PHOTOS = 8;
@@ -44,6 +48,8 @@ export type LineRow = {
     type: 'catalog' | 'custom';
     model: FurnitureModel | null;
     sale_unit: SaleUnit;
+    /** Who makes it: the factory, a supplier, or both. */
+    source: LineSource;
     item_name: string;
     /** "Other" items only: decides the production order type. */
     category: string;
@@ -189,6 +195,16 @@ export function PreformLineCard({
             </div>
 
             <div className="grid gap-4">
+                <ChoiceField
+                    control={form.control}
+                    name={`${name}.source`}
+                    label={t('fields.made_by')}
+                    options={LINE_SOURCES.map((source) => ({
+                        value: source,
+                        label: t(`preforms.sources.${source}`),
+                    }))}
+                />
+
                 {isCustom ? (
                     <div className="grid gap-4 sm:grid-cols-2">
                         <TextField

@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
+use App\Support\LineDestinations;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -26,6 +27,12 @@ class PreformLineResource extends JsonResource
             'furniture_model_id' => $this->furniture_model_id,
             'item_name' => $this->item_name,
             'category' => $this->category,
+            'source' => $this->source->value,
+            // Showroom only: names the suppliers the line was ordered from.
+            'destinations' => $this->when(
+                $this->resource->relationLoaded('productionOrders') && $this->resource->relationLoaded('supplierOrderLines'),
+                fn () => LineDestinations::of($this->resource),
+            ),
             'sale_unit' => $this->sale_unit?->value,
             'color' => $this->color,
             'notes' => $this->notes,

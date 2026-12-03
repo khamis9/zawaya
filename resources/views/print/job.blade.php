@@ -33,6 +33,11 @@
                     {{ $withPhotos ? __('print.without_photos') : __('print.with_photos') }}
                 </a>
             @endif
+            @if ($pricesOption ?? false)
+                <a href="{{ request()->fullUrlWithQuery(['prices' => $withPrices ? null : '1']) }}">
+                    {{ $withPrices ? __('print.hide_prices') : __('print.show_prices') }}
+                </a>
+            @endif
             @if ($amountsOption)
                 <a href="{{ request()->fullUrlWithQuery(['amounts' => $withAmounts ? '0' : null]) }}">
                     {{ $withAmounts ? __('print.hide_amounts') : __('print.show_amounts') }}

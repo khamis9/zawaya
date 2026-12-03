@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\LineSource;
 use App\Models\ProductionOrder;
 use App\Support\LineScope;
 use App\Support\Phone;
@@ -22,6 +23,10 @@ class ProductionOrderResource extends FactoryProductionOrderResource
         return [
             ...parent::toArray($request),
             'editable' => $this->isEditable(),
+            // Who makes the preform line, and a reminder before a part ordered
+            // from a supplier is sent to the factory too. Showroom only.
+            'line_source' => $this->whenLoaded('line', fn () => $this->line?->source->value),
+            'mixed_line_reminder' => $this->whenLoaded('line', fn () => $this->line?->source === LineSource::Mixed && $this->sent_at === null && $this->cancelled_at === null),
             // For the showroom only: the factory resource never carries it.
             'review' => $this->needsReview() ? [
                 'flagged_at' => $this->review_flagged_at?->toIso8601String(),

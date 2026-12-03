@@ -6,6 +6,7 @@ use App\Enums\PermissionName;
 use App\Http\Requests\SaveSupplierRequest;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\SupplierAccountResource;
+use App\Http\Resources\SupplierItemResource;
 use App\Http\Resources\SupplierResource;
 use App\Models\Supplier;
 use App\Support\ActivityHistory;
@@ -73,6 +74,10 @@ class SupplierController extends Controller
             'supplier' => fn () => new SupplierResource($supplier->load(['area', 'creator'])),
             // Orders, payments and the ledger (with prices): supplier_orders.view only.
             'account' => fn () => $seesOrders ? new SupplierAccountResource(SupplierLedger::for($supplier)) : null,
+            // Their catalog, active first; null for people without supplier_items.view.
+            'items' => fn () => $user?->can(PermissionName::SupplierItemsView->value)
+                ? SupplierItemResource::collection($supplier->items()->with(['supplier', 'media'])->orderByRaw('archived_at is not null')->orderBy('search_name')->get())
+                : null,
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSupplier($supplier, $seesOrders))),
         ]);
     }

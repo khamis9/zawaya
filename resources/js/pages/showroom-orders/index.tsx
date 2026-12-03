@@ -102,9 +102,10 @@ export default function ShowroomOrdersIndex({
                     id: 'details',
                     header: t('fields.details'),
                     enableSorting: false,
-                    cell: ({ getValue }) => (
+                    cell: ({ row, getValue }) => (
                         <LineSummaryList
                             lines={getValue()}
+                            destinations={row.original.destinations}
                             className="min-w-56"
                         />
                     ),

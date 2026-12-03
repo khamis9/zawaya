@@ -26,6 +26,7 @@ use App\Models\Preform;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Support\ActivityHistory;
+use App\Support\SupplierPrefill;
 use App\Support\TableQuery;
 use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
@@ -152,7 +153,8 @@ class PreformController extends Controller
                 'canceller',
                 // Paid, remaining and held read these once instead of three queries.
                 'payments',
-                'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media', 'media']),
+                // Where each line went (the factory, suppliers) comes from the orders.
+                'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'furnitureModel.media', 'media', 'productionOrders', 'supplierOrderLines.order.supplier']),
             ])),
             // Without customer accounts: the first payment only (the paid and
             // remaining totals come with the preform).
@@ -171,6 +173,10 @@ class PreformController extends Controller
             'supplier_orders' => Inertia::defer(fn () => PreformSupplierOrderResource::collection(
                 $preform->supplierOrders()->with(['supplier', 'lines'])->orderBy('ordered_on')->orderBy('id')->get(),
             )),
+            // What the lines offer a new supplier order (never their internal notes).
+            'supplier_prefill' => Inertia::defer(fn () => $user?->can(PermissionName::SupplierOrdersCreate->value) && $preform->isEditable()
+                ? SupplierPrefill::for(Preform::query()->with(['lines.pieces', 'lines.media', 'lines.supplierOrderLines.order'])->findOrFail($preform->id))
+                : []),
             // After-sales requests for this sale.
             'maintenance' => Inertia::defer(fn () => $user?->can(PermissionName::MaintenanceView->value)
                 ? MaintenanceRequestResource::collection($preform->maintenanceRequests()->with(['customer.area', 'preform', 'media'])->latest('requested_on')->latest('id')->get())

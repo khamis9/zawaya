@@ -11,6 +11,7 @@ use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\StockItem;
 use App\Models\Supplier;
+use App\Models\SupplierItem;
 use App\Models\SupplierOrder;
 use App\Models\SupplierPayment;
 use App\Models\User;
@@ -55,6 +56,7 @@ function ownedRecord(string $table): int
         'payments' => Payment::factory()->create()->id,
         'production_orders' => ProductionOrder::factory()->create()->id,
         'supplier_orders' => SupplierOrder::factory()->create()->id,
+        'supplier_items' => SupplierItem::factory()->create()->id,
         'supplier_payments' => SupplierPayment::factory()->create()->id,
         'stock_items' => StockItem::factory()->create()->id,
         'maintenance_requests' => MaintenanceRequest::factory()->create()->id,

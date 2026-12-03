@@ -14,6 +14,7 @@ const moduleTitles: Record<PermissionModule, TranslationKey> = {
     deliveries: 'modules.deliveries.title',
     warehouse: 'modules.warehouse.title',
     supplier_orders: 'modules.supplier_orders.title',
+    supplier_items: 'modules.supplier_items.title',
     maintenance: 'modules.maintenance.title',
     customer_accounts: 'modules.customer_accounts.title',
     models: 'modules.models.title',

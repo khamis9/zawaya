@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/page-header';
 import { PrintMenu } from '@/components/print-menu';
 import { SupplierOrderSheet } from '@/components/supplier-orders/supplier-order-sheet';
 import { SupplierOrderStatusBadge } from '@/components/supplier-orders/supplier-order-status-badge';
+import { SentBadge } from '@/components/supplier-orders/sent-badge';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
@@ -140,9 +141,14 @@ export default function SupplierOrdersIndex({
                 column.accessor('status', {
                     header: t('fields.status'),
                     cell: ({ row }) => (
-                        <SupplierOrderStatusBadge
-                            status={row.original.status}
-                        />
+                        <span className="flex flex-wrap items-center gap-1">
+                            <SupplierOrderStatusBadge
+                                status={row.original.status}
+                            />
+                            {row.original.status !== 'cancelled' && (
+                                <SentBadge sentOn={row.original.sent_at} />
+                            )}
+                        </span>
                     ),
                 }),
             ]),
@@ -150,6 +156,17 @@ export default function SupplierOrdersIndex({
     );
 
     const filters: ServerTableFilter[] = [
+        {
+            key: 'sent',
+            label: t('supplier_orders.sending'),
+            options: [
+                { value: 'sent', label: t('destinations.state.sent') },
+                {
+                    value: 'not_sent',
+                    label: t('supplier_orders.not_sent_yet'),
+                },
+            ],
+        },
         {
             key: 'status',
             label: t('fields.status'),

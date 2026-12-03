@@ -5,6 +5,7 @@ namespace App\Http\Requests;
 use App\Actions\Preforms\PreformDraft;
 use App\Actions\Preforms\PreparePreform;
 use App\Enums\DiscountType;
+use App\Enums\LineSource;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionName;
 use App\Enums\SaleUnit;
@@ -75,6 +76,7 @@ class SavePreformRequest extends FormRequest
             'lines.*.sale_unit' => ['required_if:lines.*.type,catalog', 'nullable', Rule::enum(SaleUnit::class)],
             'lines.*.item_name' => ['required_if:lines.*.type,custom', 'nullable', 'string', 'max:200'],
             'lines.*.category' => ['nullable', app(CatalogLists::class)->categoryRule($preform?->lines()->pluck('category')->all() ?? [])],
+            'lines.*.source' => ['nullable', Rule::enum(LineSource::class)],
             'lines.*.color' => ['nullable', 'string', 'max:120'],
             'lines.*.notes' => ['nullable', 'string', 'max:2000'],
             'lines.*.remarks' => ['nullable', 'string', 'max:2000'],
@@ -115,6 +117,7 @@ class SavePreformRequest extends FormRequest
             'lines.*.sale_unit' => __('preforms.sold_as'),
             'lines.*.item_name' => __('fields.item_name'),
             'lines.*.category' => __('fields.category'),
+            'lines.*.source' => __('fields.made_by'),
             'lines.*.color' => __('fields.color'),
             'lines.*.notes' => __('fields.details'),
             'lines.*.remarks' => __('fields.notes'),

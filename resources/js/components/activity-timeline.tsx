@@ -59,6 +59,7 @@ import type {
     ActivitySubjectType,
     CustomerType,
     DisplayStatus,
+    LineSource,
     PaymentMethod,
     PreformStatus,
 } from '@/types';
@@ -91,6 +92,8 @@ const eventKeys: Record<string, TranslationKey> = {
     moved_to_warehouse: 'activity.events.moved_to_warehouse',
     moved_from_showroom: 'activity.events.moved_from_showroom',
     returned_to_showroom: 'activity.events.returned_to_showroom',
+    sent_to_supplier: 'activity.events.sent_to_supplier',
+    sending_undone: 'activity.events.sending_undone',
     generated: 'activity.events.generated',
     regenerated: 'activity.events.regenerated',
     impersonation_started: 'activity.events.impersonation_started',
@@ -128,6 +131,8 @@ const eventIcons: Record<string, LucideIcon> = {
     moved_to_warehouse: Warehouse,
     moved_from_showroom: Warehouse,
     returned_to_showroom: UndoIcon,
+    sent_to_supplier: Send,
+    sending_undone: UndoIcon,
     generated: CalendarRange,
     regenerated: CalendarRange,
     impersonation_started: LogIn,
@@ -140,6 +145,7 @@ const eventIcons: Record<string, LucideIcon> = {
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     customer: 'activity.subjects.customer',
     supplier: 'activity.subjects.supplier',
+    supplier_item: 'activity.subjects.supplier_item',
     user: 'activity.subjects.user',
     role: 'activity.subjects.role',
     area: 'activity.subjects.area',
@@ -195,6 +201,9 @@ const fieldLabels: Record<string, TranslationKey> = {
     piece_retail_price: 'fields.retail_price',
     piece_wholesale_price: 'fields.wholesale_price',
     piece_cost_price: 'fields.cost_price',
+    buy_price: 'fields.buy_price',
+    wholesale_price: 'fields.wholesale_price',
+    retail_price: 'fields.retail_price',
     customer_id: 'fields.customer',
     seller_id: 'fields.seller',
     order_date: 'fields.order_date',
@@ -227,6 +236,8 @@ const fieldLabels: Record<string, TranslationKey> = {
     line_remarks: 'fields.notes',
     line_line_total: 'fields.line_total',
     line_images: 'fields.images',
+    line_source: 'fields.made_by',
+    line_details: 'fields.details',
     supplier_id: 'fields.supplier',
     preform_id: 'fields.preform',
     ordered_on: 'fields.order_date',
@@ -376,6 +387,8 @@ function presentValue(
                     ? 'preforms.discount_percent'
                     : 'preforms.discount_amount',
             );
+        case 'line_source':
+            return t(`preforms.sources.${value as LineSource}`);
         case 'line_sale_unit':
             return t(
                 value === 'set'

@@ -3,6 +3,8 @@
 namespace App\Http\Resources;
 
 use App\Models\Preform;
+use App\Models\PreformLine;
+use App\Support\LineDestinations;
 use App\Support\LineSummary;
 use App\Support\Phone;
 use Illuminate\Http\Request;
@@ -31,6 +33,8 @@ class ShowroomOrderResource extends JsonResource
             'order_date' => $this->order_date->toDateString(),
             'delivery_date' => $this->delivery_date->toDateString(),
             'lines' => LineSummary::all($this->lines),
+            // Where each line went, indexed like `lines`: the factory and/or suppliers.
+            'destinations' => $this->lines->map(fn (PreformLine $line): array => LineDestinations::of($line))->values()->all(),
         ];
     }
 }

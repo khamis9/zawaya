@@ -38,6 +38,8 @@ enum RoleName: string
                 PermissionName::MaintenanceView,
                 PermissionName::MaintenanceCreate,
                 PermissionName::ModelsView,
+                // Prices follow models.view; the buy price needs costs.
+                PermissionName::SupplierItemsView,
                 PermissionName::ShowroomDisplayView,
                 PermissionName::ShowroomDisplayCreate,
                 PermissionName::ShowroomDisplayUpdate,
@@ -53,6 +55,9 @@ enum RoleName: string
                 PermissionName::SupplierOrdersView,
                 PermissionName::SupplierOrdersCreate,
                 PermissionName::SupplierOrdersUpdate,
+                PermissionName::SupplierItemsView,
+                PermissionName::SupplierItemsCreate,
+                PermissionName::SupplierItemsUpdate,
                 PermissionName::CustomerAccountsView,
                 PermissionName::CustomerAccountsCreate,
                 PermissionName::CustomerAccountsUpdate,

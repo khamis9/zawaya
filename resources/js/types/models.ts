@@ -77,6 +77,43 @@ export type ManagedSize = ManagedCatalogEntry & { has_side: boolean };
 
 export type SaleUnit = 'set' | 'pieces';
 
+export type LineSource = 'factory' | 'supplier' | 'mixed';
+
+/** Where a preform line went (`LineDestinations`). */
+export type LineDestination = {
+    kind: 'factory' | 'supplier';
+    order_id: number | null;
+    supplier: string | null;
+    state: 'missing' | 'draft' | 'not_sent' | 'sent' | 'arrived' | 'delivered';
+    sent_on: string | null;
+};
+
+/** What a preform line offers a new supplier order (`SupplierPrefill`). */
+export type SupplierPrefillLine = {
+    preform_line_id: number;
+    name: string;
+    quantity: number;
+    details: string;
+    source: LineSource;
+    ordered: boolean;
+    photos: number;
+};
+
+export type SupplierItem = {
+    id: number;
+    supplier_id: number;
+    supplier?: { id: number; name: string };
+    name: string;
+    category: string | null;
+    description: string | null;
+    /** Absent for people who may not see it. */
+    buy_price?: string | null;
+    wholesale_price?: string | null;
+    retail_price?: string | null;
+    archived_at: string | null;
+    images?: ImageValue[];
+};
+
 export type DisplayStatus = 'on_display' | 'sold' | 'removed';
 
 /**
@@ -190,6 +227,9 @@ export type PreformLine = {
     item_name: string;
     category: ProductCategory | null;
     sale_unit: SaleUnit | null;
+    source: LineSource;
+    /** Only on the preform page. */
+    destinations?: LineDestination[];
     color: string | null;
     notes: string | null;
     remarks: string | null;
@@ -407,6 +447,9 @@ export type ProductionOrder = FactoryProductionOrder & {
     warehouse_delivered_by?: string | null;
     preform_id: number;
     preform_line_id: number | null;
+    /** Showroom only. */
+    line_source?: LineSource | null;
+    mixed_line_reminder?: boolean;
     customer_id: number;
     customer_phone: PhoneValue | null;
     sent_by?: Reference | null;
@@ -512,6 +555,7 @@ export type ActivityChange = {
 export type ActivitySubjectType =
     | 'customer'
     | 'supplier'
+    | 'supplier_item'
     | 'user'
     | 'role'
     | 'area'
@@ -627,6 +671,8 @@ export type ShowroomOrder = {
     /** yyyy-MM-dd */
     delivery_date: string;
     lines: LineSummary[];
+    /** Where each line went, indexed like `lines`. */
+    destinations: LineDestination[][];
 };
 
 /** One delivery on the schedule. `remaining` is absent without preforms.view. */
@@ -661,9 +707,15 @@ export type SupplierPaymentMethod = 'cash' | 'whish' | 'other';
 export type SupplierOrderLine = {
     id: number;
     description: string;
+    details: string | null;
     quantity: number;
-    unit_price: string;
+    /** Unknown until entered. */
+    unit_price: string | null;
     line_total: string;
+    preform_line_id: number | null;
+    supplier_item_id: number | null;
+    supplier_item: Reference | null;
+    images: ImageValue[];
 };
 
 /** An order placed with an outside supplier, with its prices. */
@@ -687,6 +739,10 @@ export type SupplierOrder = {
     notes: string | null;
     total: string;
     status: SupplierOrderStatus;
+    /** Null: not sent to the supplier yet. */
+    sent_at: string | null;
+    sent_by?: Reference | null;
+    updated_after_sending_at: string | null;
     cancelled_at: string | null;
     cancel_reason: string | null;
     lines?: SupplierOrderLine[];
@@ -714,6 +770,8 @@ export type PreformSupplierOrder = {
     expected_on: string | null;
     received_on: string | null;
     warehouse_state: WarehouseState;
+    /** yyyy-MM-dd when sent to the supplier. */
+    sent_on: string | null;
     items: string[];
 };
 

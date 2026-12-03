@@ -10,13 +10,17 @@ use App\Http\Requests\ReceiveSupplierOrderRequest;
 use App\Http\Requests\SaveSupplierOrderRequest;
 use App\Http\Resources\ActivityResource;
 use App\Http\Resources\SupplierOrderResource;
+use App\Models\Preform;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
 use App\Models\User;
 use App\Support\ActivityHistory;
 use App\Support\Notifier;
 use App\Support\SupplierOrderLog;
+use App\Support\SupplierOrderWhatsApp;
+use App\Support\SupplierPrefill;
 use App\Support\Toast;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -46,10 +50,11 @@ class SupplierOrderController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $order->load(['supplier', 'customer', 'preform', 'lines', 'creator']);
+        $order->load(['supplier', 'customer', 'preform', 'lines.media', 'lines.supplierItem', 'creator', 'sender']);
 
         return Inertia::render('supplier-orders/show', [
             'order' => new SupplierOrderResource($order),
+            'whatsapp_url' => fn () => $order->isCancelled() || $order->trashed() ? null : SupplierOrderWhatsApp::url($order),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($order, $user))),
         ]);
     }
@@ -114,6 +119,39 @@ class SupplierOrderController extends Controller
         Toast::success('supplier_orders.toasts.cancelled', ['number' => $order->displayNumber()]);
 
         return back();
+    }
+
+    /**
+     * Confirmed by the person who sent it on WhatsApp.
+     */
+    public function sent(Request $request, SupplierOrder $order): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        ChangeSupplierOrderStatus::markSent($order, $user);
+
+        Toast::success('supplier_orders.toasts.sent', ['number' => $order->displayNumber()]);
+
+        return back();
+    }
+
+    public function undoSent(SupplierOrder $order): RedirectResponse
+    {
+        ChangeSupplierOrderStatus::undoSent($order);
+
+        Toast::success('supplier_orders.toasts.sending_undone', ['number' => $order->displayNumber()]);
+
+        return back();
+    }
+
+    /**
+     * The lines of a preform, to start order lines from (the order form's select).
+     */
+    public function preformLines(Preform $preform): JsonResponse
+    {
+        $preform->load(['lines.pieces', 'lines.media', 'lines.supplierOrderLines.order']);
+
+        return response()->json(SupplierPrefill::for($preform));
     }
 
     /**

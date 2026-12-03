@@ -41,6 +41,11 @@ enum PermissionName: string
     case SupplierOrdersUpdate = 'supplier_orders.update';
     case SupplierOrdersDelete = 'supplier_orders.delete';
 
+    case SupplierItemsView = 'supplier_items.view';
+    case SupplierItemsCreate = 'supplier_items.create';
+    case SupplierItemsUpdate = 'supplier_items.update';
+    case SupplierItemsDelete = 'supplier_items.delete';
+
     case MaintenanceView = 'maintenance.view';
     case MaintenanceCreate = 'maintenance.create';
     case MaintenanceUpdate = 'maintenance.update';

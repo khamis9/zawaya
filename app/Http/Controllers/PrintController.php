@@ -13,6 +13,7 @@ use App\Models\ProductCategory;
 use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
+use App\Models\SupplierOrder;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\WarehouseEntry;
@@ -246,6 +247,25 @@ class PrintController extends Controller
     }
 
     /**
+     * The order as sent to the supplier: our letterhead, their name, the items
+     * with details and photos. Nothing about the customer, and no prices unless
+     * asked for (`?prices=1`).
+     */
+    public function supplierOrder(Request $request, SupplierOrder $order): View|Response
+    {
+        $order->load(['supplier', 'lines.media']);
+
+        return $this->job(__('print.supplier_order_title').' '.$order->displayNumber(), [
+            new PrintSheet('print.supplier-order', [
+                'order' => $order,
+                'prices' => $request->query('prices') === '1',
+                'photos' => $this->withPhotos($request),
+                'business' => $this->businessDetails(),
+            ]),
+        ], photosOption: true, pricesOption: true, filename: 'supplier-order-'.$order->id);
+    }
+
+    /**
      * What we owe a supplier, with the ledger and its running balance.
      */
     public function supplierStatement(Supplier $supplier): View|Response
@@ -382,7 +402,7 @@ class PrintController extends Controller
      * @param  string  $filename  The PDF's name without the extension.
      * @param  'a4'|'a5'  $paper  A5 is always portrait (receipts).
      */
-    private function job(string $title, array $sheets, string $filename, bool $photosOption = false, string $orientation = 'portrait', bool $amountsOption = false, string $paper = 'a4'): View|Response
+    private function job(string $title, array $sheets, string $filename, bool $photosOption = false, string $orientation = 'portrait', bool $amountsOption = false, string $paper = 'a4', bool $pricesOption = false): View|Response
     {
         if (request()->query('format') === 'pdf') {
             return $this->pdf(request(), $filename);
@@ -395,6 +415,8 @@ class PrintController extends Controller
             'withPhotos' => $this->withPhotos(request()),
             'amountsOption' => $amountsOption,
             'withAmounts' => request()->query('amounts') !== '0',
+            'pricesOption' => $pricesOption,
+            'withPrices' => request()->query('prices') === '1',
             'orientation' => $paper === 'a5' ? 'portrait' : $orientation,
             'paper' => $paper,
         ]);

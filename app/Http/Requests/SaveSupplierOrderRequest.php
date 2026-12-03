@@ -3,11 +3,17 @@
 namespace App\Http\Requests;
 
 use App\Actions\SupplierOrders\SaveSupplierOrder;
+use App\Models\PreformLine;
+use App\Models\SupplierItem;
 use App\Models\SupplierOrder;
+use App\Models\SupplierOrderLine;
+use App\Support\PhotoRule;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
  * A supplier order's fields and lines. Only the shape is checked here; the
@@ -15,7 +21,10 @@ use Illuminate\Validation\Validator;
  */
 class SaveSupplierOrderRequest extends FormRequest
 {
-    private const array MONEY = ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'];
+    /** Photos a line can hold. */
+    public const int MAX_LINE_PHOTOS = 8;
+
+    private const array MONEY = ['nullable', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'];
 
     public function authorize(): bool
     {
@@ -42,7 +51,17 @@ class SaveSupplierOrderRequest extends FormRequest
             'lines.*.id' => ['nullable', 'integer'],
             'lines.*.description' => ['required', 'string', 'max:300'],
             'lines.*.quantity' => ['required', 'integer', 'min:1', 'max:99999'],
+            // Unknown until it is entered: the line then counts $0.
             'lines.*.unit_price' => self::MONEY,
+            'lines.*.preform_line_id' => ['nullable', 'integer'],
+            'lines.*.supplier_item_id' => ['nullable', 'integer'],
+            'lines.*.details' => ['nullable', 'string', 'max:2000'],
+            'lines.*.images' => ['nullable', 'array', 'max:'.self::MAX_LINE_PHOTOS],
+            'lines.*.images.*' => [PhotoRule::make()],
+            'lines.*.remove_images' => ['nullable', 'array'],
+            'lines.*.remove_images.*' => ['integer'],
+            // How many photos the browser sent: PHP silently drops files past max_file_uploads.
+            'photo_count' => ['nullable', 'integer', 'min:0'],
         ];
     }
 
@@ -62,7 +81,10 @@ class SaveSupplierOrderRequest extends FormRequest
             'lines' => __('fields.items'),
             'lines.*.description' => __('fields.description'),
             'lines.*.quantity' => __('fields.quantity'),
-            'lines.*.unit_price' => __('fields.unit_price'),
+            'lines.*.unit_price' => __('fields.buy_price'),
+            'lines.*.details' => __('fields.details'),
+            'lines.*.images' => __('fields.images'),
+            'lines.*.images.*' => __('fields.photo'),
         ];
     }
 
@@ -77,19 +99,102 @@ class SaveSupplierOrderRequest extends FormRequest
                     return;
                 }
 
-                $ownIds = $this->order()?->lines()->pluck('id')->all() ?? [];
-
-                foreach ((array) $this->input('lines', []) as $index => $line) {
-                    if (filled($line['id'] ?? null) && ! in_array((int) $line['id'], $ownIds, true)) {
-                        $validator->errors()->add("lines.{$index}.id", __('supplier_orders.errors.invalid_line'));
-                    }
-                }
+                $this->checkLines($validator);
+                $this->checkPhotos($validator);
 
                 if (SaveSupplierOrder::prepare($this->lines())['total'] > SaveSupplierOrder::MAX_CENTS) {
                     $validator->errors()->add('lines', __('supplier_orders.errors.total_too_large'));
                 }
             },
         ];
+    }
+
+    /**
+     * Line ids belong to this order, preform lines to its preform and catalog
+     * items to its supplier (an archived item only where the order already has it).
+     */
+    private function checkLines(Validator $validator): void
+    {
+        $order = $this->order();
+        $saved = $order === null ? collect() : $order->lines()->get()->keyBy('id');
+        $preformId = filled($this->input('preform_id')) ? $this->integer('preform_id') : null;
+        $preformLines = $preformId === null ? [] : PreformLine::query()->where('preform_id', $preformId)->pluck('id')->all();
+        $items = SupplierItem::query()
+            ->where('supplier_id', $this->integer('supplier_id'))
+            ->get()
+            ->keyBy('id');
+
+        foreach ((array) $this->input('lines', []) as $index => $line) {
+            if (filled($line['id'] ?? null) && ! $saved->has((int) $line['id'])) {
+                $validator->errors()->add("lines.{$index}.id", __('supplier_orders.errors.invalid_line'));
+            }
+
+            if (filled($line['preform_line_id'] ?? null) && ! in_array((int) $line['preform_line_id'], $preformLines, true)) {
+                $validator->errors()->add("lines.{$index}.preform_line_id", __('supplier_orders.errors.invalid_preform_line'));
+            }
+
+            if (filled($line['supplier_item_id'] ?? null)) {
+                /** @var SupplierItem|null $item */
+                $item = $items->get((int) $line['supplier_item_id']);
+                /** @var SupplierOrderLine|null $existing */
+                $existing = filled($line['id'] ?? null) ? $saved->get((int) $line['id']) : null;
+
+                if ($item === null || ($item->isArchived() && $existing?->supplier_item_id !== $item->id)) {
+                    $validator->errors()->add("lines.{$index}.supplier_item_id", __('supplier_orders.errors.invalid_item'));
+                }
+            }
+        }
+    }
+
+    /**
+     * Every photo the browser sent must have arrived, and a line holds at most
+     * MAX_LINE_PHOTOS (saved ones kept plus new ones).
+     */
+    private function checkPhotos(Validator $validator): void
+    {
+        $lines = array_values((array) $this->input('lines', []));
+        $received = array_sum(array_map(fn (int $index): int => count($this->filesOf($index)), array_keys($lines)));
+
+        if ($this->filled('photo_count') && $this->integer('photo_count') !== $received) {
+            $validator->errors()->add('lines', __('preforms.errors.photos_lost'));
+
+            return;
+        }
+
+        $order = $this->order();
+        $saved = $order === null ? collect() : $order->lines()->with('media')->get()->keyBy('id');
+
+        foreach ($lines as $index => $line) {
+            /** @var SupplierOrderLine|null $existing */
+            $existing = is_array($line) && filled($line['id'] ?? null) ? $saved->get((int) $line['id']) : null;
+            $kept = $existing === null ? 0 : $existing->getMedia('images')
+                ->reject(fn (Media $media): bool => in_array($media->id, $this->removalsOf($index), true))
+                ->count();
+
+            if ($kept + count($this->filesOf($index)) > self::MAX_LINE_PHOTOS) {
+                $validator->errors()->add("lines.{$index}.images", __('preforms.errors.too_many_line_photos', ['max' => self::MAX_LINE_PHOTOS]));
+            }
+        }
+    }
+
+    /**
+     * @return list<UploadedFile>
+     */
+    private function filesOf(int $index): array
+    {
+        $files = $this->file("lines.{$index}.images", []);
+
+        return array_values(is_array($files) ? $files : []);
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function removalsOf(int $index): array
+    {
+        $ids = $this->input("lines.{$index}.remove_images", []);
+
+        return array_map(intval(...), array_values(is_array($ids) ? $ids : []));
     }
 
     /**
@@ -111,22 +216,39 @@ class SaveSupplierOrderRequest extends FormRequest
     }
 
     /**
-     * @return list<array{id: int|null, description: string, quantity: int, unit_price: string}>
+     * The lines as SaveSupplierOrder takes them. The link and details keys are
+     * left out when the request didn't send them, so they stay as they are.
+     *
+     * @return list<array{id: int|null, description: string, quantity: int, unit_price: string|null, preform_line_id?: int|null, supplier_item_id?: int|null, details?: string|null, images: list<UploadedFile>, remove_images: list<int>}>
      */
     public function lines(): array
     {
         $lines = [];
 
         /** @var array<int, array<string, mixed>> $input */
-        $input = $this->input('lines', []);
+        $input = array_values((array) $this->input('lines', []));
 
-        foreach ($input as $line) {
-            $lines[] = [
+        foreach ($input as $index => $line) {
+            $prepared = [
                 'id' => filled($line['id'] ?? null) ? (int) $line['id'] : null,
                 'description' => trim((string) ($line['description'] ?? '')),
                 'quantity' => (int) ($line['quantity'] ?? 1),
-                'unit_price' => (string) ($line['unit_price'] ?? '0'),
+                'unit_price' => filled($line['unit_price'] ?? null) ? (string) $line['unit_price'] : null,
+                'images' => $this->filesOf($index),
+                'remove_images' => $this->removalsOf($index),
             ];
+
+            foreach (['preform_line_id', 'supplier_item_id'] as $link) {
+                if (array_key_exists($link, $line)) {
+                    $prepared[$link] = filled($line[$link]) ? (int) $line[$link] : null;
+                }
+            }
+
+            if (array_key_exists('details', $line)) {
+                $prepared['details'] = filled($line['details']) ? trim((string) $line['details']) : null;
+            }
+
+            $lines[] = $prepared;
         }
 
         return $lines;

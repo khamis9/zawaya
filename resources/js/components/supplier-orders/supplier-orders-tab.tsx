@@ -10,6 +10,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { show } from '@/routes/supplier-orders';
 import type { Supplier, SupplierOrder } from '@/types';
 import { SupplierOrderSheet } from './supplier-order-sheet';
+import { SentBadge } from './sent-badge';
 import { SupplierOrderStatusBadge } from './supplier-order-status-badge';
 
 /**
@@ -79,6 +80,9 @@ export function SupplierOrdersTab({
                                 )}
                             </div>
                             <SupplierOrderStatusBadge status={order.status} />
+                            {order.status !== 'cancelled' && (
+                                <SentBadge sentOn={order.sent_at} />
+                            )}
                             <Money
                                 amount={order.total}
                                 className="font-semibold"

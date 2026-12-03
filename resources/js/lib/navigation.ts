@@ -7,6 +7,7 @@ import {
     Factory,
     Handshake,
     LayoutDashboard,
+    Boxes,
     PackageSearch,
     ReceiptText,
     Settings2,
@@ -33,6 +34,7 @@ import { index as preformsIndex } from '@/routes/preforms';
 import { index as productionOrdersIndex } from '@/routes/production-orders';
 import { index as showroomDisplayIndex } from '@/routes/showroom-display';
 import { index as showroomOrdersIndex } from '@/routes/showroom-orders';
+import { index as supplierItemsIndex } from '@/routes/supplier-items';
 import { index as supplierOrdersIndex } from '@/routes/supplier-orders';
 import { index as suppliersIndex } from '@/routes/suppliers';
 import { index as weeklyPlanIndex } from '@/routes/weekly-plan';
@@ -51,6 +53,7 @@ export type ModuleKey =
     | 'showroom_display'
     | 'customers'
     | 'suppliers'
+    | 'supplier_items'
     | 'users'
     | 'settings';
 
@@ -226,6 +229,16 @@ export const modules = {
         phase: 1,
         available: true,
     },
+    supplier_items: {
+        key: 'supplier_items',
+        title: 'modules.supplier_items.title',
+        description: 'modules.supplier_items.description',
+        href: supplierItemsIndex,
+        icon: Boxes,
+        permission: 'supplier_items.view',
+        phase: 2,
+        available: true,
+    },
     users: {
         key: 'users',
         title: 'modules.users.title',
@@ -279,6 +292,7 @@ export const navGroups: NavGroup[] = [
             modules.showroom_display,
             modules.customers,
             modules.suppliers,
+            modules.supplier_items,
         ],
     },
     {

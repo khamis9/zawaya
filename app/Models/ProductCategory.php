@@ -97,6 +97,7 @@ class ProductCategory extends Model
     {
         return DB::table('furniture_models')->where('category', $this->key)->exists()
             || DB::table('preform_lines')->where('category', $this->key)->exists()
+            || DB::table('supplier_items')->where('category', $this->key)->exists()
             || DB::table('suppliers')->whereRaw('categories @> ?::jsonb', [json_encode([$this->key])])->exists();
     }
 }

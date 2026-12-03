@@ -113,6 +113,14 @@ class Supplier extends Model
     }
 
     /**
+     * @return HasMany<SupplierItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(SupplierItem::class);
+    }
+
+    /**
      * @return HasMany<SupplierPayment, $this>
      */
     public function supplierPayments(): HasMany
@@ -121,12 +129,12 @@ class Supplier extends Model
     }
 
     /**
-     * Whether business records (orders, payments) point at this supplier, which
+     * Whether business records (orders, payments, items) point at this supplier, which
      * rules out permanent deletion.
      */
     public function hasLinkedData(): bool
     {
-        return $this->orders()->withTrashed()->exists() || $this->supplierPayments()->exists();
+        return $this->orders()->withTrashed()->exists() || $this->supplierPayments()->exists() || $this->items()->exists();
     }
 
     /**

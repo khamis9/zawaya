@@ -1,6 +1,6 @@
 <?php
 
-use App\Actions\ProductionOrders\CopyLinePhotos;
+use App\Actions\Media\CopyLinePhotos;
 use App\Enums\ProductionOrderType;
 use App\Enums\RoleName;
 use App\Models\Customer;

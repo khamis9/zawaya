@@ -3,6 +3,7 @@
 namespace App\Actions\Preforms;
 
 use App\Enums\DiscountType;
+use App\Enums\LineSource;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\SaleUnit;
@@ -152,6 +153,7 @@ class PreparePreform
         }
 
         $shared = [
+            'source' => filled($line['source'] ?? null) ? LineSource::from((string) $line['source']) : ($existing->source ?? LineSource::Factory),
             'color' => $line['color'] ?? null,
             'notes' => $line['notes'] ?? null,
             'remarks' => $line['remarks'] ?? null,

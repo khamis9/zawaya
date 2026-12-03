@@ -28,6 +28,7 @@ use App\Http\Controllers\ShowroomDisplayController;
 use App\Http\Controllers\ShowroomOrdersController;
 use App\Http\Controllers\StockItemController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierItemController;
 use App\Http\Controllers\SupplierOrderController;
 use App\Http\Controllers\SupplierPaymentController;
 use App\Http\Controllers\WarehouseController;
@@ -128,6 +129,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('warehouse/stock', 'stockList')->permission(PermissionName::WarehouseView)->name('stock-list');
         Route::get('maintenance', 'maintenanceList')->permission(PermissionName::MaintenanceView)->name('maintenance-list');
         Route::get('weekly-plan/{week}', 'weeklyPlan')->can('view-weekly-plan')->name('weekly-plan');
+        Route::get('supplier-orders/{order}', 'supplierOrder')->permission(PermissionName::SupplierOrdersView)->name('supplier-order');
         Route::get('suppliers/{supplier}/statement', 'supplierStatement')->withTrashed()->permission(PermissionName::SupplierOrdersView)->name('supplier-statement');
     });
 
@@ -175,7 +177,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::controller(SupplierOrderController::class)->prefix('supplier-orders')->name('supplier-orders.')->group(function () {
         Route::get('/', 'index')->permission(PermissionName::SupplierOrdersView)->name('index');
         Route::post('/', 'store')->permission(PermissionName::SupplierOrdersCreate)->name('store');
+        Route::get('preforms/{preform}/lines', 'preformLines')->middleware('permission:supplier_orders.create|supplier_orders.update')->name('preform-lines');
         Route::get('{order}', 'show')->withTrashed()->permission(PermissionName::SupplierOrdersView)->name('show');
+        Route::post('{order}/sent', 'sent')->permission(PermissionName::SupplierOrdersUpdate)->name('sent');
+        Route::delete('{order}/sent', 'undoSent')->permission(PermissionName::SupplierOrdersUpdate)->name('sent.undo');
         Route::put('{order}', 'update')->permission(PermissionName::SupplierOrdersUpdate)->name('update');
         Route::post('{order}/received', 'received')->permission(PermissionName::SupplierOrdersUpdate)->name('received');
         Route::post('{order}/reopen', 'reopen')->permission(PermissionName::SupplierOrdersUpdate)->name('reopen');
@@ -255,6 +260,17 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('{customer}', 'destroy')->permission(PermissionName::CustomersDelete)->name('destroy');
         Route::put('{customer}/restore', 'restore')->withTrashed()->permission([PermissionName::CustomersCreate, PermissionName::CustomersDelete])->name('restore');
         Route::delete('{customer}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
+
+    // Suppliers' catalogs. The picker also serves whoever writes supplier orders.
+    Route::controller(SupplierItemController::class)->prefix('supplier-items')->name('supplier-items.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::SupplierItemsView)->name('index');
+        Route::get('search', 'search')->middleware('permission:supplier_items.view|supplier_orders.create|supplier_orders.update')->name('search');
+        Route::post('/', 'store')->permission(PermissionName::SupplierItemsCreate)->name('store');
+        Route::put('{supplier_item}', 'update')->permission(PermissionName::SupplierItemsUpdate)->name('update');
+        Route::delete('{supplier_item}', 'archive')->permission(PermissionName::SupplierItemsDelete)->name('archive');
+        Route::put('{supplier_item}/restore', 'restore')->permission(PermissionName::SupplierItemsDelete)->name('restore');
+        Route::delete('{supplier_item}/purge', 'forceDelete')->role(RoleName::Admin)->name('force-delete');
     });
 
     // Suppliers

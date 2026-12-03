@@ -1,30 +1,52 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { Plus, Trash2 } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Controller, useFieldArray, useWatch } from 'react-hook-form';
 import * as z from 'zod';
 import { CustomerPicker } from '@/components/customers/customer-picker';
 import { DateField } from '@/components/form/date-field';
 import {
     MoneyField,
+    SelectField,
     TextareaField,
     TextField,
 } from '@/components/form/form-fields';
 import { QuantityStepper } from '@/components/form/quantity-stepper';
+import {
+    emptyMultiImageValue,
+    MultiImageField,
+} from '@/components/images/multi-image-field';
+import type { MultiImageValue } from '@/components/images/multi-image-field';
 import { Money } from '@/components/money';
 import { PreformPicker } from '@/components/preforms/preform-picker';
 import { ResourceSheet, ResourceSheetForm } from '@/components/resource-sheet';
+import { SupplierItemPicker } from '@/components/supplier-items/supplier-item-picker';
 import { SupplierPicker } from '@/components/suppliers/supplier-picker';
 import type { SupplierOption } from '@/components/suppliers/supplier-picker';
 import { Button } from '@/components/ui/button';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
 import { formatDate, todayIsoDate } from '@/lib/format';
+import { getJson } from '@/lib/http';
+import { megabytes } from '@/lib/image-compress';
 import { fromCents, toCents } from '@/lib/preforms';
 import { isoDate, moneyString, optionalIsoDate } from '@/lib/zod';
-import { store, update } from '@/routes/supplier-orders';
-import type { Customer, PreformOption, SupplierOrder } from '@/types';
+import { preformLines, store, update } from '@/routes/supplier-orders';
+import type {
+    Customer,
+    PreformOption,
+    SupplierItem,
+    SupplierOrder,
+    SupplierPrefillLine,
+} from '@/types';
+
+/** Photos a line can hold (`SaveSupplierOrderRequest::MAX_LINE_PHOTOS`). */
+const MAX_LINE_PHOTOS = 8;
+
+/** The "no preform line" choice (a select can't hold an empty value). */
+const NO_LINE = 'none';
 
 type SupplierOrderSheetProps = {
     open: boolean;
@@ -35,6 +57,8 @@ type SupplierOrderSheetProps = {
     supplier?: SupplierOption;
     /** Start a new order for this preform. */
     preform?: PreformOption;
+    /** Start with these preform lines on it. */
+    prefillLines?: SupplierPrefillLine[];
 };
 
 /**
@@ -56,30 +80,54 @@ export function SupplierOrderSheet({
 
 type LineRow = {
     id: number | null;
+    preform_line_id: string;
+    item: SupplierItem | null;
+    supplier_item_id: number | null;
     description: string;
+    details: string;
     quantity: number;
     unit_price: string;
+    images: MultiImageValue;
 };
 
 const emptyLine = (): LineRow => ({
     id: null,
+    preform_line_id: NO_LINE,
+    item: null,
+    supplier_item_id: null,
     description: '',
+    details: '',
     quantity: 1,
     unit_price: '',
+    images: emptyMultiImageValue,
+});
+
+const fromPrefill = (line: SupplierPrefillLine): LineRow => ({
+    ...emptyLine(),
+    preform_line_id: String(line.preform_line_id),
+    description: line.name,
+    details: line.details,
+    quantity: line.quantity,
 });
 
 function OrderForm({
     order,
     supplier,
     preform,
+    prefillLines,
     onClose,
 }: Omit<SupplierOrderSheetProps, 'open' | 'onOpenChange'> & {
     onClose: () => void;
 }) {
     const { t } = useTranslation();
+    const { can } = useAuth();
+    const uploads = usePage().props.uploads;
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const [linesError, setLinesError] = useState<string | null>(null);
+    const [preformChoices, setPreformChoices] = useState<SupplierPrefillLine[]>(
+        [],
+    );
 
     const schema = useMemo(
         () =>
@@ -100,11 +148,16 @@ function OrderForm({
                         .array(
                             z.object({
                                 id: z.number().nullable(),
+                                preform_line_id: z.string(),
+                                item: z.custom<SupplierItem | null>(),
+                                supplier_item_id: z.number().nullable(),
                                 description: z.string().trim().min(1).max(300),
+                                details: z.string().trim().max(2000),
                                 quantity: z.number().int().min(1).max(99999),
                                 unit_price: moneyString(t('zod.money'), {
-                                    required: true,
+                                    required: false,
                                 }),
+                                images: z.custom<MultiImageValue>(),
                             }),
                         )
                         .min(1),
@@ -146,12 +199,23 @@ function OrderForm({
             expected_on: order?.expected_on ?? '',
             voucher_number: order?.voucher_number ?? '',
             notes: order?.notes ?? '',
-            lines: order?.lines?.map((line) => ({
-                id: line.id,
-                description: line.description,
-                quantity: line.quantity,
-                unit_price: line.unit_price,
-            })) ?? [emptyLine()],
+            lines:
+                order?.lines?.map((line) => ({
+                    id: line.id,
+                    preform_line_id: line.preform_line_id
+                        ? String(line.preform_line_id)
+                        : NO_LINE,
+                    item: line.supplier_item as SupplierItem | null,
+                    supplier_item_id: line.supplier_item_id,
+                    description: line.description,
+                    details: line.details ?? '',
+                    quantity: line.quantity,
+                    unit_price: line.unit_price ?? '',
+                    images: emptyMultiImageValue,
+                })) ??
+                (prefillLines && prefillLines.length > 0
+                    ? prefillLines.map(fromPrefill)
+                    : [emptyLine()]),
         },
     });
 
@@ -162,6 +226,72 @@ function OrderForm({
         name: 'preform',
     }) as PreformOption | null;
     const orderedOn = useWatch({ control: form.control, name: 'ordered_on' });
+    const chosenSupplier = useWatch({
+        control: form.control,
+        name: 'supplier',
+    }) as SupplierOption | null;
+
+    // The chosen preform's lines, to link order lines to.
+    const preformId = chosenPreform?.id ?? null;
+    useEffect(() => {
+        setPreformChoices([]);
+
+        if (preformId === null) {
+            return;
+        }
+
+        const controller = new AbortController();
+        getJson<SupplierPrefillLine[]>(
+            preformLines.url(preformId),
+            controller.signal,
+        )
+            .then(setPreformChoices)
+            .catch(() => {});
+
+        return () => controller.abort();
+    }, [preformId]);
+
+    const choosePreformLine = (position: number, value: string): void => {
+        const line = preformChoices.find(
+            (choice) => String(choice.preform_line_id) === value,
+        );
+
+        if (!line) {
+            return;
+        }
+
+        const current = form.getValues(`lines.${position}`);
+
+        if (!current.description) {
+            form.setValue(`lines.${position}.description`, line.name);
+            form.setValue(`lines.${position}.quantity`, line.quantity);
+        }
+
+        if (!current.details) {
+            form.setValue(`lines.${position}.details`, line.details);
+        }
+    };
+
+    const chooseItem = (position: number, item: SupplierItem | null): void => {
+        form.setValue(`lines.${position}.item`, item);
+        form.setValue(`lines.${position}.supplier_item_id`, item?.id ?? null);
+
+        if (!item) {
+            return;
+        }
+
+        form.setValue(`lines.${position}.description`, item.name, {
+            shouldValidate: form.formState.isSubmitted,
+        });
+
+        if (item.description && !form.getValues(`lines.${position}.details`)) {
+            form.setValue(`lines.${position}.details`, item.description);
+        }
+
+        if (item.buy_price) {
+            form.setValue(`lines.${position}.unit_price`, item.buy_price);
+        }
+    };
 
     const totalCents = watched.reduce(
         (sum, line) => sum + toCents(line.unit_price) * (line.quantity || 0),
@@ -171,7 +301,29 @@ function OrderForm({
     const submit = form.handleSubmit((data) => {
         setLinesError(null);
 
+        const files = data.lines.flatMap((line) => line.images.files);
+        const bytes = files.reduce((sum, file) => sum + file.size, 0);
+
+        // PHP drops files past max_file_uploads and refuses oversized bodies.
+        if (
+            (uploads.max_file_uploads > 0 &&
+                files.length > uploads.max_file_uploads) ||
+            (uploads.max_post_bytes > 0 && bytes > uploads.max_post_bytes)
+        ) {
+            setLinesError(
+                t('preforms.errors.upload_too_large', {
+                    count: files.length,
+                    size: megabytes(bytes),
+                    max: uploads.max_file_uploads,
+                    limit: megabytes(uploads.max_post_bytes),
+                }),
+            );
+
+            return;
+        }
+
         const payload = {
+            ...(order ? { _method: 'put' } : {}),
             supplier_id: data.supplier?.id,
             // A preform brings its own customer.
             customer_id: data.preform ? null : (data.customer?.id ?? null),
@@ -182,13 +334,23 @@ function OrderForm({
             notes: data.notes || null,
             lines: data.lines.map((line) => ({
                 id: line.id,
+                preform_line_id:
+                    data.preform && line.preform_line_id !== NO_LINE
+                        ? Number(line.preform_line_id)
+                        : null,
+                supplier_item_id: line.supplier_item_id,
                 description: line.description,
+                details: line.details || null,
                 quantity: line.quantity,
-                unit_price: line.unit_price,
+                unit_price: line.unit_price || null,
+                images: line.images.files,
+                remove_images: line.images.remove,
             })),
+            photo_count: files.length,
         };
 
         const options = {
+            forceFormData: true,
             preserveScroll: true,
             preserveState: true,
             onStart: () => setSubmitting(true),
@@ -215,11 +377,12 @@ function OrderForm({
             },
         };
 
-        if (order) {
-            router.put(update.url(order.id), payload, options);
-        } else {
-            router.post(store.url(), payload, options);
-        }
+        // Files need multipart, which PHP only parses on POST (`_method`).
+        router.post(
+            order ? update.url(order.id) : store.url(),
+            payload,
+            options,
+        );
     });
 
     return (
@@ -257,7 +420,23 @@ function OrderForm({
                             <SupplierPicker
                                 id={`${formId}-supplier`}
                                 value={field.value as SupplierOption | null}
-                                onChange={field.onChange}
+                                onChange={(next) => {
+                                    // Catalog items belong to one supplier.
+                                    const previous =
+                                        field.value as SupplierOption | null;
+
+                                    if (next?.id !== previous?.id) {
+                                        form.getValues('lines').forEach(
+                                            (line, position) => {
+                                                if (line.supplier_item_id) {
+                                                    chooseItem(position, null);
+                                                }
+                                            },
+                                        );
+                                    }
+
+                                    field.onChange(next);
+                                }}
                                 onBlur={field.onBlur}
                                 invalid={fieldState.invalid}
                                 required
@@ -359,6 +538,58 @@ function OrderForm({
                                 key={row.id}
                                 className="grid gap-3 rounded-lg border p-3"
                             >
+                                {preformId !== null &&
+                                    preformChoices.length > 0 && (
+                                        <SelectField
+                                            control={form.control}
+                                            name={`lines.${position}.preform_line_id`}
+                                            label={t(
+                                                'supplier_orders.from_preform_line',
+                                            )}
+                                            options={[
+                                                {
+                                                    value: NO_LINE,
+                                                    label: t(
+                                                        'supplier_orders.no_preform_line',
+                                                    ),
+                                                },
+                                                ...preformChoices.map(
+                                                    (choice) => ({
+                                                        value: String(
+                                                            choice.preform_line_id,
+                                                        ),
+                                                        label: `${choice.name} × ${choice.quantity}`,
+                                                    }),
+                                                ),
+                                            ]}
+                                            onValueChange={(value) =>
+                                                choosePreformLine(
+                                                    position,
+                                                    value,
+                                                )
+                                            }
+                                        />
+                                    )}
+                                {(can('supplier_items.view') ||
+                                    can('supplier_orders.create')) && (
+                                    <Field>
+                                        <FieldLabel
+                                            htmlFor={`${formId}-item-${position}`}
+                                        >
+                                            {`${t('fields.supplier_item')} (${t('common.optional')})`}
+                                        </FieldLabel>
+                                        <SupplierItemPicker
+                                            id={`${formId}-item-${position}`}
+                                            value={line?.item ?? null}
+                                            supplierId={
+                                                chosenSupplier?.id ?? null
+                                            }
+                                            onChange={(item) =>
+                                                chooseItem(position, item)
+                                            }
+                                        />
+                                    </Field>
+                                )}
                                 <div className="flex items-end gap-2">
                                     <TextField
                                         control={form.control}
@@ -385,6 +616,13 @@ function OrderForm({
                                         </span>
                                     </Button>
                                 </div>
+                                <TextareaField
+                                    control={form.control}
+                                    name={`lines.${position}.details`}
+                                    label={t('fields.details')}
+                                    dir="auto"
+                                    rows={2}
+                                />
                                 <div className="grid items-end gap-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
                                     <div className="flex items-center justify-between gap-3 sm:flex-col sm:items-start sm:justify-end">
                                         <span className="text-sm text-muted-foreground">
@@ -411,8 +649,7 @@ function OrderForm({
                                     <MoneyField
                                         control={form.control}
                                         name={`lines.${position}.unit_price`}
-                                        label={t('fields.unit_price')}
-                                        required
+                                        label={t('fields.buy_price')}
                                     />
                                     <p className="flex items-baseline justify-between gap-3 text-sm sm:flex-col sm:items-end sm:justify-end sm:pb-2">
                                         <span className="text-muted-foreground">
@@ -424,6 +661,23 @@ function OrderForm({
                                         />
                                     </p>
                                 </div>
+                                <MultiImageField
+                                    control={form.control}
+                                    name={`lines.${position}.images`}
+                                    label={t('fields.images')}
+                                    description={t(
+                                        'supplier_orders.line_photos_hint',
+                                    )}
+                                    current={
+                                        order?.lines?.find(
+                                            (saved) => saved.id === line?.id,
+                                        )?.images ?? []
+                                    }
+                                    alt={
+                                        line?.description || t('fields.images')
+                                    }
+                                    max={MAX_LINE_PHOTOS}
+                                />
                             </div>
                         );
                     })}

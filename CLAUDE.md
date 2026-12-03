@@ -19,7 +19,8 @@ Zawaya (زوايا) is the management system of **Zawaya Home Furniture**, a Leb
 | المعمل | Factory | Where furniture is made. |
 | كشف تواصي الصالة | Showroom orders log | Running log of orders taken at the showroom. |
 | جدول التوصيل | Delivery schedule | One delivery team; the schedule is editable. |
-| طلبيات الموردين | Supplier orders | Date, items, price, and what we still owe the supplier. |
+| طلبيات الموردين | Supplier orders | Date, items, price, and what we still owe the supplier. Sent to the supplier on WhatsApp with a PDF. |
+| أصناف الموردين | Supplier items | Each supplier's catalog: what they sell us, with photos and prices. |
 | المستودع | Warehouse | Ready stock + customer orders waiting for delivery. |
 | الصيانة | Maintenance | After-sales requests, linked to the original order, no cost. |
 | حسابات الزبائن | Customer accounts | Ledger per customer with manual instalments (admin/accounting only). |
@@ -46,16 +47,18 @@ app/Actions/Catalog/       SaveFurnitureModel, SaveShowroomDisplayItem (pieces s
                            (sold to a customer / moved to the warehouse / back on display), MoveDisplayItemToWarehouse,
                            ReturnStockToShowroom
 app/Actions/Media/         SyncPhoto (single photo), SyncImages (several photos), conversions generated right away,
+                           CopyLinePhotos (a preform line's or catalog item's photos onto an order),
                            StripPhotoMetadata (re-encodes uploads: no EXIF/GPS in the public original)
 app/Actions/Preforms/      PreparePreform (prices + totals), SavePreform, TakePreformNumber, ChangePreformStatus,
                            CancelPreform, RestoreCancelledPreform, MoveRecordsToCustomer
 app/Actions/ProductionOrders/ SaveProductionOrder, GenerateProductionOrders
+app/Actions/SupplierItems/ SaveSupplierItem
 app/Actions/Deliveries/    RescheduleDelivery (last, or at a place for Undo), ReorderDeliveries, SaveDeliveryNote
                            (postpone reuses ChangePreformStatus; mark delivered goes through DeliverPreform)
 app/Actions/Payments/      RecordPayment, VoidPayment, RefundPayment, TransferPayment, DeliverPreform (delivered +
                            amount collected in one transaction)
 app/Actions/SupplierOrders/ SaveSupplierOrder (lines + totals in cents, locks the supplier), ChangeSupplierOrderStatus
-                           (receive, undo receipt, cancel, delete, restore)
+                           (receive, undo receipt, sent, undo sent, cancel, delete, restore)
 app/Actions/SupplierPayments/ RecordSupplierPayment (balance limit under lock, advance flag), VoidSupplierPayment
 app/Actions/Warehouse/     ChangeWarehouseState (arrive, deliver, deliver directly, undo per order), SaveStockItem (item + pieces + photos), ChangeStockStatus
 app/Actions/Maintenance/   SaveMaintenanceRequest (photos, auto open/scheduled), ChangeMaintenanceStatus
@@ -67,7 +70,8 @@ app/Actions/               TakeDocumentNumber (gapless counters: preforms, recei
 app/Concerns/              SearchesByNameAndPhone, HasImageConversions (thumb/medium WebP), HasPhoto (single photo),
                            HasImages (several photos)
 app/Enums/                 Locale, RoleName (role → default permissions), PermissionName, CustomerType, PieceSide (left | right),
-                           SaleUnit (set | pieces), DisplayStatus, PreformStatus, DiscountType,
+                           SaleUnit (set | pieces), LineSource (factory | supplier | mixed), DisplayStatus,
+                           PreformStatus, DiscountType,
                            PaymentMethod, PaymentKind, ProductionOrderType, ProductionOrderStatus,
                            SupplierOrderStatus (ordered | received | cancelled), SupplierPaymentMethod,
                            StockStatus (in_stock | sold | removed),
@@ -82,7 +86,7 @@ app/Http/Middleware/       HandleLocale (sets locale + <html dir>), HandleInerti
 app/Http/Controllers/      CustomerController, SupplierController, AreaController, FurnitureModelController,
                            ShowroomDisplayController, PreformController, PreformCancellationController,
                            ProductionOrderController, CustomerAccountController, PaymentController,
-                           SupplierOrderController, SupplierPaymentController,
+                           SupplierOrderController, SupplierPaymentController, SupplierItemController,
                            WarehouseController (receipts), StockItemController (ready stock), MaintenanceController,
                            DashboardController, LocaleController, NotificationController (bell + list),
                            WeeklyPlanController, Admin/{User,Role,Settings,Impersonation}Controller,
@@ -103,7 +107,9 @@ app/Support/               CatalogLists (the managed categories and sizes: names
                            WarehouseOrderLog (form 07's table, one row per order, + the dashboard count), WarehouseStates (a preform's progress, SQL and PHP), StockLog (goods list + totals),
                            MaintenanceLog (form 06's table + the dashboard count), Notifier (who hears about
                            what), NotificationRecipients (by permission, never the actor), NotificationText (key +
-                           params → text), WeeklyPlanBuilder (the snapshot), WeeklyPlanView (what one viewer sees)
+                           params → text), WeeklyPlanBuilder (the snapshot), WeeklyPlanView (what one viewer sees),
+                           LineDestinations (where a preform line went), SupplierPrefill (a preform's lines as
+                           supplier order lines), SupplierOrderWhatsApp (the wa.me link and message)
 config/webpush.php         VAPID keys (VAPID_* env vars) for Web Push
 config/zawaya.php          First admin credentials (ADMIN_* env vars), demo password (DEMO_PASSWORD), PDF rendering
                            (BROWSERSHOT_* env vars)
@@ -129,7 +135,8 @@ resources/js/
                            showroom-display/ (DisplayItemSheet, DisplayItemCard, status dialog),
                            preforms/ (PreformLineCard, status + cancel dialogs, RemainingAmount, PreformPicker),
                            production-orders/ (ProductionOrderSheet, status badge), suppliers/ (SupplierSheet,
-                           SupplierPicker), users/, areas/,
+                           SupplierPicker), supplier-items/ (SupplierItemSheet/Card/Picker, SupplierItemsTab),
+                           users/, areas/,
                            supplier-orders/ (SupplierOrderSheet, status badge, receive + cancel dialogs,
                            SupplierAccountView, payment dialogs, SupplierOrdersTab, PreformSupplierOrders),
                            customer-accounts/ (AccountView, PaymentsList, payment dialogs, CollectedFields),
@@ -277,12 +284,26 @@ Users, customers and suppliers set the patterns every later module follows.
     - *Quantity, pieces or how it is sold changed:* the order is **kept** (the factory keeps working from it) and flagged for review (`FlagOrdersForReview`, drafts too). The first change stores `review_baseline` (the line as the order was last checked: `LineScope::of`) and `review_flagged_at`; the banner shows `LineScope::diff(baseline, line now)` ("Quantity 2 → 3", pieces added, removed or changed), so several edits add up and changing something back clears the flag. Price, colour and notes don't count.
     - *The showroom answers by saving the order* (`SaveProductionOrder` clears the flag). If that save really changes the order, the existing "Updated after sending" flag tells the factory to re-check it. The banner (`ProductionOrderReviewBanner`, with an "Update order" shortcut) and the "Needs review" badge are showroom-only: `review` is in `ProductionOrderResource`, never in `FactoryProductionOrderResource`.
     - Cancelling the preform marks its orders `cancelled_with_preform`, so restoring it brings back only those, not ones cancelled earlier for a removed line.
-  - "Create production orders" makes one prefilled draft per line without an order (a full set takes the model's pieces × line quantity; a custom living room gets one named row). "+ Add production order" adds an unlinked one by hand.
-  - **Line photos reach the order** as copies on the order's `images` (`CopyLinePhotos`, each copy tagged `preform_line_media_id`), so the factory view and every print layout show them. Generating copies them all; a later change on the line is applied as a delta to the line's **draft** orders (a copy the showroom removed never returns, its own photos stay). A **sent** order is left alone and flagged for review instead: `LineScope` includes the line's photo ids (`photos_added` / `photos_removed` in the banner; drafts compare without them). No backfill for older orders.
+  - "Create production orders" makes one prefilled draft per line without an order that the factory makes (`source` factory or mixed, see Made by and supplier sourcing) (a full set takes the model's pieces × line quantity; a custom living room gets one named row). "+ Add production order" adds an unlinked one by hand.
+  - **Line photos reach the order** as copies on the order's `images` (`App\Actions\Media\CopyLinePhotos`, each copy tagged `preform_line_media_id`), so the factory view and every print layout show them. Generating copies them all; a later change on the line is applied as a delta to the line's **draft** orders (a copy the showroom removed never returns, its own photos stay). A **sent** order is left alone and flagged for review instead: `LineScope` includes the line's photo ids (`photos_added` / `photos_removed` in the banner; drafts compare without them). No backfill for older orders.
   - Sending records `sent_at`/`sent_by` and is logged. A real change to a sent order sets `updated_after_sending_at` ("Updated after sending"); saving unchanged does not.
   - **Seller picker:** only active users with `preforms.create` (`User::sellers()`); a preform keeps its existing seller even if they lost the permission.
   - **Factory rules:** `User::seesFactoryViewOnly()` (the factory role, or anyone without `preforms.view`) gets only orders with `sent_at`, so a cancelled order it received stays visible while a cancelled draft never appears. Those users get `FactoryProductionOrderResource`, a whitelist with no prices, preform ids, payments, phones or activity, and they search by preform number or customer name only. Add to that resource with care: `ProductionOrderResource` extends it for the showroom.
   - Delete is two-step like other modules (`production_orders.delete`, then admin purge).
+- **Made by and supplier sourcing** (`preform_lines.source`, `LineSource`, `LineDestinations`, `SupplierPrefill`):
+  - Every preform line says who makes it: **factory** (the default, so older lines are unchanged), **supplier** or **mixed** (part each). Anyone who writes preforms sets it (sales asks the client when unsure). A request without the key keeps the line's value. It is in the preform's activity.
+  - `GenerateProductionOrders` and the page's "Create production orders" skip supplier lines. A mixed line's production order holds the **whole line**: while it is a draft, the showroom (never the factory) is reminded "Part of this item is ordered from a supplier. Remove those parts before sending to the factory." (`ProductionOrderResource::mixed_line_reminder`, `components/production-orders/mixed-line-reminder.tsx`).
+  - **Changing the source never deletes or cancels anything**: the factory may already be working. The preform line (and the production order page) shows a warning derived on read ("has a production order but is now supplier only", "has a supplier order but is now made by the factory"), and the person cancels the order themselves, with a reason the factory sees.
+  - **One supplier order per supplier.** "Create supplier orders" (preform page, Supplier orders tab, `supplier_orders.create`, so admin and accounting; sales sees status only) opens the supplier order sheet prefilled with the supplier and mixed lines that have none yet. `supplier_order_lines.preform_line_id` links them, so one preform line can be split across several orders and suppliers (a line already ordered is added by hand from the sheet's select).
+  - **Details, never Notes.** The prefill's details are the pieces, the colour and the line's `notes` (labelled "Details"). `remarks` (labelled "Notes") are internal: never copied to a supplier line, its PDF or the WhatsApp text (`SupplierPrefill`; tests guard it).
+  - **Where it shows** (`LineDestinations`, the one definition): each preform line, and the showroom orders log (screen and print), say Factory and/or each supplier with: no order yet, not sent, sent (date), arrived or delivered. The supplier orders list (filter `sent`), the supplier page and the preform's tab show Sent / Not sent. The customer's statement does not mention suppliers: it is handed to the customer and is about money.
+  - **The factory never sees any of it**: no supplier orders, items or names, no `source`, and no supplier line anywhere it can open (`FactoryIsolationTest`; `FactoryProductionOrderResource` gains nothing).
+- **Supplier items** (`supplier_items`, `SupplierItemController`, `SupplierItemResource`, `pages/supplier-items`): what each supplier sells us: name, category (`CatalogLists` key, optional), description, photos (`HasImages`, at most 8), buy, wholesale and retail prices (all optional), `archived_at`. Listed under the catalog nav group and on the supplier page; the list searches item and supplier names.
+  - **Permissions** `supplier_items.*` (admin all; accounting view, create, update; sales view; factory none). These defaults are ours: confirm with the client.
+  - **Prices:** the buy price is sent and taken with `models.view_cost` **or** `supplier_orders.view` (they read it on every order anyway); wholesale and retail with `models.view`. Keys are absent otherwise, input is ignored and stored values kept; `ActivityResource` strips them the same way.
+  - An item never moves to another supplier. Archived items aren't offered (an order line keeps the one it has). "Delete permanently" is admin-only, on archived items never ordered. `Supplier::hasLinkedData()` counts items.
+  - **On a supplier order line** (`SupplierItemPicker`, the chosen supplier's active items): fills the description, details and buy price, and its photos are copied on save. Changing the order's supplier drops the picked items.
+  - Filling a preform "Other item" from a supplier item was proposed and left for later.
 - **Printing** (`PrintController`, `resources/views/print`, `resources/css/print.css`):
   - **Blade, not Inertia.** Print pages have no app shell or React, so they load fast on tablets and render the print language regardless of the user's UI language. Routes live in the `print.` group (`/print/...`) behind `UsePrintLanguage`: `?lang=ar|en`, else the default print language of the system settings (Arabic unless changed).
   - **A job is a list of `PrintSheet`s** (Blade view + data). `print/job.blade.php` renders them in order, each starting a new page. It waits for fonts and images, then calls `window.print()`; its screen-only toolbar (Print, language, photos) is the fallback where a tablet blocks the automatic dialog.
@@ -291,12 +312,12 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Page breaks.** `thead` repeats by itself; rows have `break-inside: avoid`. Keep a block whole with a wrapper using `break-inside: avoid` (never `tfoot`, which repeats on every page). An element with `data-fills-page` and a `data-filler` row stretches to the page bottom when it fits on one page, as the preform does. Cancelled documents get `print.partials.watermark` (needs `print-color-adjust: exact`, or the browser darkens it).
   - **Living-room halves.** `ProductionOrderSheets` pairs living-room orders two per A4 page, keeping their order. An order estimated not to fit in a half (details length, wrapped header, marks, photos, or too many pieces without a size under the size quantities: `SIZE_COLUMN_LINES`) takes a full page rather than being cut off; if the half-page layout changes, re-check `HALF_PAGE_LINES*` against a generated PDF.
   - **Business details** (system settings): preforms, payment receipts and customer and supplier statements include `print.partials.letterhead` and `print.partials.footer-note` with `$business` (`PrintController::businessDetails()`, in the print language). Empty fields print nothing. Field lengths keep the letterhead to a couple of lines; it counts against the page budget below.
-  - **Print options** are query parameters every `PrintMenu` understands: `lang=ar|en` (sent only when chosen; the menu starts on the shared `print.default_language`), `photos=0`, `amounts=0` (delivery sheet), `cancelled=1` (a preform's batch includes cancelled orders; off by default). `PrintMenu` is one joined split button (main action, divider, options arrow) built with logical classes, so it mirrors in RTL; add options through its `photos` / `amounts` / `cancelled` props rather than new controls.
+  - **Print options** are query parameters every `PrintMenu` understands: `lang=ar|en` (sent only when chosen; the menu starts on the shared `print.default_language`), `photos=0`, `amounts=0` (delivery sheet), `prices=1` (the supplier's order), `cancelled=1` (a preform's batch includes cancelled orders; off by default). `PrintMenu` is one joined split button (main action, divider, options arrow) built with logical classes, so it mirrors in RTL; add options through its `photos` / `prices` / `amounts` / `cancelled` props rather than new controls.
   - **Server-side PDF** (`PdfRenderer`, `?format=pdf`): iOS/iPadOS Safari applies its own margins and page breaks to a web page but prints a PDF exactly, and we can't test Safari here, so every print page can also come back as a PDF rendered by headless Chromium. Nothing is laid out twice: the PDF *is* the print page.
   - **Same route, same everything.** Add `?format=pdf` to any `print.*` URL (`&download=1` for an attachment instead of inline). The action runs as usual (permission, 404 when there is nothing to print, the factory's sent-only rule), then `PrintController::job()` returns the PDF instead of the view. Chromium opens the same URL without `format`/`download`, carrying the visitor's session cookie (only that cookie, set for the page's host: `PrintController::rawCookie`, `useCookies`), so it gets exactly what that person would see (no prices for the factory, no amounts without `preforms.view`) and every option (`lang`, `photos`, `amounts`, `cancelled`, `ids[]`, `date`). `@page` (A4 portrait or landscape, 10mm) is honoured through `preferCSSPageSize`. A new printable document needs nothing extra beyond a `filename:` for `job()`.
   - **Host.** Chromium goes to the host the request came in on (`$request->getSchemeAndHttpHost()`), so photos and fonts load from where the visitor got them. That host is always a trusted one (see Trusted hosts): without that check a forged `Host` header sent Chromium, with the cookie, to any address and returned the page as a PDF. `BROWSERSHOT_BASE_URL` overrides it when the server can't reach itself by the public address (container, proxy). The session cookie only ever goes to that host, and the browser options go through a temp file (`writeOptionsToFile`), not the command line, so a failed render never logs the cookie.
   - **Ready flag.** `print/job.blade.php` sets `<html data-ready="1">` once fonts are in and short documents are stretched; `PdfRenderer` waits for it (and for `[data-sheet]`). The automatic `window.print()` is skipped when `navigator.webdriver` is true.
-  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`, `statement-customer-<id>-<date>.pdf`, `receipt-<number>.pdf`, `supplier-orders-log-<date>.pdf`, `statement-supplier-<id>-<date>.pdf`, `warehouse-orders-<date>.pdf`, `warehouse-stock-<date>.pdf`, `maintenance-schedule-<date>.pdf`.
+  - **Filenames:** `preform-16.pdf`, `production-orders-preform-16.pdf`, `preform-16-with-orders.pdf`, `production-order-<id>.pdf`, `production-orders.pdf` (picked), `delivery-sheet-2026-11-10.pdf`, `showroom-orders-log-<date>.pdf`, `showroom-price-list-<date>.pdf`, `statement-customer-<id>-<date>.pdf`, `receipt-<number>.pdf`, `supplier-orders-log-<date>.pdf`, `statement-supplier-<id>-<date>.pdf`, `warehouse-orders-<date>.pdf`, `warehouse-stock-<date>.pdf`, `maintenance-schedule-<date>.pdf`, `supplier-order-<id>.pdf`.
   - **Failure.** The render has a timeout (`BROWSERSHOT_TIMEOUT`, 60 s; PHP's time limit is raised to match, and `memory_limit` to at least `BROWSERSHOT_MEMORY_LIMIT`). Any failure is reported and answered with `print/pdf-failed.blade.php` (500, translated into the print language, with a button to the same document's print page).
   - **PrintMenu.** *Download PDF* (a submenu when the menu has several actions). On iOS/iPadOS (`useIsIos()`: iPhone/iPod/iPad user agents, or a touch "Mac" for iPadOS 13+) every print action opens the PDF instead of the print page; everywhere else they keep opening the print page. The first render is always non-iOS (SSR); the real answer arrives after hydration.
   - **Needs a server that answers two requests at once** (Chromium requests the page and its assets while the first request is still waiting): Herd, or nginx/Apache with PHP-FPM. PHP's built-in server (`php artisan serve`) on Windows has one worker and times out. To check PDFs there, run a second `php artisan serve --port=8001` and call it with the header `Host: localhost:8000`, so the first server answers Chromium.
@@ -337,7 +358,12 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Receipts:** `receipt_number` from the `receipts` counter (`TakeDocumentNumber`), given in `Payment::saving` to money that changed hands (received or refunded, amount > 0). Transfers and $0 rows have none.
   - **Prints:** statement (`print.customer-statement`, A4) and receipt (`print.payment-receipt`, **A5**: `job(..., paper: 'a5')` sets `@page A5`, viewport 559 and `.sheet-a5`; keep it under 171mm).
 - **Supplier orders and balances** (`SupplierOrderController`, `SupplierPaymentController`, `app/Actions/SupplierOrders`, `app/Actions/SupplierPayments`, `SupplierBalances`, `SupplierLedger`, `SupplierOrderLog`, `pages/supplier-orders`, `components/supplier-orders`). Goods ordered from outside suppliers, often for a customer. Permissions are the existing `supplier_orders.*` (accounting and admin); paying and voiding use `supplier_orders.update`; there is no new permission.
-  - **Order** (`supplier_orders`, `supplier_order_lines`): supplier (active ones only for a new order), optional customer and/or preform (a preform brings its own customer), order date, expected receipt date, voucher number (رقم البون), notes, lines (description, integer quantity, unit price) and a `total`. Every figure is worked out in `SaveSupplierOrder` in integer cents (`App\Support\Money`); the browser's totals are never read, and the form's total is a preview. Orders are referred to as `#<id>` (no document counter). A model update is one activity entry with the changed fields and a `lines` map (like preforms).
+  - **Order** (`supplier_orders`, `supplier_order_lines`): supplier (active ones only for a new order), optional customer and/or preform (a preform brings its own customer), order date, expected receipt date, voucher number (رقم البون), notes, lines (description, details, integer quantity, optional buy price, photos, optional preform line and supplier item) and a `total`. Every figure is worked out in `SaveSupplierOrder` in integer cents (`App\Support\Money`); the browser's totals are never read, and the form's total is a preview. Orders are referred to as `#<id>` (no document counter). A model update is one activity entry with the changed fields and a `lines` map (like preforms).
+  - **Buy price is optional** (`unit_price` null): the line counts $0 until priced. The "owed from the order date" rule is unchanged, the total just grows when a price is entered.
+  - **Line photos** (`SupplierOrderLine` `HasImages`, at most 8): copies of the linked preform line's and supplier item's photos (`CopyLinePhotos`, tagged so a relink replaces only its own copies) plus uploads. A later change to the preform line's photos reaches orders that are still ordered and **not sent**. The sheet posts multipart (`_method: put` on edit).
+  - **Sent** (`sent_at`, `sent_by`; null = "Not sent yet"), separate from status: it says nothing about the goods or the balance. `ChangeSupplierOrderStatus::markSent` / `undoSent`, logged `sent_to_supplier` / `sending_undone`, `supplier_orders.update`, refused once cancelled or deleted. Changing what the supplier received (dates, a line's description, details, quantity or photos; not prices) sets `updated_after_sending_at` until it is sent again; moving the order to another supplier makes it not sent.
+  - **Send on WhatsApp** (`SupplierOrderWhatsApp`, free, no API): the dialog offers the PDF download, opens `https://wa.me/<supplier phone>?text=…` (order number, item lines, expected date, "The PDF is attached", in the default print language; the file is attached by hand), and stamps sent only when "Yes, I sent it" is pressed. Disabled with the reason when the phone is blank (the supplier form requires one).
+  - **The supplier's PDF** (`print.supplier-order`, `supplier_orders.view`, A4): supplier, order number and dates, lines with quantity, details and photos in **colour** (the one exception to the greyscale rule: the supplier matches fabrics). Never the customer, preform number, voucher or notes, and no prices unless `?prices=1` (the print menu's "With prices").
   - **Status** is stored (`SupplierOrderStatus`), changed only through `ChangeSupplierOrderStatus`, each change logged by hand: *ordered* → *received* (a date, not before the order date or in the future; **Undo receipt** goes back to ordered) and *ordered* → *cancelled* (reason required, final). Edit only while *ordered*. **Delete** hides an order entered by mistake (not once received), a user with `supplier_orders.delete` can restore it, and there is **no permanent delete**: orders are money.
   - **Design rules that are ours, not the client's (flag them, confirm with the client):**
     1. **What we owe counts from the order date**, for every order that isn't cancelled or deleted. Receiving the goods changes nothing. (The alternative is to count only received orders.)
@@ -440,6 +466,7 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | showroom_display | all | view, create, update | view | none |
 | customers | all | view, create, update | view | none |
 | suppliers | all | none | view | none |
+| supplier_items (designed by us) | all | view | view, create, update | none |
 | users (users & roles) | all | none | none | none |
 | areas.create | ✓ | ✓ | none | none |
 | settings.manage | ✓ | none | none | none |
@@ -498,7 +525,8 @@ php artisan db:seed --class=DemoSeeder  # local only; fills each empty section: 
                             # 15 preforms in every status with payments and production orders,
                             # instalments, a voided payment and money held on a cancelled preform,
                             # 15 supplier orders (waiting, received, cancelled; some for preforms), supplier
-                            # payments, one paid ahead and one voided
+                            # payments, one paid ahead and one voided; supplier items, a mixed and a supplier-only
+                            # preform line, one split across two orders (sent and not sent)
                             # (admin.demo@, sales@, accounting@, factory@zawaya.test; password from DEMO_PASSWORD, default "password")
 php artisan schedule:work   # local scheduler (reminders, Sunday's weekly plan); production uses cron
 php artisan queue:work      # notifications and pushes are queued (composer run dev starts one)

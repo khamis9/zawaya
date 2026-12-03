@@ -14,6 +14,7 @@ use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\StockItem;
 use App\Models\Supplier;
+use App\Models\SupplierItem;
 use App\Models\SupplierOrder;
 use App\Models\SupplierPayment;
 use App\Models\SystemSetting;
@@ -220,7 +221,7 @@ class ActivityResource extends JsonResource
                 continue;
             }
 
-            foreach (['name', 'category', 'sale_unit', 'pieces', 'quantity', 'unit_price', 'color', 'notes', 'remarks', 'line_total', 'images'] as $field) {
+            foreach (['name', 'category', 'sale_unit', 'source', 'pieces', 'quantity', 'unit_price', 'color', 'details', 'notes', 'remarks', 'line_total', 'images'] as $field) {
                 if (($old[$field] ?? null) !== ($new[$field] ?? null)) {
                     $list[] = ['field' => 'line_'.$field, 'piece' => (string) $new['name'], 'old' => $old[$field] ?? null, 'new' => $new[$field] ?? null];
                 }
@@ -237,6 +238,7 @@ class ActivityResource extends JsonResource
     {
         return [
             ...($viewer?->can(PermissionName::ModelsViewCost->value) ? [] : self::COST_FIELDS),
+            ...($viewer !== null && SupplierItem::seesBuyPrice($viewer) ? [] : ['buy_price']),
             ...($viewer?->can(PermissionName::ModelsView->value) ? [] : self::PRICE_FIELDS),
             ...($viewer?->seesCustomerAccounts() ? [] : self::ACCOUNT_FIELDS),
         ];
@@ -261,6 +263,7 @@ class ActivityResource extends JsonResource
         $type = match (true) {
             $subject instanceof Customer => 'customer',
             $subject instanceof Supplier => 'supplier',
+            $subject instanceof SupplierItem => 'supplier_item',
             $subject instanceof User => 'user',
             $subject instanceof Role => 'role',
             $subject instanceof Area => 'area',
