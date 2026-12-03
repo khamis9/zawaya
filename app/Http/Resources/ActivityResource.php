@@ -20,6 +20,7 @@ use App\Models\SupplierPayment;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\WeeklyPlan;
+use App\Support\ActivityHistory;
 use App\Support\Phone;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -53,6 +54,9 @@ class ActivityResource extends JsonResource
      * @var list<string>
      */
     private const array COST_FIELDS = ['set_cost_price', 'cost_price'];
+
+    /** What a preform costs the business: only for people who see profits. */
+    private const array PROFIT_FIELDS = ['cost_total', 'line_cost'];
 
     /**
      * Catalog prices, only shown to users who may see models.
@@ -95,6 +99,10 @@ class ActivityResource extends JsonResource
             $payment = $activity->subject;
 
             return ! $payment instanceof Payment || ! $payment->isShownWithoutAccounts();
+        }
+
+        if ($activity->log_name === ActivityHistory::PROFITS_LOG && ! $viewer?->can(PermissionName::ProfitsView->value)) {
+            return true;
         }
 
         $hidden = self::hiddenFields($viewer);
@@ -140,7 +148,8 @@ class ActivityResource extends JsonResource
 
             $list[] = [
                 'field' => (string) $field,
-                'piece' => null,
+                // A line's cost change says which line.
+                'piece' => $field === 'line_cost' ? $activity->properties?->get('line') : null,
                 'old' => self::present((string) $field, $old->get($field)),
                 'new' => self::present((string) $field, $new->get($field)),
             ];
@@ -238,6 +247,7 @@ class ActivityResource extends JsonResource
     {
         return [
             ...($viewer?->can(PermissionName::ModelsViewCost->value) ? [] : self::COST_FIELDS),
+            ...($viewer?->can(PermissionName::ProfitsView->value) ? [] : self::PROFIT_FIELDS),
             ...($viewer !== null && SupplierItem::seesBuyPrice($viewer) ? [] : ['buy_price']),
             ...($viewer?->can(PermissionName::ModelsView->value) ? [] : self::PRICE_FIELDS),
             ...($viewer?->seesCustomerAccounts() ? [] : self::ACCOUNT_FIELDS),

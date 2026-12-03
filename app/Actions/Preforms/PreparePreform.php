@@ -2,6 +2,7 @@
 
 namespace App\Actions\Preforms;
 
+use App\Enums\CostSource;
 use App\Enums\DiscountType;
 use App\Enums\LineSource;
 use App\Enums\PaymentKind;
@@ -14,6 +15,7 @@ use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
+use App\Support\CatalogLineCost;
 use App\Support\Money;
 use Illuminate\Support\Collection;
 
@@ -78,6 +80,7 @@ class PreparePreform
 
         foreach ($lines as $index => $line) {
             $result = $this->prepareLine($line, $index);
+            $result['attributes'] += $this->costChanges($result);
             $prepared[] = $result;
             $subtotal += Money::toCents($result['attributes']['line_total']);
         }
@@ -194,6 +197,72 @@ class PreparePreform
         }
 
         return $this->priced($id, $line, $shared, $price ?? '0');
+    }
+
+    /**
+     * The line's own cost, when saving has to change it. It never comes from
+     * the request and is never sent back, so whoever saves (sales included)
+     * neither sees nor sets it.
+     *
+     * A typed cost always stays. A catalog line that is unchanged keeps what
+     * it has (the snapshot). Otherwise a factory-made catalog line takes the
+     * catalog cost of now, and every other line has none: on a supplier or
+     * mixed line the catalog cost would count the supplier's part twice.
+     *
+     * @param  array{id: int|null, attributes: array<string, mixed>, pieces: list<array<string, mixed>>}  $result
+     * @return array<string, mixed>
+     */
+    private function costChanges(array $result): array
+    {
+        $existing = $result['id'] === null ? null : $this->existingLines->get($result['id']);
+
+        if ($existing?->cost_source === CostSource::Manual) {
+            return [];
+        }
+
+        $attributes = $result['attributes'];
+        $modelId = $attributes['furniture_model_id'];
+
+        if ($modelId === null || $attributes['source'] !== LineSource::Factory) {
+            return CatalogLineCost::none();
+        }
+
+        $pieces = array_map(fn (array $piece): array => [
+            'piece_id' => $piece['furniture_model_piece_id'],
+            'quantity' => $piece['quantity'],
+        ], $result['pieces']);
+
+        $unchanged = $existing !== null
+            && $existing->cost_source !== null
+            && $existing->source === LineSource::Factory
+            && $existing->furniture_model_id === $modelId
+            && $existing->sale_unit === $attributes['sale_unit']
+            && $existing->quantity === $attributes['quantity']
+            && $this->pieceCounts($pieces) === $this->pieceCounts($existing->pieces->map(fn (PreformLinePiece $piece): array => [
+                'piece_id' => $piece->furniture_model_piece_id,
+                'quantity' => $piece->quantity,
+            ])->all());
+
+        if ($unchanged) {
+            return [];
+        }
+
+        /** @var FurnitureModel $model */
+        $model = $this->models->get($modelId);
+
+        return CatalogLineCost::attributes(CatalogLineCost::for($model, $attributes['sale_unit'], $attributes['quantity'], $pieces));
+    }
+
+    /**
+     * @param  array<array-key, array{piece_id: int|null, quantity: int}>  $pieces
+     * @return list<string>
+     */
+    private function pieceCounts(array $pieces): array
+    {
+        $counts = array_map(fn (array $piece): string => ($piece['piece_id'] ?? 0).':'.$piece['quantity'], array_values($pieces));
+        sort($counts);
+
+        return $counts;
     }
 
     /**

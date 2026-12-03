@@ -53,6 +53,7 @@ app/Actions/Preforms/      PreparePreform (prices + totals), SavePreform, TakePr
                            CancelPreform, RestoreCancelledPreform, MoveRecordsToCustomer
 app/Actions/ProductionOrders/ SaveProductionOrder, GenerateProductionOrders
 app/Actions/SupplierItems/ SaveSupplierItem
+app/Actions/Profits/       UpdateLineCost (a line's own cost typed or taken back to the catalog's; see Profit)
 app/Actions/Deliveries/    RescheduleDelivery (last, or at a place for Undo), ReorderDeliveries, SaveDeliveryNote
                            (postpone reuses ChangePreformStatus; mark delivered goes through DeliverPreform)
 app/Actions/Payments/      RecordPayment, VoidPayment, RefundPayment, TransferPayment, DeliverPreform (delivered +
@@ -92,7 +93,7 @@ app/Http/Controllers/      CustomerController, SupplierController, AreaControlle
                            WeeklyPlanController, Admin/{User,Role,Settings,Impersonation}Controller,
                            Settings/* (incl. NotificationController: push devices, test, per-type switches)
 app/Http/Resources/        API resources for Inertia props (JsonResource::withoutWrapping) incl. ActivityResource
-app/Support/               CatalogLists (the managed categories and sizes: names, layouts, validation rules), CatalogListKey,
+app/Support/               CatalogLineCost, PreformProfit, PreformProfits (see Profit), CatalogLists (the managed categories and sizes: names, layouts, validation rules), CatalogListKey,
                            TableQuery (server tables), Money (integer-cents arithmetic), Phone, SearchText,
                            ActivityHistory, Toast, UserSessions, PhpIni, PrintSheet, PrintFormat,
                            Impersonation ("Log in as": session state and who may), PasswordRules
@@ -144,7 +145,8 @@ resources/js/
                            the strip, delivery-parts shared by both, useDeliveryDrag, dialogs),
                            warehouse/ (WarehouseTabs, ReceiveDialog, StockItemSheet/Card, stock status dialog + badge),
                            maintenance/ (MaintenanceSheet, status dialog + badge, MaintenanceRequestsTab),
-                           notifications/ (NotificationBell, NotificationItem),
+                           notifications/ (NotificationBell, NotificationItem), profits/ (LineCostDialog,
+                           ProfitAmount, Percent),
                            weekly-plan/ (PlanSection and its parts, one component per section)
   components/data-table/   DataTable (client), ServerDataTable (server), shared parts, typed column helper
   components/form/         TextField, MoneyField, TextareaField, SelectField, CheckboxField, AreaField,
@@ -410,6 +412,13 @@ Users, customers and suppliers set the patterns every later module follows.
   - **Who sees what** (`WeeklyPlanSection::permission()`, mirrored in `lib/weekly-plan.ts`): factory `production_orders.view`, deliveries `deliveries.view`, suppliers `supplier_orders.view`, maintenance `maintenance.view`, warehouse `warehouse.view`, money `customer_accounts.view`. `WeeklyPlanView::for()` is the only way plan data leaves the server: the factory view gets sent orders only and no review flag or preform id; a delivery's `remaining` needs `preforms.view` outside the factory view; `owed_to_suppliers` needs `supplier_orders.view`. The page and the sidebar entry (under Dashboard) need at least one section (`view-weekly-plan` gate, `canSeeWeeklyPlan()`).
   - **Print** (`print.weekly-plan`, `/print/weekly-plan/{monday}`, `?section=` for one): one A4 portrait sheet per visible section, in the print language; long sections flow onto the next page with the header row repeated (nothing is sized to fill a page). A section the viewer may not see is 403. Files `weekly-plan-<monday>.pdf` and `weekly-plan-<monday>-<section>.pdf`.
   - **Clicks:** a section title opens its module page with the matching filter (`sectionHref()` in `lib/weekly-plan.ts`). A whole row opens its record: the row's main link is stretched over it (`stretchedLinkClass` in `plan-sections.tsx`, `PlanRow` is `relative`), and other links in the row (the preform number) sit above it with `z-10`. Delivery rows open the schedule on their day, flashing that delivery.
+- **Profit** (`ProfitController`, `PreformProfit`, `PreformProfits`, `CatalogLineCost`, `UpdateLineCost`, `pages/profits`): what was earned on each preform after the discount. Its **own place**, behind `profits.view` (admin; grantable to accounting): list (`/profits`), a page per preform (`/profits/{preform}`) and the print `print.profits` (A4 landscape, `profits-<date>.pdf`). Nothing about cost appears on the preform form or page, in any other resource or in the preform's activity tab (the only trace is a "View profit" menu item for people with the permission). Cancelled and deleted preforms have no profit.
+  - **Own cost** is on the line: `preform_lines.cost_total` (the whole line), `cost_source` (`catalog`, `estimated` = backfilled by the migration, `manual`), `cost_incomplete`, `cost_baseline`, `cost_entered_at/_by`. The columns are `$hidden` on `PreformLine`. Cost never comes from a preform request: `PreparePreform::costChanges` computes it, whoever saves.
+  - **From the catalog** (`CatalogLineCost`): a **factory** catalog line only: set cost × quantity, else the pieces' costs. A piece without a cost leaves the known sum, marked incomplete. It is a snapshot: taken again only when the line's model, sale unit, quantity, pieces or source change. Custom, supplier and **mixed** lines get none (a catalog cost is for the whole item, so mixed would count the supplier's part twice); switching to one of them clears a catalog or estimated cost.
+  - **Typed cost** (`profits.view` **and** `models.view_cost`; not on supplier lines): always kept by later saves. When the line's model, source, sale unit, quantity or pieces differ from `cost_baseline`, the page says "Line changed since the cost was entered" until it is saved again. "Use catalog cost" goes back (factory catalog lines only). Logged by hand on the preform (log `profits`, `line_cost_updated`), shown on the profit page; `ActivityResource` hides it without `profits.view`.
+  - **Supplier cost** is live, never stored: `line_total` of the supplier order lines **linked to the preform line**, orders cancelled or deleted aside. An order attached to the preform but to no line is not counted.
+  - **Line cost:** factory = own; supplier = supplier; mixed = own + supplier. **Missing cost** (the cost counts as 0, so profit is too high): no own cost or an incomplete one, no supplier order line, or one without a price.
+  - **Maths** (integer cents): the preform discount is shared by line total, rounded half up, the last line takes the rest, so the lines add up to `preform.total`. Margin = profit / sale; the header's average is total profit / total sales. `PreformProfit` (PHP, one preform) and `PreformProfits` (SQL: list, filters, totals, print) must agree (a test checks).
 - **System settings** (Administration › Settings, `pages/admin/settings`, `SettingsController`, `SystemSetting`). Tabs: Areas, Categories and Living-room sizes (anyone with `settings.manage`), then Business details, Document numbering and Defaults (**administrators only**: the routes are `role:admin` and others get `null` props). One row in `system_settings`, read with `SystemSetting::current()`; every change is on the activity log (`settings`).
   - **Business details:** shop name and address in Arabic and English, up to 3 phones, a footer note; all optional, printed as under Printing. A name or address missing in a language is taken from the other.
   - **Numbering** (`RaiseDocumentNumber`): the next preform and receipt numbers, raised only, never onto a used one, with the `document_counters` row locked (the one `TakeDocumentNumber` holds while saving).
@@ -462,6 +471,7 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | supplier_orders (also supplier payments and balances) | all | none (sees status and dates on a preform, no prices) | view, create, update | none |
 | maintenance | all | view, create | none | none |
 | customer_accounts | all | none | view, create, update | none |
+| profits (`view` only; grant in the roles matrix) | view | none | none | none |
 | models | all (+ `view_cost`) | view | view | none |
 | showroom_display | all | view, create, update | view | none |
 | customers | all | view, create, update | view | none |

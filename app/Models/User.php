@@ -166,6 +166,7 @@ class User extends Authenticatable implements HasLocalePreference
         'furniture_models' => ['created_by'],
         'showroom_display_items' => ['created_by'],
         'preforms' => ['seller_id', 'created_by', 'cancelled_by', 'warehouse_received_by'],
+        'preform_lines' => ['cost_entered_by'],
         'payments' => ['received_by', 'voided_by'],
         'production_orders' => ['sent_by', 'created_by', 'warehouse_arrived_by', 'warehouse_delivered_by'],
         'supplier_orders' => ['created_by', 'cancelled_by', 'received_by', 'warehouse_delivered_by', 'sent_by'],

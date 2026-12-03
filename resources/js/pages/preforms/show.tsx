@@ -18,6 +18,7 @@ import {
     Wallet,
     TriangleAlert,
     Wrench,
+    TrendingUp,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
@@ -80,6 +81,7 @@ import {
     sendAll,
     show as orderShow,
 } from '@/routes/production-orders';
+import { show as profitShow } from '@/routes/profits';
 import type {
     ActivityEntry,
     MaintenanceRequest,
@@ -759,6 +761,16 @@ export default function PreformShow({
                                         {t('preforms.status_actions.active')}
                                     </DropdownMenuItem>
                                 )}
+                                {!deleted &&
+                                    preform.status !== 'cancelled' &&
+                                    can('profits.view') && (
+                                        <DropdownMenuItem asChild>
+                                            <Link href={profitShow(preform.id)}>
+                                                <TrendingUp aria-hidden="true" />
+                                                {t('profits.view_profit')}
+                                            </Link>
+                                        </DropdownMenuItem>
+                                    )}
                                 {!deleted &&
                                     preform.editable &&
                                     can('preforms.cancel') && (

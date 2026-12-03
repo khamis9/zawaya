@@ -12,6 +12,7 @@ use App\Actions\Preforms\ChangePreformStatus;
 use App\Actions\Preforms\PreparePreform;
 use App\Actions\Preforms\SavePreform;
 use App\Actions\ProductionOrders\GenerateProductionOrders;
+use App\Actions\Profits\UpdateLineCost;
 use App\Actions\SupplierItems\SaveSupplierItem;
 use App\Actions\SupplierOrders\ChangeSupplierOrderStatus;
 use App\Actions\SupplierOrders\SaveSupplierOrder;
@@ -20,6 +21,7 @@ use App\Actions\SupplierPayments\VoidSupplierPayment;
 use App\Actions\Warehouse\ChangeStockStatus;
 use App\Actions\Warehouse\ChangeWarehouseState;
 use App\Actions\Warehouse\SaveStockItem;
+use App\Enums\CostSource;
 use App\Enums\DiscountType;
 use App\Enums\DisplayStatus;
 use App\Enums\LineSource;
@@ -193,6 +195,10 @@ class DemoSeeder extends Seeder
 
         if (SupplierOrderLine::query()->whereNotNull('preform_line_id')->doesntExist()) {
             Activity::defaultCauser($users[RoleName::Accounting->value], fn () => $this->seedSourcing($users[RoleName::Accounting->value]));
+        }
+
+        if (PreformLine::query()->where('cost_source', CostSource::Manual)->doesntExist()) {
+            Activity::defaultCauser($users[RoleName::Admin->value], fn () => $this->seedCosts($users[RoleName::Admin->value]));
         }
 
         if (ProductionOrder::query()->where('warehouse_state', '!=', 'waiting')->doesntExist()) {
@@ -582,6 +588,30 @@ class DemoSeeder extends Seeder
             $item = SupplierItem::query()->active()->with('supplier')->orderBy('id')->first();
             $second = $order($item->supplier ?? $suppliers[0], $supplierOnly, 'Walnut, 240 cm', $item?->buy_price, $item?->id);
             ChangeSupplierOrderStatus::markSent($second, $accounting);
+        }
+    }
+
+    /**
+     * Profits: catalog lines already carry the demo catalog's costs. Type the
+     * factory part of the mixed lines and one custom item's cost; the other
+     * custom items stay without, so some preforms show a missing cost.
+     */
+    private function seedCosts(User $admin): void
+    {
+        $lines = PreformLine::query()
+            ->whereHas('preform', fn ($preform) => $preform->where('status', '!=', PreformStatus::Cancelled))
+            ->with('preform')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($lines->where('source', LineSource::Mixed) as $line) {
+            UpdateLineCost::handle($line->preform, $line, Money::fromCents(intdiv(Money::toCents($line->line_total), 200) * 100), $admin);
+        }
+
+        $custom = $lines->last(fn (PreformLine $line): bool => $line->isCustom() && $line->source === LineSource::Factory);
+
+        if ($custom !== null) {
+            UpdateLineCost::handle($custom->preform, $custom, '520.00', $admin);
         }
     }
 

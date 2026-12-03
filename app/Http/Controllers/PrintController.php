@@ -26,6 +26,7 @@ use App\Support\DeliverySchedule;
 use App\Support\MaintenanceLog;
 use App\Support\PdfRenderer;
 use App\Support\PhpIni;
+use App\Support\PreformProfits;
 use App\Support\PrintSheet;
 use App\Support\ProductionOrderSheets;
 use App\Support\ShowroomOrderLog;
@@ -224,6 +225,23 @@ class PrintController extends Controller
                 'date' => now(),
             ]),
         ], orientation: 'landscape', filename: 'customer-accounts-'.today()->toDateString());
+    }
+
+    /**
+     * The profits list (landscape): exactly what the filters select, with their
+     * totals. Only for people with `profits.view`.
+     */
+    public function profitsList(Request $request): View|Response
+    {
+        $table = PreformProfits::table($request);
+
+        return $this->job(__('print.profits_title'), [
+            new PrintSheet('print.profits-list', [
+                'preforms' => $table->rows(1000),
+                'summary' => PreformProfits::summary($table),
+                'date' => now(),
+            ]),
+        ], orientation: 'landscape', filename: 'profits-'.today()->toDateString());
     }
 
     /**

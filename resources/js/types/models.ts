@@ -1049,3 +1049,57 @@ export type SearchGroup = {
     /** The module's list with this search applied. */
     see_all_url: string;
 };
+
+/** Where a line's own cost came from (`App\Enums\CostSource`). */
+export type CostSource = 'catalog' | 'estimated' | 'manual';
+
+/** One row of the profits list. Only sent with `profits.view`. */
+export type ProfitRow = {
+    id: number;
+    number: number;
+    customer: { id: number; name: string };
+    seller: string | null;
+    order_date: string;
+    status: PreformStatus;
+    total: string;
+    cost: string;
+    profit: string;
+    percent: number | null;
+    missing_cost: boolean;
+};
+
+/** One line of a preform's profit page. */
+export type ProfitLine = {
+    id: number;
+    summary: LineSummary;
+    source: LineSource;
+    sale: string;
+    discount_share: string;
+    net: string;
+    has_own_cost: boolean;
+    own_cost: string | null;
+    cost_source: CostSource | null;
+    cost_incomplete: boolean;
+    own_cost_missing: boolean;
+    cost_stale: boolean;
+    is_custom: boolean;
+    has_supplier_cost: boolean;
+    supplier_cost: string | null;
+    supplier_cost_missing: boolean;
+    supplier_orders: {
+        line_id: number;
+        order_id: number;
+        supplier: string | null;
+        amount: string;
+        unpriced: boolean;
+    }[];
+    cost: string;
+    profit: string;
+    percent: number | null;
+};
+
+export type PreformProfit = ProfitRow & {
+    subtotal: string;
+    discount: string;
+    lines: ProfitLine[];
+};

@@ -56,6 +56,8 @@ enum PermissionName: string
     case CustomerAccountsUpdate = 'customer_accounts.update';
     case CustomerAccountsDelete = 'customer_accounts.delete';
 
+    case ProfitsView = 'profits.view';
+
     case ModelsView = 'models.view';
     case ModelsCreate = 'models.create';
     case ModelsUpdate = 'models.update';

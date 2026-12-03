@@ -58,7 +58,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureRouteParameters(): void
     {
         Route::patterns(array_fill_keys(
-            ['area', 'category', 'customer', 'item', 'maintenance', 'model', 'order', 'payment', 'preform', 'role', 'size', 'supplier', 'supplier_item', 'user'],
+            ['area', 'category', 'customer', 'item', 'line', 'maintenance', 'model', 'order', 'payment', 'preform', 'role', 'size', 'supplier', 'supplier_item', 'user'],
             '[0-9]{1,18}',
         ));
     }

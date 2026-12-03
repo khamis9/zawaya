@@ -101,6 +101,7 @@ const eventKeys: Record<string, TranslationKey> = {
     customer_changed: 'activity.events.customer_changed',
     preform_moved_in: 'activity.events.preform_moved_in',
     preform_moved_out: 'activity.events.preform_moved_out',
+    line_cost_updated: 'activity.events.line_cost_updated',
 };
 
 const eventIcons: Record<string, LucideIcon> = {
@@ -140,6 +141,7 @@ const eventIcons: Record<string, LucideIcon> = {
     customer_changed: ArrowRightLeft,
     preform_moved_in: ArrowRightLeft,
     preform_moved_out: ArrowRightLeft,
+    line_cost_updated: Pencil,
 };
 
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
@@ -238,6 +240,7 @@ const fieldLabels: Record<string, TranslationKey> = {
     line_images: 'fields.images',
     line_source: 'fields.made_by',
     line_details: 'fields.details',
+    line_cost: 'fields.line_cost',
     supplier_id: 'fields.supplier',
     preform_id: 'fields.preform',
     ordered_on: 'fields.order_date',
@@ -311,6 +314,7 @@ const moneyFields = new Set([
     'discount_amount',
     'amount',
     'line_line_total',
+    'line_cost',
 ]);
 
 function isMoneyField(field: string): boolean {

@@ -41,6 +41,7 @@ export const PERMISSIONS = [
     'customer_accounts.create',
     'customer_accounts.update',
     'customer_accounts.delete',
+    'profits.view',
     'models.view',
     'models.create',
     'models.update',

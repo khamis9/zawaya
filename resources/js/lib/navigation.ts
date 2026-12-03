@@ -14,6 +14,7 @@ import {
     ShieldCheck,
     Sofa,
     Store,
+    TrendingUp,
     Truck,
     Users,
     Warehouse,
@@ -32,6 +33,7 @@ import { index as maintenanceIndex } from '@/routes/maintenance';
 import { index as modelsIndex } from '@/routes/models';
 import { index as preformsIndex } from '@/routes/preforms';
 import { index as productionOrdersIndex } from '@/routes/production-orders';
+import { index as profitsIndex } from '@/routes/profits';
 import { index as showroomDisplayIndex } from '@/routes/showroom-display';
 import { index as showroomOrdersIndex } from '@/routes/showroom-orders';
 import { index as supplierItemsIndex } from '@/routes/supplier-items';
@@ -49,6 +51,7 @@ export type ModuleKey =
     | 'supplier_orders'
     | 'maintenance'
     | 'customer_accounts'
+    | 'profits'
     | 'models'
     | 'showroom_display'
     | 'customers'
@@ -57,7 +60,7 @@ export type ModuleKey =
     | 'users'
     | 'settings';
 
-export type RoadmapPhase = 1 | 2;
+export type RoadmapPhase = 1 | 2 | 3;
 
 export type ModuleDefinition = {
     key: ModuleKey;
@@ -189,6 +192,16 @@ export const modules = {
         phase: 2,
         available: true,
     },
+    profits: {
+        key: 'profits',
+        title: 'modules.profits.title',
+        description: 'modules.profits.description',
+        href: profitsIndex,
+        icon: TrendingUp,
+        permission: 'profits.view',
+        phase: 3,
+        available: true,
+    },
     models: {
         key: 'models',
         title: 'modules.models.title',
@@ -282,7 +295,7 @@ export const navGroups: NavGroup[] = [
     {
         key: 'finance',
         title: 'nav.groups.finance',
-        items: [modules.customer_accounts],
+        items: [modules.customer_accounts, modules.profits],
     },
     {
         key: 'catalog',

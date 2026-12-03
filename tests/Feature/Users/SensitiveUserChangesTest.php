@@ -53,6 +53,7 @@ function ownedRecord(string $table): int
         'furniture_models' => FurnitureModel::factory()->create()->id,
         'showroom_display_items' => ShowroomDisplayItem::factory()->create()->id,
         'preforms' => Preform::factory()->create()->id,
+        'preform_lines' => Preform::factory()->create()->lines()->create(['item_name' => 'Sofa', 'line_total' => '100'])->id,
         'payments' => Payment::factory()->create()->id,
         'production_orders' => ProductionOrder::factory()->create()->id,
         'supplier_orders' => SupplierOrder::factory()->create()->id,

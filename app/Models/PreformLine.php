@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Concerns\HasImages;
+use App\Enums\CostSource;
 use App\Enums\LineSource;
 use App\Enums\SaleUnit;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,6 +35,12 @@ use Spatie\MediaLibrary\HasMedia;
  * @property string|null $unit_price
  * @property string $line_total
  * @property int $position
+ * @property string|null $cost_total The factory's own cost of the line (profits only)
+ * @property CostSource|null $cost_source
+ * @property bool $cost_incomplete Some pieces had no catalog cost
+ * @property array<string, mixed>|null $cost_baseline The line when a cost was typed
+ * @property Carbon|null $cost_entered_at
+ * @property int|null $cost_entered_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Preform $preform
@@ -41,7 +49,8 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read Collection<int, ProductionOrder> $productionOrders
  * @property-read Collection<int, SupplierOrderLine> $supplierOrderLines
  */
-#[Fillable(['furniture_model_id', 'item_name', 'category', 'sale_unit', 'source', 'color', 'notes', 'remarks', 'quantity', 'unit_price', 'line_total', 'position'])]
+#[Fillable(['furniture_model_id', 'item_name', 'category', 'sale_unit', 'source', 'color', 'notes', 'remarks', 'quantity', 'unit_price', 'line_total', 'position', 'cost_total', 'cost_source', 'cost_incomplete'])]
+#[Hidden(['cost_total', 'cost_source', 'cost_incomplete', 'cost_baseline', 'cost_entered_at', 'cost_entered_by'])]
 class PreformLine extends Model implements HasMedia
 {
     use HasImages;
@@ -67,7 +76,47 @@ class PreformLine extends Model implements HasMedia
             'unit_price' => 'decimal:2',
             'line_total' => 'decimal:2',
             'position' => 'integer',
+            'cost_total' => 'decimal:2',
+            'cost_source' => CostSource::class,
+            'cost_incomplete' => 'boolean',
+            'cost_baseline' => 'array',
+            'cost_entered_at' => 'datetime',
         ];
+    }
+
+    /**
+     * What a typed cost was typed for: the model, who makes it, how it is
+     * sold, how many and which pieces. Prices, colour and notes don't count.
+     *
+     * @return array{model: int|null, source: string, sale_unit: string|null, quantity: int, pieces: array<string, int>}
+     */
+    public function costScope(): array
+    {
+        $pieces = [];
+
+        foreach ($this->pieces as $piece) {
+            $pieces[$piece->piece_name] = ($pieces[$piece->piece_name] ?? 0) + $piece->quantity;
+        }
+
+        return [
+            'model' => $this->furniture_model_id,
+            'source' => $this->source->value,
+            'sale_unit' => $this->sale_unit?->value,
+            'quantity' => $this->quantity,
+            'pieces' => $pieces,
+        ];
+    }
+
+    /**
+     * Whether the line changed since its cost was typed. The typed cost stays;
+     * the profits page asks for it to be checked.
+     */
+    public function costIsStale(): bool
+    {
+        // Loose comparison: stored JSON doesn't keep the order of keys.
+        return $this->cost_source === CostSource::Manual
+            && $this->cost_baseline !== null
+            && $this->cost_baseline != $this->costScope();
     }
 
     /**

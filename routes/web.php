@@ -24,6 +24,7 @@ use App\Http\Controllers\PreformCancellationController;
 use App\Http\Controllers\PreformController;
 use App\Http\Controllers\PrintController;
 use App\Http\Controllers\ProductionOrderController;
+use App\Http\Controllers\ProfitController;
 use App\Http\Controllers\ShowroomDisplayController;
 use App\Http\Controllers\ShowroomOrdersController;
 use App\Http\Controllers\StockItemController;
@@ -128,6 +129,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('warehouse', 'warehouseOrders')->permission(PermissionName::WarehouseView)->name('warehouse-orders');
         Route::get('warehouse/stock', 'stockList')->permission(PermissionName::WarehouseView)->name('stock-list');
         Route::get('maintenance', 'maintenanceList')->permission(PermissionName::MaintenanceView)->name('maintenance-list');
+        Route::get('profits', 'profitsList')->permission(PermissionName::ProfitsView)->name('profits');
         Route::get('weekly-plan/{week}', 'weeklyPlan')->can('view-weekly-plan')->name('weekly-plan');
         Route::get('supplier-orders/{order}', 'supplierOrder')->permission(PermissionName::SupplierOrdersView)->name('supplier-order');
         Route::get('suppliers/{supplier}/statement', 'supplierStatement')->withTrashed()->permission(PermissionName::SupplierOrdersView)->name('supplier-statement');
@@ -170,6 +172,14 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('{item}', 'destroy')->permission(PermissionName::WarehouseDelete)->name('destroy');
         Route::put('{item}/restore', 'restore')->withTrashed()->permission(PermissionName::WarehouseDelete)->name('restore');
         Route::delete('{item}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
+
+    // Profit per preform: its own place, so costs never show where a customer
+    // could see them. Changing a cost also needs models.view_cost (the request).
+    Route::controller(ProfitController::class)->prefix('profits')->name('profits.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::ProfitsView)->name('index');
+        Route::get('{preform}', 'show')->permission(PermissionName::ProfitsView)->name('show');
+        Route::put('{preform}/lines/{line}/cost', 'updateLineCost')->scopeBindings()->permission(PermissionName::ProfitsView)->name('lines.cost');
     });
 
     // Supplier orders. Cancelling keeps an order on record; "Delete" hides one

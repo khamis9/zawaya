@@ -26,6 +26,9 @@ class ActivityHistory
      */
     public const int LIMIT = 50;
 
+    /** The log cost changes are written to, for people with `profits.view` only. */
+    public const string PROFITS_LOG = 'profits';
+
     /**
      * Everything that happened to a record.
      *
@@ -64,6 +67,23 @@ class ActivityHistory
                         // Postgres scans the whole activity log.
                         ->whereIn('subject_id', $payments));
             })
+            // Cost changes are on the preform's profit page only: the preform
+            // page may be on a screen a customer can see.
+            ->where(fn (Builder $query) => $query->whereNull('log_name')->orWhere('log_name', '!=', self::PROFITS_LOG))
+            ->get(), $viewer);
+    }
+
+    /**
+     * The cost changes of a preform, for its profit page.
+     *
+     * @return Collection<int, Activity>
+     */
+    public static function forPreformCosts(Preform $preform, User $viewer): Collection
+    {
+        return self::visibleTo(self::query()
+            ->where('subject_type', $preform->getMorphClass())
+            ->where('subject_id', $preform->getKey())
+            ->where('log_name', self::PROFITS_LOG)
             ->get(), $viewer);
     }
 
