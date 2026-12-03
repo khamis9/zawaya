@@ -23,11 +23,17 @@ class PreformProfits
     /** Supplier order lines that count for the preform line `pl`. */
     private const string BOUGHT = "FROM supplier_order_lines sol JOIN supplier_orders so ON so.id = sol.supplier_order_id WHERE sol.preform_line_id = pl.id AND so.deleted_at IS NULL AND so.status <> 'cancelled'";
 
-    /** What a preform costs, correlated to `preforms.id`. */
-    public const string COST_SQL = "(SELECT COALESCE(SUM((CASE WHEN pl.source <> 'supplier' THEN COALESCE(pl.cost_total, 0) ELSE 0 END) + (CASE WHEN pl.source <> 'factory' THEN COALESCE((SELECT SUM(sol.line_total) ".self::BOUGHT.'), 0) ELSE 0 END)), 0) FROM preform_lines pl WHERE pl.preform_id = preforms.id)';
+    /**
+     * Counted supplier order lines of the preform's orders that are linked to
+     * none of its lines ("Other supplier costs").
+     */
+    private const string UNLINKED = "FROM supplier_order_lines sol JOIN supplier_orders so ON so.id = sol.supplier_order_id WHERE so.preform_id = preforms.id AND sol.preform_line_id IS NULL AND so.deleted_at IS NULL AND so.status <> 'cancelled'";
 
-    /** Whether any line of the preform misses a cost, or part of one. */
-    public const string MISSING_SQL = "EXISTS (SELECT 1 FROM preform_lines pl WHERE pl.preform_id = preforms.id AND ((pl.source <> 'supplier' AND (pl.cost_total IS NULL OR pl.cost_incomplete)) OR (pl.source <> 'factory' AND (NOT EXISTS (SELECT 1 ".self::BOUGHT.') OR EXISTS (SELECT 1 '.self::BOUGHT.' AND sol.unit_price IS NULL)))))';
+    /** What a preform costs, correlated to `preforms.id`: its lines, then the unlinked supplier lines. */
+    public const string COST_SQL = "((SELECT COALESCE(SUM((CASE WHEN pl.source <> 'supplier' THEN COALESCE(pl.cost_total, 0) ELSE 0 END) + (CASE WHEN pl.source <> 'factory' THEN COALESCE((SELECT SUM(sol.line_total) ".self::BOUGHT.'), 0) ELSE 0 END)), 0) FROM preform_lines pl WHERE pl.preform_id = preforms.id) + (SELECT COALESCE(SUM(sol.line_total), 0) '.self::UNLINKED.'))';
+
+    /** Whether any line of the preform, or any unlinked supplier line, misses a cost or part of one. */
+    public const string MISSING_SQL = "(EXISTS (SELECT 1 FROM preform_lines pl WHERE pl.preform_id = preforms.id AND ((pl.source <> 'supplier' AND (pl.cost_total IS NULL OR pl.cost_incomplete)) OR (pl.source <> 'factory' AND (NOT EXISTS (SELECT 1 ".self::BOUGHT.') OR EXISTS (SELECT 1 '.self::BOUGHT.' AND sol.unit_price IS NULL))))) OR EXISTS (SELECT 1 '.self::UNLINKED.' AND sol.unit_price IS NULL))';
 
     /**
      * @return list<string>

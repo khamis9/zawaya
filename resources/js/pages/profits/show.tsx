@@ -140,6 +140,11 @@ export default function ProfitShow({
                             />
                         ))}
                     </ul>
+                    {preform.other_supplier_costs && (
+                        <OtherSupplierCosts
+                            costs={preform.other_supplier_costs}
+                        />
+                    )}
                 </section>
 
                 <ActivityTimeline
@@ -158,9 +163,81 @@ export default function ProfitShow({
     );
 }
 
-function LineCard({ line, onEdit }: { line: ProfitLine; onEdit?: () => void }) {
+function OtherSupplierCosts({
+    costs,
+}: {
+    costs: NonNullable<PreformProfit['other_supplier_costs']>;
+}) {
+    const { t } = useTranslation();
+
+    return (
+        <div className="space-y-2 rounded-xl border bg-card p-4 shadow-soft sm:p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h3 className="text-sm font-semibold">
+                    {t('profits.other_supplier_costs')}
+                </h3>
+                <span className="font-semibold">
+                    <Money amount={costs.amount} />
+                </span>
+            </div>
+            <p className="text-xs text-muted-foreground">
+                {t('profits.other_supplier_hint')}
+            </p>
+            <div className="space-y-0.5">
+                {costs.orders.map((order) => (
+                    <SupplierOrderNote key={order.order_id} order={order} />
+                ))}
+            </div>
+        </div>
+    );
+}
+
+/** A supplier order behind a cost: its number, supplier and amount. */
+function SupplierOrderNote({
+    order,
+}: {
+    order: {
+        order_id: number;
+        supplier: string | null;
+        amount: string;
+        unpriced: boolean;
+    };
+}) {
     const { t } = useTranslation();
     const { can } = useAuth();
+    const label = (
+        <>
+            <span dir="ltr" className="tabular">
+                #{order.order_id}
+            </span>{' '}
+            <bdi>{order.supplier}</bdi>
+        </>
+    );
+
+    return (
+        <Note>
+            {can('supplier_orders.view') ? (
+                <Link
+                    href={supplierOrderShow(order.order_id)}
+                    className="touch-hitbox text-caramel-ink underline-offset-4 hover:underline"
+                >
+                    {label}
+                </Link>
+            ) : (
+                label
+            )}
+            {': '}
+            {order.unpriced ? (
+                <span className="text-warning">{t('profits.unpriced')}</span>
+            ) : (
+                <Money amount={order.amount} />
+            )}
+        </Note>
+    );
+}
+
+function LineCard({ line, onEdit }: { line: ProfitLine; onEdit?: () => void }) {
+    const { t } = useTranslation();
 
     return (
         <li className="space-y-4 rounded-xl border bg-card p-4 shadow-soft sm:p-5">
@@ -221,41 +298,12 @@ function LineCard({ line, onEdit }: { line: ProfitLine; onEdit?: () => void }) {
                             line.supplier_orders.length > 0 && (
                                 <Money amount={line.supplier_cost} />
                             )}
-                        {line.supplier_orders.map((order) => {
-                            const label = (
-                                <>
-                                    <span dir="ltr" className="tabular">
-                                        #{order.order_id}
-                                    </span>{' '}
-                                    <bdi>{order.supplier}</bdi>
-                                </>
-                            );
-
-                            return (
-                                <Note key={order.line_id}>
-                                    {can('supplier_orders.view') ? (
-                                        <Link
-                                            href={supplierOrderShow(
-                                                order.order_id,
-                                            )}
-                                            className="touch-hitbox text-caramel-ink underline-offset-4 hover:underline"
-                                        >
-                                            {label}
-                                        </Link>
-                                    ) : (
-                                        label
-                                    )}
-                                    {': '}
-                                    {order.unpriced ? (
-                                        <span className="text-warning">
-                                            {t('profits.unpriced')}
-                                        </span>
-                                    ) : (
-                                        <Money amount={order.amount} />
-                                    )}
-                                </Note>
-                            );
-                        })}
+                        {line.supplier_orders.map((order) => (
+                            <SupplierOrderNote
+                                key={order.line_id}
+                                order={order}
+                            />
+                        ))}
                         {line.supplier_orders.length === 0 && (
                             <Note warning>
                                 {t('profits.no_supplier_order')}

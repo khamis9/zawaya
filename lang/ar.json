@@ -1979,6 +1979,8 @@
     "profits.enter_factory_part": "أدخل تكلفة الجزء المصنّع في المعمل",
     "profits.unpriced": "بلا سعر بعد",
     "profits.no_supplier_order": "لا توجد طلبية مورد",
+    "profits.other_supplier_costs": "تكاليف مورّدين أخرى",
+    "profits.other_supplier_hint": "غير مربوطة ببند. اربطها ببند في طلبية المورد لتظهر على مستوى البند.",
     "profits.edit_cost": "تعديل التكلفة",
     "profits.cost_hint": "تكلفة تصنيع هذا البند كاملاً.",
     "profits.cost_hint_mixed": "الجزء المصنّع في المعمل فقط. يُضاف جزء المورد من طلبيات الموردين.",

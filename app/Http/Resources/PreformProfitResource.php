@@ -10,6 +10,7 @@ use App\Support\Money;
 use App\Support\PreformProfit;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Collection;
 
 /**
  * A preform's profit page: its totals and each line's. Only ever sent to
@@ -41,7 +42,30 @@ class PreformProfitResource extends JsonResource
             'percent' => $profit['percent'],
             'missing_cost' => $profit['missing'],
             'lines' => array_map(fn (array $row): array => $this->line($row), $profit['lines']),
+            'other_supplier_costs' => $profit['other']['lines'] === [] ? null : [
+                'amount' => Money::fromCents($profit['other']['cost']),
+                'orders' => $this->otherOrders($profit['other']['lines']),
+            ],
         ];
+    }
+
+    /**
+     * The unlinked supplier lines, one entry per order.
+     *
+     * @param  list<SupplierOrderLine>  $lines
+     * @return list<array{order_id: int, supplier: string|null, amount: string, unpriced: bool}>
+     */
+    private function otherOrders(array $lines): array
+    {
+        return array_values(collect($lines)
+            ->groupBy('supplier_order_id')
+            ->map(fn (Collection $bought): array => [
+                'order_id' => $bought->firstOrFail()->supplier_order_id,
+                'supplier' => $bought->firstOrFail()->order?->supplier->name,
+                'amount' => Money::fromCents((int) $bought->sum(fn (SupplierOrderLine $line): int => Money::toCents($line->line_total))),
+                'unpriced' => $bought->contains(fn (SupplierOrderLine $line): bool => $line->unit_price === null),
+            ])
+            ->all());
     }
 
     /**

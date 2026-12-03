@@ -1102,4 +1102,14 @@ export type PreformProfit = ProfitRow & {
     subtotal: string;
     discount: string;
     lines: ProfitLine[];
+    /** Supplier order lines for this preform that are linked to none of its lines. */
+    other_supplier_costs: {
+        amount: string;
+        orders: {
+            order_id: number;
+            supplier: string | null;
+            amount: string;
+            unpriced: boolean;
+        }[];
+    } | null;
 };

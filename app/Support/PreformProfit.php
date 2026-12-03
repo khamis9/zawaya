@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\LineSource;
 use App\Models\Preform;
 use App\Models\PreformLine;
+use App\Models\SupplierOrder;
 use App\Models\SupplierOrderLine;
 
 /**
@@ -16,6 +17,10 @@ use App\Models\SupplierOrderLine;
  * supplier line, both for a mixed one. A cost that isn't known counts as
  * nothing and the line is marked as missing it.
  *
+ * Supplier orders for the preform may also hold lines linked to none of its
+ * lines. They are the preform's "other supplier costs": taken off its profit,
+ * not spread over the lines and with no share of the discount.
+ *
  * The preform's discount is shared between the lines by their totals; the
  * last line takes what rounding leaves, so the lines add up to the total.
  */
@@ -24,6 +29,7 @@ class PreformProfit
     /**
      * @return array{
      *     lines: list<array<string, mixed>>,
+     *     other: array{cost: int, missing: bool, lines: list<SupplierOrderLine>},
      *     subtotal: int, discount: int, sales: int, cost: int, profit: int, percent: float|null, missing: bool
      * } amounts in cents
      */
@@ -53,8 +59,13 @@ class PreformProfit
             $lines[] = $row;
         }
 
+        $other = self::other($preform);
+        $cost += $other['cost'];
+        $missing = $missing || $other['missing'];
+
         return [
             'lines' => $lines,
+            'other' => $other,
             'subtotal' => $subtotal,
             'discount' => $discount,
             'sales' => $total,
@@ -71,6 +82,27 @@ class PreformProfit
     public static function percent(int $profit, int $sales): ?float
     {
         return $sales === 0 ? null : round($profit * 100 / $sales, 1);
+    }
+
+    /**
+     * @return array{cost: int, missing: bool, lines: list<SupplierOrderLine>}
+     */
+    private static function other(Preform $preform): array
+    {
+        $unlinked = SupplierOrderLine::query()
+            ->whereNull('preform_line_id')
+            ->whereIn('supplier_order_id', SupplierOrder::query()->counted()->where('preform_id', $preform->id)->select('id'))
+            ->with('order.supplier')
+            ->orderBy('supplier_order_id')
+            ->orderBy('position')
+            ->orderBy('id')
+            ->get();
+
+        return [
+            'cost' => (int) $unlinked->sum(fn (SupplierOrderLine $bought): int => Money::toCents($bought->line_total)),
+            'missing' => $unlinked->contains(fn (SupplierOrderLine $bought): bool => $bought->unit_price === null),
+            'lines' => array_values($unlinked->all()),
+        ];
     }
 
     /**

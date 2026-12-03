@@ -58,19 +58,32 @@ function profitPreform(array $lines, string $discount = '0', array $attributes =
  */
 function bought(object $test, PreformLine $line, ?string $price): SupplierOrder
 {
+    return supplierOrderFor($test, $line->preform_id, $line->id, $line->item_name, $price);
+}
+
+/**
+ * A supplier order for the preform whose line is linked to none of its lines.
+ */
+function unlinked(object $test, Preform $preform, ?string $price): SupplierOrder
+{
+    return supplierOrderFor($test, $preform->id, null, 'Extra fabric', $price);
+}
+
+function supplierOrderFor(object $test, int $preformId, ?int $lineId, string $description, ?string $price): SupplierOrder
+{
     return SaveSupplierOrder::handle(null, [
         'supplier_id' => $test->supplier->id,
         'customer_id' => null,
-        'preform_id' => $line->preform_id,
+        'preform_id' => $preformId,
         'ordered_on' => '2026-11-02',
         'expected_on' => null,
         'voucher_number' => null,
         'notes' => null,
     ], [[
         'id' => null,
-        'preform_line_id' => $line->id,
+        'preform_line_id' => $lineId,
         'supplier_item_id' => null,
-        'description' => $line->item_name,
+        'description' => $description,
         'details' => null,
         'quantity' => 1,
         'unit_price' => $price,
@@ -132,6 +145,65 @@ describe('the figures', function () {
         expect(PreformProfit::for($preform->refresh())['missing'])->toBeTrue();
     });
 
+    test('supplier lines linked to no item are the preform\'s other supplier costs', function () {
+        $preform = profitPreform([['total' => '1000', 'cost' => '400']], discount: '100');
+        $order = unlinked($this, $preform, '150');
+        ChangeSupplierOrderStatus::cancel(unlinked($this, $preform, '999'), 'Wrong fabric', $this->admin);
+        unlinked($this, $preform, '999')->delete();
+        ChangeSupplierOrderStatus::cancel(unlinked($this, $preform, null), 'Not needed', $this->admin);
+
+        $profit = PreformProfit::for($preform);
+
+        expect($profit['cost'])->toBe(55000)
+            ->and($profit['profit'])->toBe(35000)
+            ->and($profit['lines'][0]['cost'])->toBe(40000)
+            ->and($profit['lines'][0]['discount_share'])->toBe(10000)
+            ->and($profit['missing'])->toBeFalse();
+
+        $this->actingAs($this->admin)->get(route('profits.show', $preform))->assertInertia(fn (Assert $page) => $page
+            ->where('preform.cost', '550.00')
+            ->where('preform.profit', '350.00')
+            ->where('preform.other_supplier_costs.amount', '150.00')
+            ->has('preform.other_supplier_costs.orders', 1)
+            ->where('preform.other_supplier_costs.orders.0.order_id', $order->id));
+
+        $this->actingAs($this->admin)->get(route('profits.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('profits.data.0.cost', '550.00')
+            ->where('profits.data.0.profit', '350.00')
+            ->where('summary.cost', '550.00')
+            ->where('summary.profit', '350.00')
+            ->where('summary.missing', 0));
+
+        $this->actingAs($this->admin)->get(route('print.profits', ['lang' => 'en']))
+            ->assertSee('$550.00')
+            ->assertSee('$350.00');
+    });
+
+    test('an unlinked supplier line without a price marks the preform as missing cost', function () {
+        $preform = profitPreform([['total' => '1000', 'cost' => '400']]);
+        unlinked($this, $preform, null);
+
+        expect(PreformProfit::for($preform)['missing'])->toBeTrue();
+
+        $this->actingAs($this->admin)->get(route('profits.index', ['filter' => ['missing' => 'only']]))->assertInertia(fn (Assert $page) => $page
+            ->where('profits.data.0.id', $preform->id)
+            ->where('summary.missing', 1));
+        $this->actingAs($this->admin)->get(route('profits.index', ['filter' => ['missing' => 'complete']]))->assertInertia(fn (Assert $page) => $page
+            ->has('profits.data', 0));
+    });
+
+    test('a linked supplier line is counted once', function () {
+        $preform = profitPreform([['total' => '1000', 'source' => 'supplier']]);
+        bought($this, $preform->lines()->sole(), '300');
+
+        $profit = PreformProfit::for($preform);
+        $row = PreformProfits::table(Request::create('/profits'))->rows()->sole();
+
+        expect($profit['cost'])->toBe(30000)
+            ->and($profit['other']['lines'])->toBe([])
+            ->and(Money::toCents((string) $row->getAttribute('profit_cost')))->toBe(30000);
+    });
+
     test('the list works out the same figures as the profit page', function () {
         $mixed = profitPreform([['total' => '1000', 'source' => 'mixed', 'cost' => '400'], ['total' => '500', 'cost' => '100']], discount: '75');
         bought($this, $mixed->lines()->firstOrFail(), '200');
@@ -142,10 +214,16 @@ describe('the figures', function () {
         $incomplete = profitPreform([['total' => '300', 'cost' => '90']]);
         $incomplete->lines()->sole()->forceFill(['cost_incomplete' => true])->save();
         profitPreform([['total' => '300', 'cost' => '400']]);
+        // Unlinked supplier lines: priced, unpriced and cancelled.
+        unlinked($this, $mixed, '35.25');
+        $other = profitPreform([['total' => '600', 'cost' => '200']]);
+        unlinked($this, $other, null);
+        unlinked($this, $other, '80');
+        ChangeSupplierOrderStatus::cancel(unlinked($this, $other, '999'), 'Wrong', $this->admin);
 
         $rows = PreformProfits::table(Request::create('/profits'))->rows();
 
-        expect($rows)->toHaveCount(5);
+        expect($rows)->toHaveCount(6);
 
         foreach ($rows as $row) {
             $profit = PreformProfit::for($row->fresh());

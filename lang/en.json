@@ -1956,6 +1956,8 @@
     "profits.enter_factory_part": "Enter the factory part's cost",
     "profits.unpriced": "No price yet",
     "profits.no_supplier_order": "No supplier order",
+    "profits.other_supplier_costs": "Other supplier costs",
+    "profits.other_supplier_hint": "Not linked to an item. Link it to an item on the supplier order to see it per item.",
     "profits.edit_cost": "Edit cost",
     "profits.cost_hint": "What this whole line costs to make.",
     "profits.cost_hint_mixed": "Only the part made at the factory. The supplier's part is added from the supplier orders.",
