@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { Pencil, ReceiptText, TrendingUp } from 'lucide-react';
+import { Pencil, ReceiptText, TrendingUp, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
 import { DateDisplay } from '@/components/date-display';
@@ -256,6 +256,16 @@ function LineCard({ line, onEdit }: { line: ProfitLine; onEdit?: () => void }) {
                     </Button>
                 )}
             </div>
+
+            {line.source === 'factory' && line.supplier_orders.length > 0 && (
+                <p className="flex items-start gap-1.5 rounded-lg bg-warning-soft p-2 text-sm text-warning">
+                    <TriangleAlert
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0"
+                    />
+                    {t('preforms.source_warning.supplier_order')}
+                </p>
+            )}
 
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm md:grid-cols-4">
                 <Figure label={t('profits.sale')}>

@@ -12,10 +12,10 @@ use App\Models\SupplierOrderLine;
  * One preform's profit line by line, in integer cents. PreformProfits works
  * out the same totals in SQL for the list; keep the two in step.
  *
- * Cost of a line: what the factory part costs (typed or from the catalog) for
- * a factory line, what the supplier orders linked to it add up to for a
- * supplier line, both for a mixed one. A cost that isn't known counts as
- * nothing and the line is marked as missing it.
+ * Cost of a line: its own cost (typed or from the catalog) when the factory
+ * makes all or part of it, plus what the supplier order lines linked to it add
+ * up to, whatever its source (it may have changed after ordering). A cost that
+ * isn't known counts as nothing and the line is marked as missing it.
  *
  * Supplier orders for the preform may also hold lines linked to none of its
  * lines. They are the preform's "other supplier costs": taken off its profit,
@@ -111,12 +111,11 @@ class PreformProfit
     private static function line(PreformLine $line, int $sale, int $share): array
     {
         $hasOwn = $line->source !== LineSource::Supplier;
-        $hasSupplier = $line->source !== LineSource::Factory;
+        $needsSupplier = $line->source !== LineSource::Factory;
 
         // Orders that count: not cancelled and not deleted (a deleted one doesn't load).
-        $bought = $hasSupplier
-            ? $line->supplierOrderLines->filter(fn (SupplierOrderLine $bought): bool => $bought->order !== null && ! $bought->order->isCancelled())->values()
-            : collect();
+        $bought = $line->supplierOrderLines->filter(fn (SupplierOrderLine $bought): bool => $bought->order !== null && ! $bought->order->isCancelled())->values();
+        $hasSupplier = $needsSupplier || $bought->isNotEmpty();
 
         $own = $hasOwn && $line->cost_total !== null ? Money::toCents($line->cost_total) : null;
         $supplier = $bought->sum(fn (SupplierOrderLine $bought): int => Money::toCents($bought->line_total));
@@ -134,7 +133,7 @@ class PreformProfit
             'cost_stale' => $hasOwn && $line->costIsStale(),
             'has_supplier_cost' => $hasSupplier,
             'supplier_cost' => $hasSupplier ? $supplier : null,
-            'supplier_cost_missing' => $hasSupplier && ($bought->isEmpty() || $bought->contains(fn (SupplierOrderLine $bought): bool => $bought->unit_price === null)),
+            'supplier_cost_missing' => ($needsSupplier && $bought->isEmpty()) || $bought->contains(fn (SupplierOrderLine $bought): bool => $bought->unit_price === null),
             'supplier_lines' => $bought->all(),
             'cost' => $cost,
             'profit' => $net - $cost,

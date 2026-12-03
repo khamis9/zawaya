@@ -1957,7 +1957,7 @@
     "profits.unpriced": "No price yet",
     "profits.no_supplier_order": "No supplier order",
     "profits.other_supplier_costs": "Other supplier costs",
-    "profits.other_supplier_hint": "Not linked to an item. Link it to an item on the supplier order to see it per item.",
+    "profits.other_supplier_hint": "Not linked to an item. Link it to an item on the supplier order to see it per item. A received order must be reopened (Undo receipt) before it can be linked.",
     "profits.edit_cost": "Edit cost",
     "profits.cost_hint": "What this whole line costs to make.",
     "profits.cost_hint_mixed": "Only the part made at the factory. The supplier's part is added from the supplier orders.",
