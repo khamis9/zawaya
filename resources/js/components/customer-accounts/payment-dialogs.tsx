@@ -123,8 +123,8 @@ export const visitOptions = (
 });
 
 /**
- * Record money received on one of the customer's preforms. From the account
- * page the oldest preform with a balance is chosen; another can be picked.
+ * Record money received on one preform, from the preform's page. (The account
+ * page records on account: AccountPaymentDialog.)
  */
 export function RecordPaymentDialog({
     open,

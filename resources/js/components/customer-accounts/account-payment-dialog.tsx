@@ -10,6 +10,7 @@ import {
     TextareaField,
 } from '@/components/form/form-fields';
 import { Money } from '@/components/money';
+import { Button } from '@/components/ui/button';
 import {
     DialogDescription,
     DialogHeader,
@@ -46,8 +47,9 @@ function oldestFirst(preforms: PayablePreform[], amount: string): string[] {
 }
 
 /**
- * One amount from the customer, split over their preforms that still owe.
- * Typing the amount fills the oldest first; each share can then be changed.
+ * One amount from the customer, split over their preforms that still owe,
+ * the oldest first. The split is only shown (and editable) when asked for,
+ * and only when more than one preform owes.
  */
 export function AccountPaymentDialog({
     open,
@@ -84,6 +86,7 @@ function AccountPaymentForm({
     const { t } = useTranslation();
     const user = useAuthenticatedUser();
     const [submitting, setSubmitting] = useState(false);
+    const [splitting, setSplitting] = useState(false);
     const owed = preforms.reduce(
         (sum, preform) => sum + toCents(preform.remaining),
         0,
@@ -182,6 +185,11 @@ function AccountPaymentForm({
     const splitError =
         form.formState.errors.allocations?.root?.message ??
         form.formState.errors.allocations?.message;
+    // With the split hidden, a share's error (a date before its order) still
+    // has to be seen.
+    const shareError = preforms
+        .map((_, index) => form.formState.errors.allocations?.[index]?.amount)
+        .find(Boolean)?.message;
 
     const submit = form.handleSubmit((data) => {
         router.post(
@@ -190,10 +198,14 @@ function AccountPaymentForm({
                 amount: data.amount,
                 method: data.method,
                 paid_on: data.paid_on,
-                allocations: preforms.map((preform, index) => ({
-                    preform_id: preform.id,
-                    amount: data.allocations[index]?.amount || '0',
-                })),
+                // Left out unless the split was opened: the server then fills
+                // the oldest first.
+                ...(splitting && {
+                    allocations: preforms.map((preform, index) => ({
+                        preform_id: preform.id,
+                        amount: data.allocations[index]?.amount || '0',
+                    })),
+                }),
                 next_payment_on: data.next_payment_on || null,
                 note: data.note || null,
             },
@@ -204,20 +216,38 @@ function AccountPaymentForm({
     return (
         <form onSubmit={submit} noValidate className="grid gap-4">
             <DialogHeader>
-                <DialogTitle>{t('payments.on_account_action')}</DialogTitle>
-                <DialogDescription>
-                    {t('payments.on_account_hint')}
-                </DialogDescription>
+                <DialogTitle>{t('payments.record')}</DialogTitle>
             </DialogHeader>
-            <MoneyField
-                control={form.control}
-                name="amount"
-                label={t('fields.amount')}
-                required
-                description={t('payments.on_account_owed', {
-                    amount: formatMoney(total),
-                })}
-            />
+            <div className="grid gap-2">
+                <MoneyField
+                    control={form.control}
+                    name="amount"
+                    label={t('fields.amount')}
+                    required
+                />
+                <DialogDescription>
+                    {t('payments.on_account_default')}
+                    {preforms.length > 1 && !splitting && (
+                        <>
+                            {' '}
+                            <Button
+                                type="button"
+                                variant="link"
+                                size="sm"
+                                className="touch-hitbox h-auto p-0 text-caramel-ink"
+                                onClick={() => setSplitting(true)}
+                            >
+                                {t('payments.on_account_change_split')}
+                            </Button>
+                        </>
+                    )}
+                </DialogDescription>
+                {!splitting && shareError && (
+                    <p role="alert" className="text-sm text-danger">
+                        {shareError}
+                    </p>
+                )}
+            </div>
             <ChoiceField
                 control={form.control}
                 name="method"
@@ -232,70 +262,75 @@ function AccountPaymentForm({
                 max={todayIsoDate()}
                 required
             />
-            <fieldset className="grid gap-2">
-                <legend className="mb-2 text-sm font-medium">
-                    {t('payments.on_account_split')}
-                </legend>
-                <ul className="divide-y rounded-lg border">
-                    {fields.map((field, index) => {
-                        const preform = preforms[index];
+            {splitting && (
+                <fieldset className="grid gap-2">
+                    <legend className="mb-2 text-sm font-medium">
+                        {t('payments.on_account_split')}
+                    </legend>
+                    <ul className="divide-y rounded-lg border">
+                        {fields.map((field, index) => {
+                            const preform = preforms[index];
 
-                        return (
-                            preform && (
-                                <li
-                                    key={field.id}
-                                    className="grid grid-cols-2 items-start gap-3 p-3"
-                                >
-                                    <div className="space-y-0.5 text-sm">
-                                        <p className="font-medium tabular">
-                                            {t('preforms.singular')} #
-                                            {preform.number}
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            <DateDisplay
-                                                value={preform.order_date}
-                                            />
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {t('fields.remaining')}{' '}
-                                            <Money
-                                                amount={preform.remaining}
-                                                className="font-semibold text-foreground"
-                                            />
-                                        </p>
-                                    </div>
-                                    <MoneyField
-                                        control={form.control}
-                                        name={`allocations.${index}.amount`}
-                                        label={t('payments.on_account_apply', {
-                                            number: `#${preform.number}`,
-                                        })}
-                                    />
-                                </li>
-                            )
-                        );
-                    })}
-                </ul>
-                <p
-                    aria-live="polite"
-                    className={cn(
-                        'text-sm tabular',
-                        applied === toCents(amount)
-                            ? 'text-muted-foreground'
-                            : 'text-danger',
-                    )}
-                >
-                    {t('payments.on_account_applied', {
-                        applied: formatMoney(fromCents(applied)),
-                        amount: formatMoney(fromCents(toCents(amount))),
-                    })}
-                </p>
-                {splitError && (
-                    <p role="alert" className="text-sm text-danger">
-                        {splitError}
+                            return (
+                                preform && (
+                                    <li
+                                        key={field.id}
+                                        className="grid grid-cols-2 items-start gap-3 p-3"
+                                    >
+                                        <div className="space-y-0.5 text-sm">
+                                            <p className="font-medium tabular">
+                                                {t('preforms.singular')} #
+                                                {preform.number}
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                <DateDisplay
+                                                    value={preform.order_date}
+                                                />
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {t('fields.remaining')}{' '}
+                                                <Money
+                                                    amount={preform.remaining}
+                                                    className="font-semibold text-foreground"
+                                                />
+                                            </p>
+                                        </div>
+                                        <MoneyField
+                                            control={form.control}
+                                            name={`allocations.${index}.amount`}
+                                            label={t(
+                                                'payments.on_account_apply',
+                                                {
+                                                    number: `#${preform.number}`,
+                                                },
+                                            )}
+                                        />
+                                    </li>
+                                )
+                            );
+                        })}
+                    </ul>
+                    <p
+                        aria-live="polite"
+                        className={cn(
+                            'text-sm tabular',
+                            applied === toCents(amount)
+                                ? 'text-muted-foreground'
+                                : 'text-danger',
+                        )}
+                    >
+                        {t('payments.on_account_applied', {
+                            applied: formatMoney(fromCents(applied)),
+                            amount: formatMoney(fromCents(toCents(amount))),
+                        })}
                     </p>
-                )}
-            </fieldset>
+                    {splitError && (
+                        <p role="alert" className="text-sm text-danger">
+                            {splitError}
+                        </p>
+                    )}
+                </fieldset>
+            )}
             <DateField
                 control={form.control}
                 name="next_payment_on"
