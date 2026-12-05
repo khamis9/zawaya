@@ -184,6 +184,16 @@ describe('receipt', function () {
     });
 });
 
+test('a group of one row prints the ordinary receipt of its preform', function () {
+    $this->actingAs($this->accounting)->post(route('payments.on-account', $this->customer), onAccountInput('400', ['next_payment_on' => '2026-12-01']));
+
+    $this->actingAs($this->accounting)->get(route('print.payment-receipt', $this->older->payments()->sole()))
+        ->assertOk()
+        ->assertSeeInOrder([__('print.remaining_on_preform'), '$600.00', __('print.next_payment_date'), '01/12/2026'])
+        ->assertDontSee(__('print.on_account'))
+        ->assertDontSee(__('print.total_remaining_after'));
+});
+
 describe('voiding', function () {
     beforeEach(function () {
         $this->actingAs($this->accounting)->post(route('payments.on-account', $this->customer), onAccountInput('1250'));
