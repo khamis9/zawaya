@@ -766,6 +766,20 @@ table {
     font-size: 14pt;
 }
 
+/* A pay on account lists its preforms: a long one flows onto a second page. */
+.receipt.receipt-account {
+    max-height: none;
+    gap: 2mm;
+}
+
+.receipt-split tr {
+    break-inside: avoid;
+}
+
+.receipt-split .voided .num {
+    text-decoration: line-through;
+}
+
 .receipt-signatures th {
     width: 50%;
     text-align: center;

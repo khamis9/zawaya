@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 /**
  * Why a payment is voided (required: it is the only trace of the mistake).
@@ -22,6 +23,8 @@ class VoidPaymentRequest extends FormRequest
     {
         return [
             'reason' => ['required', 'string', 'max:2000'],
+            // For a share of a pay on account: all of it (the default) or this row only.
+            'scope' => ['nullable', Rule::in(['group', 'one'])],
         ];
     }
 
@@ -36,5 +39,10 @@ class VoidPaymentRequest extends FormRequest
     public function reason(): string
     {
         return trim((string) $this->validated('reason'));
+    }
+
+    public function wholeGroup(): bool
+    {
+        return $this->validated('scope') !== 'one';
     }
 }

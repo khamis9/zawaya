@@ -15,7 +15,10 @@ import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import {
     dashboardNavItem,
+    isPreformArchive,
+    modules,
     navGroups,
+    preformArchiveNavItem,
     weeklyPlanNavItem,
 } from '@/lib/navigation';
 import { canSeeWeeklyPlan } from '@/lib/weekly-plan';
@@ -91,7 +94,15 @@ export function AppSidebar() {
     const visibleGroups = navGroups
         .map((group) => ({
             ...group,
-            items: group.items.filter((item) => can(item.permission)),
+            items: [
+                // The archive is its own item, so Preforms steps aside there.
+                ...group.items.map((item) =>
+                    item === modules.preforms
+                        ? { ...item, isInactiveOn: isPreformArchive }
+                        : item,
+                ),
+                ...(group.key === 'sales' ? [preformArchiveNavItem] : []),
+            ].filter((item) => can(item.permission)),
         }))
         .filter((group) => group.items.length > 0);
 

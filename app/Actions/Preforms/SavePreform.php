@@ -113,8 +113,16 @@ class SavePreform
 
     private static function ensureCustomerCanChange(Preform $preform, PreformDraft $draft): void
     {
-        if ((int) $draft->attributes['customer_id'] !== $preform->customer_id && $preform->hasTransfers()) {
+        if ((int) $draft->attributes['customer_id'] === $preform->customer_id) {
+            return;
+        }
+
+        if ($preform->hasTransfers()) {
             throw ValidationException::withMessages(['customer_id' => __('preforms.errors.customer_has_transfers')]);
+        }
+
+        if ($preform->sharesAccountPayment()) {
+            throw ValidationException::withMessages(['customer_id' => __('preforms.errors.customer_has_account_payment')]);
         }
     }
 

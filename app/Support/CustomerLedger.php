@@ -174,7 +174,7 @@ class CustomerLedger
             'voided' => $record?->isVoided() ?? false,
             'void_reason' => $record?->void_reason,
             'payment_id' => $record?->id,
-            'receipt_number' => $record?->receipt_number,
+            'receipt_number' => $record?->displayReceiptNumber(),
             'sequence' => $sequence,
             'charge_cents' => $charge,
             'payment_cents' => $payment,

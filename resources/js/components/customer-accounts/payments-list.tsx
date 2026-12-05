@@ -36,7 +36,9 @@ export function usePaymentLabel(): (payment: Payment) => string {
             });
         }
 
-        const kind = t(`preforms.payment_kinds.${payment.kind}`);
+        const kind = payment.account_payment_id
+            ? t('payments.on_account')
+            : t(`preforms.payment_kinds.${payment.kind}`);
 
         return payment.method
             ? `${kind} · ${t(`preforms.methods.${payment.method}`)}`

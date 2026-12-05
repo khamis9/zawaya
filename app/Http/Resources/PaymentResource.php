@@ -29,7 +29,9 @@ class PaymentResource extends JsonResource
             'paid_on' => $this->paid_on->toDateString(),
             'received_by' => $this->whenLoaded('receiver', fn () => $this->receiver === null ? null : ['id' => $this->receiver->id, 'name' => $this->receiver->name]),
             'note' => $this->note,
-            'receipt_number' => $this->when($seesAccounts, fn () => $this->receipt_number),
+            'receipt_number' => $this->when($seesAccounts, fn () => $this->displayReceiptNumber()),
+            // Set on the shares of a pay on account.
+            'account_payment_id' => $this->when($seesAccounts, fn () => $this->account_payment_id),
             'has_receipt' => $seesAccounts && $this->hasPrintableReceipt(),
             'voided_at' => $this->voided_at?->toIso8601String(),
             'voided_by' => $this->whenLoaded('voider', fn () => $this->voider === null ? null : ['id' => $this->voider->id, 'name' => $this->voider->name]),

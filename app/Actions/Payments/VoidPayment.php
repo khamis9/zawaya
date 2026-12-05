@@ -15,16 +15,25 @@ use Illuminate\Validation\ValidationException;
  * voided together. Refused when it would leave a preform paid less than
  * nothing (voiding money that was already refunded or moved on), or a live
  * preform paid more than its total (voiding a refund after it was paid again).
+ *
+ * A share of a pay on account can be voided alone, or the whole payment with
+ * it; the same rules hold for every preform, and all of it is voided or none.
  */
 class VoidPayment
 {
-    public static function handle(Payment $payment, string $reason, User $actor): void
+    public static function handle(Payment $payment, string $reason, User $actor, bool $wholeGroup = false): void
     {
-        DB::transaction(function () use ($payment, $reason, $actor): void {
+        DB::transaction(function () use ($payment, $reason, $actor, $wholeGroup): void {
             // Preforms are locked before payments, in id order, as every other
             // money write does (RecordPayment, SavePreform): opposite orders
             // could deadlock. A payment's preform never changes.
             $ids = array_values(array_filter([$payment->id, $payment->related_payment_id]));
+
+            // A group never gains rows, so reading them before locking is safe.
+            if ($wholeGroup && $payment->account_payment_id !== null) {
+                $ids = Payment::query()->where('account_payment_id', $payment->account_payment_id)->orderBy('id')->pluck('id')->all();
+            }
+
             $preforms = Payment::query()->whereKey($ids)->pluck('preform_id')->unique()->sort()->values()
                 ->map(fn (int $id): Preform => Preform::withTrashed()->lockForUpdate()->findOrFail($id));
 
@@ -35,11 +44,14 @@ class VoidPayment
                 throw ValidationException::withMessages(['reason' => __('payments.errors.already_voided')]);
             }
 
-            $rows = collect([$payment]);
-
-            if ($payment->related_payment_id !== null) {
-                $rows->push(Payment::query()->lockForUpdate()->findOrFail($payment->related_payment_id));
-            }
+            // Shares of a group voided one by one stay as they are.
+            $others = Payment::query()
+                ->whereKey(array_values(array_diff($ids, [$payment->id])))
+                ->whereNull('voided_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+            $rows = collect([$payment, ...$others]);
 
             foreach ($preforms as $preform) {
                 $removed = $rows->where('preform_id', $preform->id)->sum(fn (Payment $row): int => $row->signedCents());

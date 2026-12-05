@@ -5,6 +5,7 @@ import {
     HandCoins,
     Pencil,
     Plus,
+    Wallet,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -23,6 +24,7 @@ import { cn } from '@/lib/utils';
 import { show as preformShow } from '@/routes/preforms';
 import { customerStatement } from '@/routes/print';
 import type { AccountPreform, CustomerAccount, LedgerEntry } from '@/types';
+import { AccountPaymentDialog } from './account-payment-dialog';
 import {
     NextPaymentDialog,
     RecordPaymentDialog,
@@ -143,6 +145,7 @@ export function AccountView({
     const { can } = useAuth();
     const describe = useLedgerDescription();
     const [recording, setRecording] = useState(false);
+    const [payingOnAccount, setPayingOnAccount] = useState(false);
     const [refunding, setRefunding] = useState<AccountPreform | null>(null);
     const [moving, setMoving] = useState<AccountPreform | null>(null);
     const [schedulingNext, setSchedulingNext] = useState<AccountPreform | null>(
@@ -160,10 +163,19 @@ export function AccountView({
         <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-2">
                 {can('customer_accounts.create') && payable.length > 0 && (
-                    <Button onClick={() => setRecording(true)}>
-                        <Plus aria-hidden="true" />
-                        {t('payments.record')}
-                    </Button>
+                    <>
+                        <Button onClick={() => setRecording(true)}>
+                            <Plus aria-hidden="true" />
+                            {t('payments.record')}
+                        </Button>
+                        <Button
+                            variant="outline"
+                            onClick={() => setPayingOnAccount(true)}
+                        >
+                            <Wallet aria-hidden="true" />
+                            {t('payments.on_account_action')}
+                        </Button>
+                    </>
                 )}
                 <PrintMenu
                     actions={[
@@ -458,6 +470,12 @@ export function AccountView({
             <RecordPaymentDialog
                 open={recording}
                 onClose={() => setRecording(false)}
+                preforms={payable}
+            />
+            <AccountPaymentDialog
+                open={payingOnAccount}
+                onClose={() => setPayingOnAccount(false)}
+                customerId={customerId}
                 preforms={payable}
             />
             <NextPaymentDialog

@@ -1,4 +1,4 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
 import {
     SidebarGroup,
@@ -20,6 +20,13 @@ export type NavLinkItem = {
     icon: LucideIcon;
     /** Other pages where this item counts as active. */
     alsoActiveOn?: ReadonlyArray<() => RouteDefinition<'get'>>;
+    /**
+     * For items that differ by the query string: whether the page (path and
+     * query) is this one. Replaces the path match.
+     */
+    isActiveOn?: (url: string) => boolean;
+    /** Not active where this holds (a narrower item claims the page). */
+    isInactiveOn?: (url: string) => boolean;
 };
 
 type NavSectionProps = {
@@ -35,6 +42,7 @@ export function NavSection({
     matchChildren = true,
 }: NavSectionProps) {
     const { t } = useTranslation();
+    const { url } = usePage();
     const { isCurrentUrl, isCurrentOrParentUrl } = useCurrentUrl();
 
     return (
@@ -50,7 +58,7 @@ export function NavSection({
                 <SidebarMenu>
                     {items.map((item) => {
                         const href = item.href();
-                        const isActive = [
+                        const matchesPath = [
                             href,
                             ...(item.alsoActiveOn ?? []).map((route) =>
                                 route(),
@@ -60,6 +68,9 @@ export function NavSection({
                                 ? isCurrentOrParentUrl(candidate)
                                 : isCurrentUrl(candidate),
                         );
+                        const isActive = item.isActiveOn
+                            ? item.isActiveOn(url)
+                            : matchesPath && !item.isInactiveOn?.(url);
 
                         return (
                             <SidebarMenuItem key={item.title}>

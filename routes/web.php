@@ -226,6 +226,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     });
     Route::controller(PaymentController::class)->group(function () {
         Route::post('payments', 'store')->permission(PermissionName::CustomerAccountsCreate)->name('payments.store');
+        Route::post('customer-accounts/{customer}/payments', 'storeOnAccount')->withTrashed()->permission(PermissionName::CustomerAccountsCreate)->name('payments.on-account');
         Route::post('payments/{payment}/void', 'void')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.void');
         Route::put('preforms/{preform}/next-payment', 'nextPayment')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.next-payment');
         Route::post('preforms/{preform}/refunds', 'refund')->permission(PermissionName::CustomerAccountsUpdate)->name('payments.refund');

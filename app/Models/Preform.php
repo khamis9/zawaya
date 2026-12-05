@@ -284,6 +284,18 @@ class Preform extends Model
     }
 
     /**
+     * Whether a pay on account shared this preform with others (voided too).
+     * Its one receipt names them all, so such a preform keeps its customer.
+     */
+    public function sharesAccountPayment(): bool
+    {
+        return Payment::query()
+            ->whereIn('account_payment_id', $this->payments()->reorder()->whereNotNull('account_payment_id')->select('account_payment_id'))
+            ->where('preform_id', '!=', $this->id)
+            ->exists();
+    }
+
+    /**
      * Whether a payment already on record (the first payment aside, which is
      * always dated the order date) was made before the given day, so the order
      * date can't move past it.

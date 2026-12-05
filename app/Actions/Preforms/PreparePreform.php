@@ -437,10 +437,14 @@ class PreparePreform
 
     private function checkCustomer(): void
     {
-        if ($this->preform !== null
-            && $this->preform->customer_id !== $this->customer->id
-            && $this->preform->hasTransfers()) {
+        if ($this->preform === null || $this->preform->customer_id === $this->customer->id) {
+            return;
+        }
+
+        if ($this->preform->hasTransfers()) {
             $this->errors['customer_id'] = __('preforms.errors.customer_has_transfers');
+        } elseif ($this->preform->sharesAccountPayment()) {
+            $this->errors['customer_id'] = __('preforms.errors.customer_has_account_payment');
         }
     }
 

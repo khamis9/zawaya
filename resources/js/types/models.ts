@@ -300,6 +300,8 @@ export type Payment = {
     note: string | null;
     /** Absent without `customer_accounts.view`. */
     receipt_number?: number | null;
+    /** Shared by the parts of one pay on account. Absent like the number. */
+    account_payment_id?: string | null;
     has_receipt: boolean;
     voided_at: string | null;
     voided_by?: Reference | null;

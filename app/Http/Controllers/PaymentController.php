@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Payments\RecordAccountPayment;
 use App\Actions\Payments\RecordPayment;
 use App\Actions\Payments\RefundPayment;
 use App\Actions\Payments\SetNextPaymentDate;
@@ -9,8 +10,10 @@ use App\Actions\Payments\TransferPayment;
 use App\Actions\Payments\VoidPayment;
 use App\Http\Requests\NextPaymentRequest;
 use App\Http\Requests\RecordPaymentRequest;
+use App\Http\Requests\StoreAccountPaymentRequest;
 use App\Http\Requests\TransferPaymentRequest;
 use App\Http\Requests\VoidPaymentRequest;
+use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Preform;
 use App\Support\PrintFormat;
@@ -44,6 +47,27 @@ class PaymentController extends Controller
         return back();
     }
 
+    public function storeOnAccount(StoreAccountPaymentRequest $request, Customer $customer): RedirectResponse
+    {
+        $payments = RecordAccountPayment::handle(
+            $customer,
+            (string) $request->validated('amount'),
+            $request->paymentMethod(),
+            (string) $request->validated('paid_on'),
+            $request->note(),
+            $request->user(),
+            $request->allocations(),
+            $request->nextPaymentOn(),
+        );
+
+        Toast::success('payments.toasts.recorded_on_account', [
+            'amount' => PrintFormat::money((string) $request->validated('amount')),
+            'number' => $payments->firstOrFail()->displayReceiptNumber(),
+        ]);
+
+        return back();
+    }
+
     public function nextPayment(NextPaymentRequest $request, Preform $preform): RedirectResponse
     {
         SetNextPaymentDate::handle($preform, $request->nextPaymentOn());
@@ -55,9 +79,13 @@ class PaymentController extends Controller
 
     public function void(VoidPaymentRequest $request, Payment $payment): RedirectResponse
     {
-        VoidPayment::handle($payment, $request->reason(), $request->user());
+        $wholeGroup = $payment->account_payment_id !== null && $request->wholeGroup();
 
-        Toast::success('payments.toasts.voided', ['amount' => PrintFormat::money($payment->amount)]);
+        VoidPayment::handle($payment, $request->reason(), $request->user(), $wholeGroup);
+
+        $amount = $wholeGroup ? $payment->account_receipt['amount'] ?? $payment->amount : $payment->amount;
+
+        Toast::success('payments.toasts.voided', ['amount' => PrintFormat::money($amount)]);
 
         return back();
     }

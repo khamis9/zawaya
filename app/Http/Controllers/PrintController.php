@@ -398,7 +398,8 @@ class PrintController extends Controller
 
     /**
      * A receipt for money received or refunded, on A5. Transfers between
-     * preforms and $0 rows have none.
+     * preforms and $0 rows have none. A share of a pay on account prints the
+     * one receipt of the whole payment.
      */
     public function paymentReceipt(Payment $payment): View|Response
     {
@@ -406,9 +407,21 @@ class PrintController extends Controller
 
         $payment->load(['preform.customer.area', 'receiver', 'voider']);
 
-        return $this->job(__('print.receipt_title').' '.$payment->receipt_number, [
-            new PrintSheet('print.payment-receipt', ['payment' => $payment, 'business' => $this->businessDetails()]),
-        ], filename: 'receipt-'.$payment->receipt_number, paper: 'a5');
+        $data = ['payment' => $payment, 'business' => $this->businessDetails()];
+        $view = 'print.payment-receipt';
+
+        if ($payment->account_receipt !== null) {
+            $view = 'print.account-receipt';
+            $data['voidedIds'] = Payment::query()
+                ->where('account_payment_id', $payment->account_payment_id)
+                ->whereNotNull('voided_at')
+                ->pluck('id')
+                ->all();
+        }
+
+        return $this->job(__('print.receipt_title').' '.$payment->displayReceiptNumber(), [
+            new PrintSheet($view, $data),
+        ], filename: 'receipt-'.$payment->displayReceiptNumber(), paper: 'a5');
     }
 
     /**

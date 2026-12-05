@@ -22,6 +22,7 @@ class RecordPayment
 {
     /**
      * @param  string  $field  the input field errors are reported on
+     * @param  string|null  $accountPaymentId  the group of a pay on account this is a share of
      */
     public static function handle(
         Preform $preform,
@@ -32,8 +33,9 @@ class RecordPayment
         User $actor,
         string $field = 'amount',
         ?string $nextPaymentOn = null,
+        ?string $accountPaymentId = null,
     ): Payment {
-        return DB::transaction(function () use ($preform, $amount, $method, $paidOn, $note, $actor, $field, $nextPaymentOn): Payment {
+        return DB::transaction(function () use ($preform, $amount, $method, $paidOn, $note, $actor, $field, $nextPaymentOn, $accountPaymentId): Payment {
             $locked = self::lock($preform);
             $cents = Money::toCents($amount);
 
@@ -58,7 +60,7 @@ class RecordPayment
                 $locked->update(['next_payment_on' => $nextPaymentOn]);
             }
 
-            return $locked->payments()->create([
+            $payment = $locked->payments()->make([
                 'customer_id' => $locked->customer_id,
                 'kind' => PaymentKind::Installment,
                 'amount' => Money::fromCents($cents),
@@ -67,6 +69,11 @@ class RecordPayment
                 'received_by' => $actor->id,
                 'note' => $note,
             ]);
+            // Set before saving: a group takes one receipt number.
+            $payment->account_payment_id = $accountPaymentId;
+            $payment->save();
+
+            return $payment;
         });
     }
 

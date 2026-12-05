@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
  *
  * Runs inside SavePreform's transaction with the preform row locked. A preform
  * with a transfer can't change customer (Preform::hasTransfers()): the other
- * half belongs to a preform that stays.
+ * half belongs to a preform that stays. Nor can one that shared a pay on
+ * account with others (Preform::sharesAccountPayment()).
  */
 class MoveRecordsToCustomer
 {

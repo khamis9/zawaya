@@ -42,6 +42,8 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string|null $void_reason
  * @property int|null $related_payment_id
  * @property int|null $receipt_number
+ * @property string|null $account_payment_id
+ * @property array{number: int, amount: string, remaining_total: string, next_payment_on: string|null, lines: list<array{payment_id: int, number: int, applied: string, remaining_after: string}>}|null $account_receipt
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Preform $preform
@@ -63,9 +65,10 @@ class Payment extends Model
         });
 
         // Money that changed hands gets the next receipt number, inside the
-        // transaction that saves it (a rollback gives the number back).
+        // transaction that saves it (a rollback gives the number back). A pay
+        // on account is one receipt: only its first row takes a number.
         static::saving(function (Payment $payment): void {
-            if ($payment->receipt_number === null && $payment->kind->hasReceipt() && Money::toCents($payment->amount) > 0) {
+            if ($payment->receipt_number === null && $payment->kind->hasReceipt() && Money::toCents($payment->amount) > 0 && ! $payment->groupIsNumbered()) {
                 $payment->receipt_number = TakeDocumentNumber::handle('receipts');
             }
         });
@@ -85,6 +88,7 @@ class Payment extends Model
             'paid_on' => 'date:Y-m-d',
             'voided_at' => 'datetime',
             'receipt_number' => 'integer',
+            'account_receipt' => 'array',
         ];
     }
 
@@ -205,6 +209,26 @@ class Payment extends Model
 
     public function hasPrintableReceipt(): bool
     {
-        return $this->kind->hasReceipt() && $this->receipt_number !== null && Money::toCents($this->amount) > 0;
+        return $this->kind->hasReceipt() && $this->displayReceiptNumber() !== null && Money::toCents($this->amount) > 0;
+    }
+
+    /**
+     * The number on this payment's receipt: its own, or the one it shares with
+     * the rest of its pay on account.
+     */
+    public function displayReceiptNumber(): ?int
+    {
+        return $this->receipt_number ?? $this->account_receipt['number'] ?? null;
+    }
+
+    /**
+     * Whether another row of the same pay on account already has the number.
+     */
+    private function groupIsNumbered(): bool
+    {
+        return $this->account_payment_id !== null && self::query()
+            ->where('account_payment_id', $this->account_payment_id)
+            ->whereNotNull('receipt_number')
+            ->exists();
     }
 }

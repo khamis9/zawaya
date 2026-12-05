@@ -26,6 +26,7 @@ import { useZodForm } from '@/hooks/use-zod-form';
 import { formatMoney, todayIsoDate } from '@/lib/format';
 import { optionalUpcomingIsoDate } from '@/lib/zod';
 import { toCents } from '@/lib/preforms';
+import { cn } from '@/lib/utils';
 import {
     nextPayment as nextPaymentRoute,
     refund as refundRoute,
@@ -55,25 +56,32 @@ export type HoldingPreform = DatedPreform & {
     held: string;
 };
 
-function PaymentDialog({
+export function PaymentDialog({
     open,
     onClose,
+    className,
     children,
 }: {
     open: boolean;
     onClose: () => void;
+    className?: string;
     children: ReactNode;
 }) {
     return (
         <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <DialogContent
+                className={cn(
+                    'max-h-[calc(100dvh-2rem)] overflow-y-auto',
+                    className,
+                )}
+            >
                 {open && children}
             </DialogContent>
         </Dialog>
     );
 }
 
-function Footer({
+export function Footer({
     submitting,
     onClose,
     label,
@@ -102,7 +110,7 @@ function Footer({
     );
 }
 
-const visitOptions = (
+export const visitOptions = (
     setSubmitting: (value: boolean) => void,
     onClose: () => void,
     onError: (errors: Record<string, string>) => void,
@@ -378,7 +386,8 @@ function NextPaymentForm({
 
 /**
  * Correct a mistake: the payment stays on record, struck through, and no
- * longer counts. A transfer's two halves are voided together.
+ * longer counts. A transfer's two halves are voided together; a share of a
+ * pay on account asks whether the whole payment goes with it.
  */
 export function VoidPaymentDialog({
     payment,
@@ -403,15 +412,22 @@ function VoidForm({
 }) {
     const { t } = useTranslation();
     const [submitting, setSubmitting] = useState(false);
+    const onAccount = Boolean(payment.account_payment_id);
     const form = useZodForm({
-        schema: z.object({ reason: z.string().trim().min(1).max(2000) }),
-        defaultValues: { reason: '' },
+        schema: z.object({
+            scope: z.enum(['group', 'one']),
+            reason: z.string().trim().min(1).max(2000),
+        }),
+        defaultValues: { scope: 'group', reason: '' },
     });
 
     const submit = form.handleSubmit((data) => {
         router.post(
             voidRoute.url(payment.id),
-            data,
+            {
+                reason: data.reason,
+                ...(onAccount ? { scope: data.scope } : {}),
+            },
             visitOptions(setSubmitting, onClose, form.setServerErrors),
         );
     });
@@ -428,9 +444,25 @@ function VoidForm({
                     {payment.kind === 'transfer_in' ||
                     payment.kind === 'transfer_out'
                         ? t('payments.void_transfer_hint')
-                        : t('payments.void_hint')}
+                        : onAccount
+                          ? t('payments.void_group_hint')
+                          : t('payments.void_hint')}
                 </DialogDescription>
             </DialogHeader>
+            {onAccount && (
+                <ChoiceField
+                    control={form.control}
+                    name="scope"
+                    label={t('payments.void_scope')}
+                    options={[
+                        {
+                            value: 'group',
+                            label: t('payments.void_scope_group'),
+                        },
+                        { value: 'one', label: t('payments.void_scope_one') },
+                    ]}
+                />
+            )}
             <TextareaField
                 control={form.control}
                 name="reason"

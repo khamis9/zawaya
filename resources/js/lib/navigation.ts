@@ -1,6 +1,7 @@
 import type { RouteDefinition } from '@/wayfinder';
 import type { LucideIcon } from 'lucide-react';
 import {
+    Archive,
     BookUser,
     CalendarRange,
     ClipboardList,
@@ -106,6 +107,28 @@ export const weeklyPlanNavItem = {
     href: () => RouteDefinition<'get'>;
     icon: LucideIcon;
 };
+
+/** Whether the page is the preforms list filtered to archived (delivered). */
+export function isPreformArchive(url: string): boolean {
+    const [path, query] = url.split('?');
+
+    return (
+        path === preformsIndex.url() &&
+        new URLSearchParams(query).get('filter[status]') === 'archived'
+    );
+}
+
+/**
+ * A shortcut to that list, under Sales for anyone who sees preforms. Not a
+ * module of its own.
+ */
+export const preformArchiveNavItem = {
+    title: 'nav.archive',
+    href: () => preformsIndex({ query: { filter: { status: 'archived' } } }),
+    icon: Archive,
+    permission: 'preforms.view',
+    isActiveOn: isPreformArchive,
+} as const;
 
 /**
  * Every business module, in sidebar order. Pages, the dashboard and the
