@@ -73,6 +73,18 @@ describe('recording', function () {
                 ->where('account.payments.0.account_payment_id', $first->account_payment_id));
     });
 
+    test('shows a group of one row as a normal payment', function () {
+        $this->actingAs($this->accounting)
+            ->post(route('payments.on-account', $this->customer), onAccountInput('400'))
+            ->assertSessionHasNoErrors();
+
+        // The list's label and the void dialog's scope question follow this key.
+        $this->actingAs($this->accounting)->get(route('customer-accounts.show', $this->customer))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('account.payments.0.account_payment_id', null)
+                ->where('account.payments.0.receipt_number', 1));
+    });
+
     test('takes the split as typed, skipping a preform given nothing', function () {
         $this->actingAs($this->accounting)
             ->post(route('payments.on-account', $this->customer), onAccountInput('400', ['allocations' => split($this->older, '0', $this->newer, '400')]))
