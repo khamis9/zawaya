@@ -6,6 +6,7 @@ use App\Actions\Catalog\SaveFurnitureModel;
 use App\Enums\PermissionName;
 use App\Models\Area;
 use App\Models\Customer;
+use App\Models\Employee;
 use App\Models\FurnitureModel;
 use App\Models\MaintenanceRequest;
 use App\Models\Payment;
@@ -65,6 +66,8 @@ class ActivityResource extends JsonResource
      */
     /** Customer account matters: only for people who see the accounts. */
     private const array ACCOUNT_FIELDS = ['next_payment_on'];
+
+    private const array PAY_FIELDS = ['salary'];
 
     private const array PRICE_FIELDS = ['set_retail_price', 'set_wholesale_price', 'retail_price', 'wholesale_price', 'sale_price'];
 
@@ -250,6 +253,7 @@ class ActivityResource extends JsonResource
             ...($viewer?->can(PermissionName::ProfitsView->value) ? [] : self::PROFIT_FIELDS),
             ...($viewer !== null && SupplierItem::seesBuyPrice($viewer) ? [] : ['buy_price']),
             ...($viewer?->can(PermissionName::ModelsView->value) ? [] : self::PRICE_FIELDS),
+            ...($viewer?->can(PermissionName::EmployeesManage->value) ? [] : self::PAY_FIELDS),
             ...($viewer?->seesCustomerAccounts() ? [] : self::ACCOUNT_FIELDS),
         ];
     }
@@ -273,6 +277,7 @@ class ActivityResource extends JsonResource
         $type = match (true) {
             $subject instanceof Customer => 'customer',
             $subject instanceof Supplier => 'supplier',
+            $subject instanceof Employee => 'employee',
             $subject instanceof SupplierItem => 'supplier_item',
             $subject instanceof User => 'user',
             $subject instanceof Role => 'role',

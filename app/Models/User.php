@@ -163,6 +163,7 @@ class User extends Authenticatable implements HasLocalePreference
     public const array LINKED_COLUMNS = [
         'customers' => ['created_by'],
         'suppliers' => ['created_by'],
+        'employees' => ['created_by'],
         'furniture_models' => ['created_by'],
         'showroom_display_items' => ['created_by'],
         'preforms' => ['seller_id', 'created_by', 'cancelled_by', 'warehouse_received_by'],

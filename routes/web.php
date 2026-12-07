@@ -14,6 +14,7 @@ use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DeliveryController;
+use App\Http\Controllers\EmployeeController;
 use App\Http\Controllers\FurnitureModelController;
 use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\LocaleController;
@@ -295,6 +296,16 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('{supplier}', 'destroy')->permission(PermissionName::SuppliersDelete)->name('destroy');
         Route::put('{supplier}/restore', 'restore')->withTrashed()->permission(PermissionName::SuppliersDelete)->name('restore');
         Route::delete('{supplier}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
+
+    // Employees: view to read, manage to add, edit, archive and restore.
+    Route::controller(EmployeeController::class)->prefix('employees')->name('employees.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::EmployeesView)->name('index');
+        Route::post('/', 'store')->permission(PermissionName::EmployeesManage)->name('store');
+        Route::get('{employee}', 'show')->withTrashed()->permission(PermissionName::EmployeesView)->name('show');
+        Route::put('{employee}', 'update')->permission(PermissionName::EmployeesManage)->name('update');
+        Route::delete('{employee}', 'destroy')->permission(PermissionName::EmployeesManage)->name('destroy');
+        Route::put('{employee}/restore', 'restore')->withTrashed()->permission(PermissionName::EmployeesManage)->name('restore');
     });
 
     // Areas: anyone signed in can search them, adding one inline needs areas.create,

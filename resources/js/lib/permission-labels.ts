@@ -22,6 +22,7 @@ const moduleTitles: Record<PermissionModule, TranslationKey> = {
     showroom_display: 'modules.showroom_display.title',
     customers: 'modules.customers.title',
     suppliers: 'modules.suppliers.title',
+    employees: 'modules.employees.title',
     users: 'modules.users.title',
     settings: 'modules.settings.title',
     areas: 'modules.areas.title',

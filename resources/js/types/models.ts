@@ -504,6 +504,29 @@ export type Supplier = {
     deleted_at: string | null;
 };
 
+export type MaritalStatus = 'single' | 'married' | 'divorced' | 'widowed';
+
+export type Employee = {
+    id: number;
+    full_name: string;
+    father_name: string | null;
+    mother_name: string | null;
+    phone: PhoneValue;
+    phone_secondary: PhoneValue | null;
+    address: string | null;
+    marital_status: MaritalStatus | null;
+    /** Only sent with employees.manage. */
+    salary?: string | null;
+    previous_workplace: string | null;
+    notes: string | null;
+    is_active: boolean;
+    images?: ImageValue[];
+    created_by?: Reference | null;
+    created_at: string;
+    updated_at: string;
+    deleted_at: string | null;
+};
+
 /** A staff account as managed in Administration › Users. */
 export type ManagedUser = {
     id: number;
@@ -557,6 +580,7 @@ export type ActivityChange = {
 export type ActivitySubjectType =
     | 'customer'
     | 'supplier'
+    | 'employee'
     | 'supplier_item'
     | 'user'
     | 'role'

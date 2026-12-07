@@ -39,6 +39,7 @@ import { index as showroomDisplayIndex } from '@/routes/showroom-display';
 import { index as showroomOrdersIndex } from '@/routes/showroom-orders';
 import { index as supplierItemsIndex } from '@/routes/supplier-items';
 import { index as supplierOrdersIndex } from '@/routes/supplier-orders';
+import { index as employeesIndex } from '@/routes/employees';
 import { index as suppliersIndex } from '@/routes/suppliers';
 import { index as weeklyPlanIndex } from '@/routes/weekly-plan';
 import { index as warehouseIndex } from '@/routes/warehouse';
@@ -58,6 +59,7 @@ export type ModuleKey =
     | 'customers'
     | 'suppliers'
     | 'supplier_items'
+    | 'employees'
     | 'users'
     | 'settings';
 
@@ -275,6 +277,16 @@ export const modules = {
         phase: 2,
         available: true,
     },
+    employees: {
+        key: 'employees',
+        title: 'modules.employees.title',
+        description: 'modules.employees.description',
+        href: employeesIndex,
+        icon: Users,
+        permission: 'employees.view',
+        phase: 3,
+        available: true,
+    },
     users: {
         key: 'users',
         title: 'modules.users.title',
@@ -318,7 +330,7 @@ export const navGroups: NavGroup[] = [
     {
         key: 'finance',
         title: 'nav.groups.finance',
-        items: [modules.customer_accounts, modules.profits],
+        items: [modules.customer_accounts, modules.profits, modules.employees],
     },
     {
         key: 'catalog',

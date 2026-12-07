@@ -49,6 +49,7 @@ import { show as modelShow } from '@/routes/models';
 import { show as preformShow } from '@/routes/preforms';
 import { show as orderShow } from '@/routes/production-orders';
 import { show as displayShow } from '@/routes/showroom-display';
+import { show as employeeShow } from '@/routes/employees';
 import { show as supplierShow } from '@/routes/suppliers';
 import { show as maintenanceShow } from '@/routes/maintenance';
 import { show as supplierOrderShow } from '@/routes/supplier-orders';
@@ -147,6 +148,7 @@ const eventIcons: Record<string, LucideIcon> = {
 const subjectKeys: Record<ActivitySubjectType, TranslationKey> = {
     customer: 'activity.subjects.customer',
     supplier: 'activity.subjects.supplier',
+    employee: 'activity.subjects.employee',
     supplier_item: 'activity.subjects.supplier_item',
     user: 'activity.subjects.user',
     role: 'activity.subjects.role',
@@ -242,6 +244,12 @@ const fieldLabels: Record<string, TranslationKey> = {
     line_details: 'fields.details',
     line_cost: 'fields.line_cost',
     supplier_id: 'fields.supplier',
+    full_name: 'fields.full_name',
+    father_name: 'fields.father_name',
+    mother_name: 'fields.mother_name',
+    marital_status: 'fields.marital_status',
+    salary: 'fields.salary',
+    previous_workplace: 'fields.previous_workplace',
     preform_id: 'fields.preform',
     ordered_on: 'fields.order_date',
     expected_on: 'fields.expected_receipt_date',
@@ -315,6 +323,7 @@ const moneyFields = new Set([
     'amount',
     'line_line_total',
     'line_cost',
+    'salary',
 ]);
 
 function isMoneyField(field: string): boolean {
@@ -383,6 +392,8 @@ function presentValue(
             return value === 'other'
                 ? t('supplier_orders.methods.other')
                 : t(`preforms.methods.${value as PaymentMethod}`);
+        case 'marital_status':
+            return t(`employees.marital.${value as 'single'}`);
         case 'is_advance':
             return t(value ? 'common.yes' : 'common.no');
         case 'discount_type':
@@ -655,6 +666,10 @@ function useSubjectHref(): (
             case 'supplier':
                 return can('suppliers.view')
                     ? supplierShow.url(Number(subject.id))
+                    : null;
+            case 'employee':
+                return can('employees.view')
+                    ? employeeShow.url(Number(subject.id))
                     : null;
             case 'user':
                 return can('users.view')

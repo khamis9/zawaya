@@ -65,6 +65,8 @@ enum RoleName: string
                 PermissionName::ShowroomDisplayView,
                 PermissionName::CustomersView,
                 PermissionName::SuppliersView,
+                PermissionName::EmployeesView,
+                PermissionName::EmployeesManage,
             ],
             // The factory also sees the warehouse: it may need to know what is already finished.
             self::Factory => [

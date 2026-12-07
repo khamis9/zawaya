@@ -79,6 +79,9 @@ enum PermissionName: string
     case SuppliersUpdate = 'suppliers.update';
     case SuppliersDelete = 'suppliers.delete';
 
+    case EmployeesView = 'employees.view';
+    case EmployeesManage = 'employees.manage';
+
     case UsersView = 'users.view';
     case UsersCreate = 'users.create';
     case UsersUpdate = 'users.update';

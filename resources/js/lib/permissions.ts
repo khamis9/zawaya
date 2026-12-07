@@ -59,6 +59,8 @@ export const PERMISSIONS = [
     'suppliers.create',
     'suppliers.update',
     'suppliers.delete',
+    'employees.view',
+    'employees.manage',
     'users.view',
     'users.create',
     'users.update',

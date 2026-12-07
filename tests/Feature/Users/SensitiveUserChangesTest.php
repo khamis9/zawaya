@@ -3,6 +3,7 @@
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
 use App\Models\Customer;
+use App\Models\Employee;
 use App\Models\FurnitureModel;
 use App\Models\MaintenanceRequest;
 use App\Models\Payment;
@@ -50,6 +51,7 @@ function ownedRecord(string $table): int
     return match ($table) {
         'customers' => Customer::factory()->create()->id,
         'suppliers' => Supplier::factory()->create()->id,
+        'employees' => Employee::factory()->create()->id,
         'furniture_models' => FurnitureModel::factory()->create()->id,
         'showroom_display_items' => ShowroomDisplayItem::factory()->create()->id,
         'preforms' => Preform::factory()->create()->id,
