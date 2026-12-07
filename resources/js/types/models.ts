@@ -1184,3 +1184,16 @@ export type CashAdvance = {
     open: string;
     note: string | null;
 };
+
+/** A closed day of the cash box: the count against what the ledger expected. */
+export type CashBoxClosing = {
+    id: number;
+    date: string;
+    expected_cash: string;
+    counted_cash: string;
+    difference: string;
+    whish_balance: string;
+    note: string | null;
+    closed_by: string | null;
+    report_url: string;
+};

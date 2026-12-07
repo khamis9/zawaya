@@ -42,6 +42,7 @@ use App\Support\SupplierOrderLog;
 use App\Support\WarehouseOrderLog;
 use App\Support\WeeklyPlanView;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -437,6 +438,25 @@ class PrintController extends Controller
      * advance prints as a cash receipt (إيصال قبض). The number is taken on the
      * first print and kept.
      */
+    /**
+     * The cash box on paper for one day (A4): opening, movements, closing and
+     * the count when the day was closed.
+     */
+    public function cashReport(Request $request, string $date): View|Response
+    {
+        /** @var User $user */
+        $user = $request->user();
+        $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $date);
+        abort_if($parsed === false || $parsed->toDateString() !== $date || $date > now()->toDateString(), 404);
+
+        return $this->job(__('print.cash_report_title'), [
+            new PrintSheet('print.cash-report', [
+                'report' => CashBox::dayReport($date, $user),
+                'business' => $this->businessDetails(),
+            ]),
+        ], filename: 'cash-report-'.$date);
+    }
+
     public function cashVoucher(string $kind, int $record): View|Response
     {
         $voucher = match ($kind) {

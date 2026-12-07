@@ -126,6 +126,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('showroom-price-list', 'showroomPriceList')->permission(PermissionName::ShowroomDisplayView)->name('showroom-price-list');
         Route::get('customer-accounts/{customer}', 'customerStatement')->withTrashed()->permission(PermissionName::CustomerAccountsView)->name('customer-statement');
         Route::get('customer-accounts', 'customerAccountsList')->permission(PermissionName::CustomerAccountsView)->name('customer-accounts');
+        Route::get('cash-report/{date}', 'cashReport')->where('date', '\d{4}-\d{2}-\d{2}')->permission(PermissionName::CashBoxView)->name('cash-report');
         Route::get('cash-vouchers/{kind}/{record}', 'cashVoucher')->whereIn('kind', ['entry', 'supplier-payment', 'refund'])->permission(PermissionName::CashBoxView)->name('cash-voucher');
         Route::get('payments/{payment}/receipt', 'paymentReceipt')->permission(PermissionName::CustomerAccountsView)->name('payment-receipt');
         Route::get('supplier-orders', 'supplierOrdersLog')->permission(PermissionName::SupplierOrdersView)->name('supplier-orders-log');
@@ -305,6 +306,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('/', 'index')->permission(PermissionName::CashBoxView)->name('index');
         Route::post('entries', 'store')->permission(PermissionName::CashBoxManage)->name('entries.store');
         Route::post('entries/{entry}/void', 'void')->permission(PermissionName::CashBoxManage)->name('entries.void');
+        Route::get('closing-preview', 'closingPreview')->permission(PermissionName::CashBoxManage)->name('closings.preview');
+        Route::post('closings', 'close')->permission(PermissionName::CashBoxManage)->name('closings.store');
+        Route::delete('closings/{closing}', 'reopen')->role(RoleName::Admin)->name('closings.destroy');
     });
 
     // Employees: view to read, manage to add, edit, archive and restore.

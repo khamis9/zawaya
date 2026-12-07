@@ -6,10 +6,12 @@ use App\Enums\CashBoxEntryType;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\SupplierPaymentMethod;
+use App\Models\CashBoxClosing;
 use App\Models\CashBoxEntry;
 use App\Models\Payment;
 use App\Models\SupplierPayment;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -32,9 +34,11 @@ class CashBox
     public const int PER_PAGE = 40;
 
     /**
+     * The balances now, or at the end of a day (`$upTo`, yyyy-MM-dd).
+     *
      * @return array{cash: string, whish: string, total: string, open_advances: string}
      */
-    public static function balances(): array
+    public static function balances(?string $upTo = null): array
     {
         $byMethod = ['cash' => 0, 'whish' => 0];
 
@@ -42,19 +46,23 @@ class CashBox
             ->whereNull('voided_at')
             ->whereIn('kind', [PaymentKind::FirstPayment->value, PaymentKind::Installment->value])
             ->whereIn('method', self::METHODS)
+            ->when($upTo, fn ($query) => $query->where('paid_on', '<=', $upTo))
             ->selectRaw('method, SUM(amount) AS total')->groupBy('method')->pluck('total', 'method');
 
         $refunded = Payment::query()
             ->whereNull('voided_at')
             ->where('kind', PaymentKind::Refund->value)
             ->whereIn('method', self::METHODS)
+            ->when($upTo, fn ($query) => $query->where('paid_on', '<=', $upTo))
             ->selectRaw('method, SUM(amount) AS total')->groupBy('method')->pluck('total', 'method');
 
         $suppliers = SupplierPayment::query()->counted()
             ->whereIn('method', self::METHODS)
+            ->when($upTo, fn ($query) => $query->where('paid_on', '<=', $upTo))
             ->selectRaw('method, SUM(amount) AS total')->groupBy('method')->pluck('total', 'method');
 
         $entries = CashBoxEntry::query()->counted()
+            ->when($upTo, fn ($query) => $query->where('entry_date', '<=', $upTo))
             ->selectRaw("method, SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) AS total")
             ->groupBy('method')->pluck('total', 'method');
 
@@ -258,5 +266,71 @@ class CashBox
     public static function methods(): array
     {
         return array_map(fn (PaymentMethod $method): string => $method->value, PaymentMethod::cases());
+    }
+
+    /**
+     * The latest day before today that had money movements and was never
+     * closed, or null when the last such day is closed (or there is none).
+     */
+    public static function unclosedDay(): ?string
+    {
+        $today = now()->toDateString();
+
+        $dates = array_filter([
+            Payment::query()->whereNull('voided_at')->whereIn('method', self::METHODS)
+                ->whereIn('kind', [PaymentKind::FirstPayment->value, PaymentKind::Installment->value, PaymentKind::Refund->value])
+                ->where('paid_on', '<', $today)->max('paid_on'),
+            SupplierPayment::query()->counted()->whereIn('method', self::METHODS)->where('paid_on', '<', $today)->max('paid_on'),
+            CashBoxEntry::query()->counted()->where('entry_date', '<', $today)->max('entry_date'),
+        ]);
+
+        if ($dates === []) {
+            return null;
+        }
+
+        $last = substr((string) max($dates), 0, 10);
+
+        return CashBoxClosing::query()->whereDate('closing_date', $last)->exists() ? null : $last;
+    }
+
+    /**
+     * One day on paper: balances at the start and end, and what moved in
+     * between, grouped (customer payments, refunds, supplier payments,
+     * expenses by category, advances, returns, deposits, adjustments).
+     * Voided rows are left out.
+     *
+     * @return array{date: string, opening: array{cash: string, whish: string}, closing: array{cash: string, whish: string}, groups: list<array{type: string, category: string|null, direction: string, count: int, cash: string, whish: string}>, in: array{cash: string, whish: string}, out: array{cash: string, whish: string}, closing_record: CashBoxClosing|null}
+     */
+    public static function dayReport(string $date, User $viewer): array
+    {
+        $before = CarbonImmutable::parse($date)->subDay()->toDateString();
+        $opening = self::balances($before);
+        $closing = self::balances($date);
+
+        $groups = [];
+        $totals = ['in' => ['cash' => 0, 'whish' => 0], 'out' => ['cash' => 0, 'whish' => 0]];
+
+        foreach (self::rows(['from' => $date, 'to' => $date], $viewer)->where('voided', false) as $row) {
+            $category = $row['type'] === 'expense' ? (string) $row['detail'] : null;
+            $key = $row['type'].'|'.$category.'|'.$row['direction'];
+            $groups[$key] ??= ['type' => $row['type'], 'category' => $category, 'direction' => $row['direction'], 'count' => 0, 'cash' => 0, 'whish' => 0];
+            $cents = Money::toCents($row['amount']);
+            $groups[$key]['count']++;
+            $groups[$key][$row['method']] += $cents;
+            $totals[$row['direction']][$row['method']] += $cents;
+        }
+
+        $order = ['customer_payment', 'refund', 'supplier_payment', 'expense', 'advance', 'advance_return', 'deposit', 'opening_balance', 'adjustment'];
+        $sorted = collect($groups)->sortBy(fn (array $group): string => str_pad((string) array_search($group['type'], $order, true), 2, '0', STR_PAD_LEFT).$group['direction'].$group['category'])->values();
+
+        return [
+            'date' => $date,
+            'opening' => ['cash' => $opening['cash'], 'whish' => $opening['whish']],
+            'closing' => ['cash' => $closing['cash'], 'whish' => $closing['whish']],
+            'groups' => $sorted->map(fn (array $group): array => [...$group, 'cash' => Money::fromCents($group['cash']), 'whish' => Money::fromCents($group['whish'])])->all(),
+            'in' => ['cash' => Money::fromCents($totals['in']['cash']), 'whish' => Money::fromCents($totals['in']['whish'])],
+            'out' => ['cash' => Money::fromCents($totals['out']['cash']), 'whish' => Money::fromCents($totals['out']['whish'])],
+            'closing_record' => CashBoxClosing::query()->with('closer')->whereDate('closing_date', $date)->first(),
+        ];
     }
 }
