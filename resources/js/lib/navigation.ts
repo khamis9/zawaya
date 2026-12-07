@@ -18,6 +18,7 @@ import {
     TrendingUp,
     Truck,
     Users,
+    Wallet,
     Warehouse,
     Wrench,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ import { dashboard } from '@/routes';
 import { index as adminRolesIndex } from '@/routes/admin/roles';
 import { index as adminSettingsIndex } from '@/routes/admin/settings';
 import { index as adminUsersIndex } from '@/routes/admin/users';
+import { index as cashBoxIndex } from '@/routes/cash-box';
 import { index as customerAccountsIndex } from '@/routes/customer-accounts';
 import { index as customersIndex } from '@/routes/customers';
 import { index as deliveriesIndex } from '@/routes/deliveries';
@@ -54,6 +56,7 @@ export type ModuleKey =
     | 'maintenance'
     | 'customer_accounts'
     | 'profits'
+    | 'cash_box'
     | 'models'
     | 'showroom_display'
     | 'customers'
@@ -227,6 +230,16 @@ export const modules = {
         phase: 3,
         available: true,
     },
+    cash_box: {
+        key: 'cash_box',
+        title: 'modules.cash_box.title',
+        description: 'modules.cash_box.description',
+        href: cashBoxIndex,
+        icon: Wallet,
+        permission: 'cash_box.view',
+        phase: 3,
+        available: true,
+    },
     models: {
         key: 'models',
         title: 'modules.models.title',
@@ -330,7 +343,12 @@ export const navGroups: NavGroup[] = [
     {
         key: 'finance',
         title: 'nav.groups.finance',
-        items: [modules.customer_accounts, modules.profits, modules.employees],
+        items: [
+            modules.customer_accounts,
+            modules.cash_box,
+            modules.profits,
+            modules.employees,
+        ],
     },
     {
         key: 'catalog',

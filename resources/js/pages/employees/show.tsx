@@ -24,18 +24,29 @@ import { RecordTabs } from '@/components/record-tabs';
 import { StatusBadge } from '@/components/status-badge';
 import { SupplierStatusBadge } from '@/components/suppliers/supplier-status-badge';
 import { Button } from '@/components/ui/button';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
 import { destroy, index, restore } from '@/routes/employees';
-import type { ActivityEntry, Employee } from '@/types';
+import type { ActivityEntry, CashAdvance, Employee } from '@/types';
 
 type EmployeeShowProps = {
     employee: Employee;
+    /** Null without the cash box permission. */
+    advances: CashAdvance[] | null;
     activity?: ActivityEntry[];
 };
 
 export default function EmployeeShow({
     employee,
+    advances,
     activity,
 }: EmployeeShowProps) {
     const { t } = useTranslation();
@@ -175,16 +186,18 @@ export default function EmployeeShow({
                 <RecordTabs
                     label={employee.full_name}
                     tabs={[
-                        {
-                            value: 'advances',
-                            label: t('employees.advances.title'),
-                            icon: HandCoins,
-                            content: (
-                                <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                                    {t('employees.advances.empty')}
-                                </p>
-                            ),
-                        },
+                        ...(advances === null
+                            ? []
+                            : [
+                                  {
+                                      value: 'advances',
+                                      label: t('employees.advances.title'),
+                                      icon: HandCoins,
+                                      content: (
+                                          <AdvancesList advances={advances} />
+                                      ),
+                                  },
+                              ]),
                         {
                             value: 'activity',
                             label: t('activity.title'),
@@ -226,5 +239,81 @@ export default function EmployeeShow({
                 />
             )}
         </>
+    );
+}
+
+function AdvancesList({ advances }: { advances: CashAdvance[] }) {
+    const { t } = useTranslation();
+
+    if (advances.length === 0) {
+        return (
+            <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                {t('employees.advances.empty')}
+            </p>
+        );
+    }
+
+    const open = advances.reduce(
+        (sum, advance) => sum + Number(advance.open),
+        0,
+    );
+
+    return (
+        <div className="space-y-3">
+            <p className="flex justify-between gap-3 rounded-lg bg-muted px-3 py-2 text-sm">
+                <span className="text-muted-foreground">
+                    {t('employees.advances.open_total')}
+                </span>
+                <Money amount={open} className="font-semibold" />
+            </p>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>{t('fields.date')}</TableHead>
+                        <TableHead className="text-end">
+                            {t('fields.amount')}
+                        </TableHead>
+                        <TableHead className="text-end">
+                            {t('employees.advances.returned')}
+                        </TableHead>
+                        <TableHead className="text-end">
+                            {t('employees.advances.open')}
+                        </TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {advances.map((advance) => (
+                        <TableRow key={advance.id}>
+                            <TableCell>
+                                <DateDisplay value={advance.date} />
+                                {advance.note && (
+                                    <div className="text-xs text-muted-foreground">
+                                        <bdi>{advance.note}</bdi>
+                                    </div>
+                                )}
+                            </TableCell>
+                            <TableCell className="text-end">
+                                <Money amount={advance.amount} />
+                            </TableCell>
+                            <TableCell className="text-end">
+                                <Money amount={advance.returned} />
+                            </TableCell>
+                            <TableCell className="text-end">
+                                {Number(advance.open) > 0 ? (
+                                    <Money
+                                        amount={advance.open}
+                                        className="font-semibold"
+                                    />
+                                ) : (
+                                    <StatusBadge variant="success">
+                                        {t('employees.advances.settled')}
+                                    </StatusBadge>
+                                )}
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </div>
     );
 }

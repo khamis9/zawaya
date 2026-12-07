@@ -82,6 +82,9 @@ enum PermissionName: string
     case EmployeesView = 'employees.view';
     case EmployeesManage = 'employees.manage';
 
+    case CashBoxView = 'cash_box.view';
+    case CashBoxManage = 'cash_box.manage';
+
     case UsersView = 'users.view';
     case UsersCreate = 'users.create';
     case UsersUpdate = 'users.update';

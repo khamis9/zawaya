@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\AreaController;
+use App\Http\Controllers\CashBoxController;
 use App\Http\Controllers\CustomerAccountController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
@@ -125,6 +126,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::get('showroom-price-list', 'showroomPriceList')->permission(PermissionName::ShowroomDisplayView)->name('showroom-price-list');
         Route::get('customer-accounts/{customer}', 'customerStatement')->withTrashed()->permission(PermissionName::CustomerAccountsView)->name('customer-statement');
         Route::get('customer-accounts', 'customerAccountsList')->permission(PermissionName::CustomerAccountsView)->name('customer-accounts');
+        Route::get('cash-vouchers/{kind}/{record}', 'cashVoucher')->whereIn('kind', ['entry', 'supplier-payment', 'refund'])->permission(PermissionName::CashBoxView)->name('cash-voucher');
         Route::get('payments/{payment}/receipt', 'paymentReceipt')->permission(PermissionName::CustomerAccountsView)->name('payment-receipt');
         Route::get('supplier-orders', 'supplierOrdersLog')->permission(PermissionName::SupplierOrdersView)->name('supplier-orders-log');
         Route::get('warehouse', 'warehouseOrders')->permission(PermissionName::WarehouseView)->name('warehouse-orders');
@@ -296,6 +298,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::delete('{supplier}', 'destroy')->permission(PermissionName::SuppliersDelete)->name('destroy');
         Route::put('{supplier}/restore', 'restore')->withTrashed()->permission(PermissionName::SuppliersDelete)->name('restore');
         Route::delete('{supplier}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');
+    });
+
+    // Cash box (الصندوق): one box, cash and Whish. Entries are voided, never deleted.
+    Route::controller(CashBoxController::class)->prefix('cash-box')->name('cash-box.')->group(function () {
+        Route::get('/', 'index')->permission(PermissionName::CashBoxView)->name('index');
+        Route::post('entries', 'store')->permission(PermissionName::CashBoxManage)->name('entries.store');
+        Route::post('entries/{entry}/void', 'void')->permission(PermissionName::CashBoxManage)->name('entries.void');
     });
 
     // Employees: view to read, manage to add, edit, archive and restore.

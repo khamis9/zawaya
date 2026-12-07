@@ -1,0 +1,262 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\CashBoxEntryType;
+use App\Enums\PaymentKind;
+use App\Enums\PaymentMethod;
+use App\Enums\SupplierPaymentMethod;
+use App\Models\CashBoxEntry;
+use App\Models\Payment;
+use App\Models\SupplierPayment;
+use App\Models\User;
+use Illuminate\Support\Collection;
+
+/**
+ * The cash box, derived like the customer ledger: nothing is copied. Money in
+ * is what customers paid (first payments and instalments), money out is what
+ * was refunded to customers and paid to suppliers, both by cash or Whish, plus
+ * the manual entries. Voided rows are listed but count for nothing; transfers
+ * between preforms never touch the box; a supplier paid "other" is not in it.
+ *
+ * @phpstan-type BoxRow array{key: string, source: string, type: string, id: int, date: string, at: string, direction: string, method: string, amount: string, party: string|null, detail: string|null, employee_id: int|null, note: string|null, voided: bool, void_reason: string|null, link: string|null, voucher_url: string|null, can_void: bool}
+ */
+class CashBox
+{
+    /** Suggested expense categories (keys; a person may also type their own). */
+    public const array CATEGORIES = ['stationery', 'transport', 'salaries', 'maintenance', 'utilities', 'other'];
+
+    /** The two places money can be. */
+    private const array METHODS = ['cash', 'whish'];
+
+    public const int PER_PAGE = 40;
+
+    /**
+     * @return array{cash: string, whish: string, total: string, open_advances: string}
+     */
+    public static function balances(): array
+    {
+        $byMethod = ['cash' => 0, 'whish' => 0];
+
+        $received = Payment::query()
+            ->whereNull('voided_at')
+            ->whereIn('kind', [PaymentKind::FirstPayment->value, PaymentKind::Installment->value])
+            ->whereIn('method', self::METHODS)
+            ->selectRaw('method, SUM(amount) AS total')->groupBy('method')->pluck('total', 'method');
+
+        $refunded = Payment::query()
+            ->whereNull('voided_at')
+            ->where('kind', PaymentKind::Refund->value)
+            ->whereIn('method', self::METHODS)
+            ->selectRaw('method, SUM(amount) AS total')->groupBy('method')->pluck('total', 'method');
+
+        $suppliers = SupplierPayment::query()->counted()
+            ->whereIn('method', self::METHODS)
+            ->selectRaw('method, SUM(amount) AS total')->groupBy('method')->pluck('total', 'method');
+
+        $entries = CashBoxEntry::query()->counted()
+            ->selectRaw("method, SUM(CASE WHEN direction = 'in' THEN amount ELSE -amount END) AS total")
+            ->groupBy('method')->pluck('total', 'method');
+
+        foreach (self::METHODS as $method) {
+            $byMethod[$method] = Money::toCents((string) ($received[$method] ?? '0'))
+                - Money::toCents((string) ($refunded[$method] ?? '0'))
+                - Money::toCents((string) ($suppliers[$method] ?? '0'))
+                + Money::toCents((string) ($entries[$method] ?? '0'));
+        }
+
+        return [
+            'cash' => Money::fromCents($byMethod['cash']),
+            'whish' => Money::fromCents($byMethod['whish']),
+            'total' => Money::fromCents($byMethod['cash'] + $byMethod['whish']),
+            'open_advances' => Money::fromCents(self::openAdvancesCents()),
+        ];
+    }
+
+    /**
+     * What employees still owe from advances, in cents.
+     */
+    public static function openAdvancesCents(): int
+    {
+        return self::advances()->sum(fn (array $advance): int => Money::toCents($advance['open']));
+    }
+
+    /**
+     * Live advances with what was returned and what is open, oldest first.
+     *
+     * @return Collection<int, array{id: int, employee_id: int, employee_name: string, date: string, method: string, amount: string, returned: string, open: string, note: string|null}>
+     */
+    public static function advances(?int $employeeId = null, bool $onlyOpen = false): Collection
+    {
+        $advances = CashBoxEntry::query()->counted()
+            ->where('type', CashBoxEntryType::Advance->value)
+            ->when($employeeId !== null, fn ($query) => $query->where('employee_id', $employeeId))
+            ->with('employee')
+            ->withSum(['returns as returned_sum' => fn ($query) => $query->whereNull('voided_at')], 'amount')
+            ->orderBy('entry_date')->orderBy('id')
+            ->get();
+
+        return $advances->map(function (CashBoxEntry $advance): array {
+            $returned = Money::toCents((string) ($advance->returned_sum ?? '0'));
+
+            return [
+                'id' => $advance->id,
+                'employee_id' => (int) $advance->employee_id,
+                'employee_name' => (string) $advance->employee?->full_name,
+                'date' => $advance->entry_date->toDateString(),
+                'method' => $advance->method->value,
+                'amount' => $advance->amount,
+                'returned' => Money::fromCents($returned),
+                'open' => Money::fromCents(Money::toCents($advance->amount) - $returned),
+                'note' => $advance->note,
+            ];
+        })->when($onlyOpen, fn (Collection $rows) => $rows->filter(fn (array $row): bool => Money::toCents($row['open']) > 0))->values();
+    }
+
+    /**
+     * The chronological log, newest first: customer payments and refunds,
+     * supplier payments and manual entries, filtered.
+     *
+     * @param  array{from?: string|null, to?: string|null, direction?: string|null, method?: string|null, type?: string|null, employee?: int|null}  $filters
+     * @return Collection<int, BoxRow>
+     */
+    public static function rows(array $filters, User $viewer): Collection
+    {
+        $from = $filters['from'] ?? null;
+        $to = $filters['to'] ?? null;
+        $canSeeCustomers = $viewer->can('customer_accounts.view');
+        $canSeeSuppliers = $viewer->can('suppliers.view');
+
+        $rows = collect();
+
+        Payment::query()
+            ->whereIn('kind', [PaymentKind::FirstPayment->value, PaymentKind::Installment->value, PaymentKind::Refund->value])
+            ->whereIn('method', self::METHODS)
+            ->when($from, fn ($query) => $query->where('paid_on', '>=', $from))
+            ->when($to, fn ($query) => $query->where('paid_on', '<=', $to))
+            ->with(['customer', 'preform'])
+            ->get()
+            ->each(function (Payment $payment) use ($rows, $canSeeCustomers): void {
+                $refund = $payment->kind === PaymentKind::Refund;
+
+                $rows->push([
+                    'key' => 'payment-'.$payment->id,
+                    'source' => $refund ? 'refund' : 'customer_payment',
+                    'type' => $refund ? 'refund' : 'customer_payment',
+                    'id' => $payment->id,
+                    'date' => $payment->paid_on->toDateString(),
+                    'at' => (string) $payment->created_at?->toIso8601String(),
+                    'direction' => $refund ? 'out' : 'in',
+                    'method' => (string) $payment->method?->value,
+                    'amount' => $payment->amount,
+                    'party' => $payment->customer->name,
+                    'detail' => '#'.$payment->preform->number,
+                    'employee_id' => null,
+                    'note' => $payment->note,
+                    'voided' => $payment->isVoided(),
+                    'void_reason' => $payment->void_reason,
+                    'link' => $canSeeCustomers ? route('customer-accounts.show', $payment->customer_id, absolute: false) : null,
+                    'voucher_url' => $refund ? route('print.cash-voucher', ['refund', $payment->id], absolute: false) : null,
+                    'can_void' => false,
+                ]);
+            });
+
+        SupplierPayment::query()
+            ->whereIn('method', [SupplierPaymentMethod::Cash->value, SupplierPaymentMethod::Whish->value])
+            ->when($from, fn ($query) => $query->where('paid_on', '>=', $from))
+            ->when($to, fn ($query) => $query->where('paid_on', '<=', $to))
+            ->with('supplier')
+            ->get()
+            ->each(function (SupplierPayment $payment) use ($rows, $canSeeSuppliers): void {
+                $rows->push([
+                    'key' => 'supplier-payment-'.$payment->id,
+                    'source' => 'supplier_payment',
+                    'type' => 'supplier_payment',
+                    'id' => $payment->id,
+                    'date' => $payment->paid_on->toDateString(),
+                    'at' => (string) $payment->created_at?->toIso8601String(),
+                    'direction' => 'out',
+                    'method' => $payment->method->value,
+                    'amount' => $payment->amount,
+                    'party' => $payment->supplier->name,
+                    'detail' => null,
+                    'employee_id' => null,
+                    'note' => $payment->note,
+                    'voided' => $payment->isVoided(),
+                    'void_reason' => $payment->void_reason,
+                    'link' => $canSeeSuppliers ? route('suppliers.show', $payment->supplier_id, absolute: false) : null,
+                    'voucher_url' => route('print.cash-voucher', ['supplier-payment', $payment->id], absolute: false),
+                    'can_void' => false,
+                ]);
+            });
+
+        $canSeeEmployees = $viewer->can('employees.view');
+        $canManage = $viewer->can('cash_box.manage');
+
+        CashBoxEntry::query()
+            ->when($from, fn ($query) => $query->where('entry_date', '>=', $from))
+            ->when($to, fn ($query) => $query->where('entry_date', '<=', $to))
+            ->with('employee')
+            ->get()
+            ->each(function (CashBoxEntry $entry) use ($rows, $canSeeEmployees, $canManage): void {
+                $rows->push([
+                    'key' => 'entry-'.$entry->id,
+                    'source' => 'entry',
+                    'type' => $entry->type->value,
+                    'id' => $entry->id,
+                    'date' => $entry->entry_date->toDateString(),
+                    'at' => (string) $entry->created_at?->toIso8601String(),
+                    'direction' => $entry->direction,
+                    'method' => $entry->method->value,
+                    'amount' => $entry->amount,
+                    'party' => $entry->employee?->full_name ?? $entry->paid_to,
+                    'detail' => $entry->category,
+                    'employee_id' => $entry->employee_id,
+                    'note' => $entry->note,
+                    'voided' => $entry->isVoided(),
+                    'void_reason' => $entry->void_reason,
+                    'link' => $canSeeEmployees && $entry->employee_id !== null ? route('employees.show', $entry->employee_id, absolute: false) : null,
+                    'voucher_url' => $entry->type->hasVoucher() ? route('print.cash-voucher', ['entry', $entry->id], absolute: false) : null,
+                    'can_void' => $canManage && ! $entry->isVoided(),
+                ]);
+            });
+
+        return $rows
+            ->when(in_array($filters['direction'] ?? null, ['in', 'out'], true), fn (Collection $all) => $all->where('direction', $filters['direction']))
+            ->when(in_array($filters['method'] ?? null, self::METHODS, true), fn (Collection $all) => $all->where('method', $filters['method']))
+            ->when(($filters['type'] ?? null) !== null, fn (Collection $all) => $all->where('type', $filters['type']))
+            ->when(($filters['employee'] ?? null) !== null, fn (Collection $all) => $all->where('employee_id', $filters['employee']))
+            ->sortByDesc(fn (array $row): string => $row['date'].'|'.$row['at'].'|'.str_pad((string) $row['id'], 12, '0', STR_PAD_LEFT))
+            ->values();
+    }
+
+    /**
+     * An expense category in words: a suggested one is translated, a typed one is shown as typed.
+     */
+    public static function categoryLabel(?string $category): string
+    {
+        if ($category === null || $category === '') {
+            return '';
+        }
+
+        return in_array($category, self::CATEGORIES, true) ? __('cash_box.categories.'.$category) : $category;
+    }
+
+    /**
+     * Every value the "type" filter accepts.
+     *
+     * @return list<string>
+     */
+    public static function typeFilters(): array
+    {
+        return ['customer_payment', 'refund', 'supplier_payment', ...CashBoxEntryType::values()];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function methods(): array
+    {
+        return array_map(fn (PaymentMethod $method): string => $method->value, PaymentMethod::cases());
+    }
+}

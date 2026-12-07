@@ -2,10 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\CashBox\TakeVoucherNumber;
+use App\Enums\CashBoxEntryType;
 use App\Enums\DisplayStatus;
 use App\Enums\Locale;
+use App\Enums\PaymentKind;
 use App\Enums\PermissionName;
 use App\Enums\WeeklyPlanSection;
+use App\Models\CashBoxEntry;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Preform;
@@ -14,10 +18,12 @@ use App\Models\ProductionOrder;
 use App\Models\ShowroomDisplayItem;
 use App\Models\Supplier;
 use App\Models\SupplierOrder;
+use App\Models\SupplierPayment;
 use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\WarehouseEntry;
 use App\Models\WeeklyPlan;
+use App\Support\CashBox;
 use App\Support\CatalogLists;
 use App\Support\CustomerAccountLog;
 use App\Support\CustomerBalances;
@@ -36,6 +42,7 @@ use App\Support\SupplierOrderLog;
 use App\Support\WarehouseOrderLog;
 use App\Support\WeeklyPlanView;
 use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -422,6 +429,116 @@ class PrintController extends Controller
         return $this->job(__('print.receipt_title').' '.$payment->displayReceiptNumber(), [
             new PrintSheet($view, $data),
         ], filename: 'receipt-'.$payment->displayReceiptNumber(), paper: 'a5');
+    }
+
+    /**
+     * A payment voucher (سند صرف) for money paid out of the box: an expense, an
+     * advance, a refund to a customer or a payment to a supplier. A returned
+     * advance prints as a cash receipt (إيصال قبض). The number is taken on the
+     * first print and kept.
+     */
+    public function cashVoucher(string $kind, int $record): View|Response
+    {
+        $voucher = match ($kind) {
+            'entry' => $this->entryVoucher(CashBoxEntry::query()->with(['employee', 'creator'])->findOrFail($record)),
+            'supplier-payment' => $this->supplierVoucher(SupplierPayment::query()->with(['supplier', 'payer'])->findOrFail($record)),
+            default => $this->refundVoucher(Payment::query()->where('kind', PaymentKind::Refund->value)->with(['customer', 'preform', 'receiver'])->findOrFail($record)),
+        };
+
+        return $this->job($voucher['title'].' '.$voucher['number'], [
+            new PrintSheet('print.cash-voucher', ['voucher' => $voucher, 'business' => $this->businessDetails()]),
+        ], filename: ($voucher['is_receipt'] ? 'cash-receipt-' : 'voucher-').$voucher['number'], paper: 'a5');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function entryVoucher(CashBoxEntry $entry): array
+    {
+        abort_unless($entry->type->hasVoucher(), 404);
+
+        $isReturn = $entry->type === CashBoxEntryType::AdvanceReturn;
+        $for = match ($entry->type) {
+            CashBoxEntryType::Expense => CashBox::categoryLabel($entry->category),
+            default => __('cash_box.types.'.$entry->type->value),
+        };
+
+        return $this->voucherData(
+            number: TakeVoucherNumber::handle($entry),
+            isReceipt: $isReturn,
+            date: $entry->entry_date,
+            party: $entry->employee?->full_name ?? $entry->paid_to,
+            amount: $entry->amount,
+            method: __('preforms.methods.'.$entry->method->value),
+            for: $for,
+            note: $entry->note,
+            accountant: $entry->creator?->name,
+            voidedAt: $entry->voided_at,
+            voidReason: $entry->void_reason,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function supplierVoucher(SupplierPayment $payment): array
+    {
+        $method = __('supplier_orders.methods.'.$payment->method->value);
+
+        return $this->voucherData(
+            number: TakeVoucherNumber::handle($payment),
+            isReceipt: false,
+            date: $payment->paid_on,
+            party: $payment->supplier->name,
+            amount: $payment->amount,
+            method: $payment->method_note ? $method.' · '.$payment->method_note : $method,
+            for: __('cash_box.types.supplier_payment'),
+            note: $payment->note,
+            accountant: $payment->payer?->name,
+            voidedAt: $payment->voided_at,
+            voidReason: $payment->void_reason,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function refundVoucher(Payment $payment): array
+    {
+        return $this->voucherData(
+            number: TakeVoucherNumber::handle($payment),
+            isReceipt: false,
+            date: $payment->paid_on,
+            party: $payment->customer->name,
+            amount: $payment->amount,
+            method: $payment->method ? __('preforms.methods.'.$payment->method->value) : '',
+            for: __('cash_box.types.refund').' · '.__('preforms.singular').' #'.$payment->preform->number,
+            note: $payment->note,
+            accountant: $payment->receiver?->name,
+            voidedAt: $payment->voided_at,
+            voidReason: $payment->void_reason,
+        );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function voucherData(int $number, bool $isReceipt, CarbonInterface $date, ?string $party, string $amount, string $method, string $for, ?string $note, ?string $accountant, ?CarbonInterface $voidedAt, ?string $voidReason): array
+    {
+        return [
+            'title' => $isReceipt ? __('print.cash_receipt_title') : __('print.voucher_title'),
+            'is_receipt' => $isReceipt,
+            'number' => $number,
+            'date' => $date,
+            'party' => $party,
+            'amount' => $amount,
+            'method' => $method,
+            'for' => $for,
+            'note' => $note,
+            'accountant' => $accountant,
+            'voided' => $voidedAt !== null,
+            'void_reason' => $voidReason,
+        ];
     }
 
     /**

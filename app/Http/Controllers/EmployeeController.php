@@ -9,6 +9,7 @@ use App\Http\Resources\ActivityResource;
 use App\Http\Resources\EmployeeResource;
 use App\Models\Employee;
 use App\Support\ActivityHistory;
+use App\Support\CashBox;
 use App\Support\TableQuery;
 use App\Support\Toast;
 use Illuminate\Database\Eloquent\Builder;
@@ -47,6 +48,8 @@ class EmployeeController extends Controller
 
         return Inertia::render('employees/show', [
             'employee' => fn () => new EmployeeResource($employee->load(['creator', 'media'])),
+            // Advances (سلفة) are cash box figures: only for people who may see the box.
+            'advances' => fn () => $request->user()?->can(PermissionName::CashBoxView->value) ? CashBox::advances($employee->id)->reverse()->values()->all() : null,
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($employee, $request->user()))),
         ]);
     }

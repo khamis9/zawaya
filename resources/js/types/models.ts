@@ -1139,3 +1139,48 @@ export type PreformProfit = ProfitRow & {
         }[];
     } | null;
 };
+
+export type CashBoxEntryType =
+    | 'opening_balance'
+    | 'deposit'
+    | 'expense'
+    | 'advance'
+    | 'advance_return'
+    | 'adjustment';
+
+/** One line of the cash box log (automatic or manual). */
+export type CashBoxRow = {
+    key: string;
+    source: 'customer_payment' | 'refund' | 'supplier_payment' | 'entry';
+    /** customer_payment, refund, supplier_payment or a CashBoxEntryType. */
+    type: string;
+    id: number;
+    /** yyyy-MM-dd */
+    date: string;
+    direction: 'in' | 'out';
+    method: 'cash' | 'whish';
+    amount: string;
+    party: string | null;
+    /** A preform number, or an expense category. */
+    detail: string | null;
+    employee_id: number | null;
+    note: string | null;
+    voided: boolean;
+    void_reason: string | null;
+    link: string | null;
+    voucher_url: string | null;
+    can_void: boolean;
+};
+
+/** An advance (سلفة) with what was returned and what is still open. */
+export type CashAdvance = {
+    id: number;
+    employee_id: number;
+    employee_name: string;
+    date: string;
+    method: 'cash' | 'whish';
+    amount: string;
+    returned: string;
+    open: string;
+    note: string | null;
+};

@@ -1,4 +1,11 @@
-import { BookOpen, MoreHorizontal, Plus, Ban, Wallet } from 'lucide-react';
+import {
+    BookOpen,
+    MoreHorizontal,
+    Plus,
+    Ban,
+    Printer,
+    Wallet,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Figure, Section } from '@/components/customer-accounts/account-view';
 import { DateDisplay } from '@/components/date-display';
@@ -18,7 +25,7 @@ import { useTranslation } from '@/hooks/use-translation';
 import { formatMoney } from '@/lib/format';
 import { toCents } from '@/lib/preforms';
 import { cn } from '@/lib/utils';
-import { supplierStatement } from '@/routes/print';
+import { cashVoucher, supplierStatement } from '@/routes/print';
 import type {
     SupplierAccount,
     SupplierLedgerEntry,
@@ -340,6 +347,30 @@ export function SupplierAccountView({
                                     >
                                         <Money amount={payment.amount} />
                                     </p>
+                                    {can('cash_box.view') && (
+                                        <Button
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="shrink-0"
+                                            asChild
+                                        >
+                                            <a
+                                                href={cashVoucher.url({
+                                                    kind: 'supplier-payment',
+                                                    record: payment.id,
+                                                })}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                            >
+                                                <Printer aria-hidden="true" />
+                                                <span className="sr-only">
+                                                    {t(
+                                                        'cash_box.print_voucher',
+                                                    )}
+                                                </span>
+                                            </a>
+                                        </Button>
+                                    )}
                                     {!voided &&
                                         can('supplier_orders.update') && (
                                             <DropdownMenu modal={false}>
