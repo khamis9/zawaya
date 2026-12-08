@@ -104,7 +104,7 @@ class CashBox
             ->orderBy('entry_date')->orderBy('id')
             ->get();
 
-        return $advances->map(function (CashBoxEntry $advance): array {
+        $rows = $advances->map(function (CashBoxEntry $advance): array {
             $returned = Money::toCents((string) ($advance->returned_sum ?? '0'));
 
             return [
@@ -118,7 +118,13 @@ class CashBox
                 'open' => Money::fromCents(Money::toCents($advance->amount) - $returned),
                 'note' => $advance->note,
             ];
-        })->when($onlyOpen, fn (Collection $rows) => $rows->filter(fn (array $row): bool => Money::toCents($row['open']) > 0))->values();
+        });
+
+        if ($onlyOpen) {
+            $rows = $rows->filter(fn (array $row): bool => Money::toCents($row['open']) > 0);
+        }
+
+        return $rows->values();
     }
 
     /**
@@ -217,7 +223,7 @@ class CashBox
                     'direction' => $entry->direction,
                     'method' => $entry->method->value,
                     'amount' => $entry->amount,
-                    'party' => $entry->employee?->full_name ?? $entry->paid_to,
+                    'party' => $entry->employee_id !== null ? $entry->employee->full_name : $entry->paid_to,
                     'detail' => $entry->category,
                     'employee_id' => $entry->employee_id,
                     'note' => $entry->note,
@@ -229,11 +235,28 @@ class CashBox
                 ]);
             });
 
+        $direction = $filters['direction'] ?? null;
+        $method = $filters['method'] ?? null;
+        $type = $filters['type'] ?? null;
+        $employee = $filters['employee'] ?? null;
+
+        if (in_array($direction, ['in', 'out'], true)) {
+            $rows = $rows->where('direction', $direction);
+        }
+
+        if (in_array($method, self::METHODS, true)) {
+            $rows = $rows->where('method', $method);
+        }
+
+        if ($type !== null) {
+            $rows = $rows->where('type', $type);
+        }
+
+        if ($employee !== null) {
+            $rows = $rows->where('employee_id', $employee);
+        }
+
         return $rows
-            ->when(in_array($filters['direction'] ?? null, ['in', 'out'], true), fn (Collection $all) => $all->where('direction', $filters['direction']))
-            ->when(in_array($filters['method'] ?? null, self::METHODS, true), fn (Collection $all) => $all->where('method', $filters['method']))
-            ->when(($filters['type'] ?? null) !== null, fn (Collection $all) => $all->where('type', $filters['type']))
-            ->when(($filters['employee'] ?? null) !== null, fn (Collection $all) => $all->where('employee_id', $filters['employee']))
             ->sortByDesc(fn (array $row): string => $row['date'].'|'.$row['at'].'|'.str_pad((string) $row['id'], 12, '0', STR_PAD_LEFT))
             ->values();
     }
@@ -307,27 +330,52 @@ class CashBox
         $opening = self::balances($before);
         $closing = self::balances($date);
 
+        /** @var array<string, array{type: string, category: string|null, direction: string, count: int, cash: int, whish: int}> $groups */
         $groups = [];
         $totals = ['in' => ['cash' => 0, 'whish' => 0], 'out' => ['cash' => 0, 'whish' => 0]];
 
         foreach (self::rows(['from' => $date, 'to' => $date], $viewer)->where('voided', false) as $row) {
-            $category = $row['type'] === 'expense' ? (string) $row['detail'] : null;
-            $key = $row['type'].'|'.$category.'|'.$row['direction'];
-            $groups[$key] ??= ['type' => $row['type'], 'category' => $category, 'direction' => $row['direction'], 'count' => 0, 'cash' => 0, 'whish' => 0];
+            $type = (string) $row['type'];
+            $direction = $row['direction'] === 'in' ? 'in' : 'out';
+            $category = $type === 'expense' ? (string) $row['detail'] : null;
+            $key = $type.'|'.$category.'|'.$direction;
+            $group = $groups[$key] ?? ['type' => $type, 'category' => $category, 'direction' => $direction, 'count' => 0, 'cash' => 0, 'whish' => 0];
             $cents = Money::toCents($row['amount']);
-            $groups[$key]['count']++;
-            $groups[$key][$row['method']] += $cents;
-            $totals[$row['direction']][$row['method']] += $cents;
+            $group['count']++;
+
+            if ($row['method'] === 'whish') {
+                $group['whish'] += $cents;
+                $totals[$direction]['whish'] += $cents;
+            } else {
+                $group['cash'] += $cents;
+                $totals[$direction]['cash'] += $cents;
+            }
+
+            $groups[$key] = $group;
         }
 
         $order = ['customer_payment', 'refund', 'supplier_payment', 'expense', 'advance', 'advance_return', 'deposit', 'opening_balance', 'adjustment'];
-        $sorted = collect($groups)->sortBy(fn (array $group): string => str_pad((string) array_search($group['type'], $order, true), 2, '0', STR_PAD_LEFT).$group['direction'].$group['category'])->values();
+        $sortKey = fn (array $group): string => str_pad((string) array_search($group['type'], $order, true), 2, '0', STR_PAD_LEFT).$group['direction'].$group['category'];
+        uasort($groups, fn (array $a, array $b): int => $sortKey($a) <=> $sortKey($b));
+
+        $lines = [];
+
+        foreach ($groups as $group) {
+            $lines[] = [
+                'type' => $group['type'],
+                'category' => $group['category'],
+                'direction' => $group['direction'],
+                'count' => $group['count'],
+                'cash' => Money::fromCents($group['cash']),
+                'whish' => Money::fromCents($group['whish']),
+            ];
+        }
 
         return [
             'date' => $date,
             'opening' => ['cash' => $opening['cash'], 'whish' => $opening['whish']],
             'closing' => ['cash' => $closing['cash'], 'whish' => $closing['whish']],
-            'groups' => $sorted->map(fn (array $group): array => [...$group, 'cash' => Money::fromCents($group['cash']), 'whish' => Money::fromCents($group['whish'])])->all(),
+            'groups' => $lines,
             'in' => ['cash' => Money::fromCents($totals['in']['cash']), 'whish' => Money::fromCents($totals['in']['whish'])],
             'out' => ['cash' => Money::fromCents($totals['out']['cash']), 'whish' => Money::fromCents($totals['out']['whish'])],
             'closing_record' => CashBoxClosing::query()->with('closer')->whereDate('closing_date', $date)->first(),

@@ -19,7 +19,7 @@ class TakeVoucherNumber
     public static function handle(CashBoxEntry|Payment|SupplierPayment $record): int
     {
         return DB::transaction(function () use ($record): int {
-            $locked = $record::query()->lockForUpdate()->findOrFail($record->getKey());
+            $locked = $record::query()->lockForUpdate()->findOrFail((int) $record->getKey());
 
             if ($locked->voucher_number === null) {
                 $series = $locked instanceof CashBoxEntry && $locked->type === CashBoxEntryType::AdvanceReturn ? 'receipts' : 'voucher';

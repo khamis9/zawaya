@@ -447,7 +447,7 @@ class PrintController extends Controller
         /** @var User $user */
         $user = $request->user();
         $parsed = CarbonImmutable::createFromFormat('!Y-m-d', $date);
-        abort_if($parsed === false || $parsed->toDateString() !== $date || $date > now()->toDateString(), 404);
+        abort_if($parsed === null || $parsed->toDateString() !== $date || $date > now()->toDateString(), 404);
 
         return $this->job(__('print.cash_report_title'), [
             new PrintSheet('print.cash-report', [
@@ -487,7 +487,7 @@ class PrintController extends Controller
             number: TakeVoucherNumber::handle($entry),
             isReceipt: $isReturn,
             date: $entry->entry_date,
-            party: $entry->employee?->full_name ?? $entry->paid_to,
+            party: $entry->employee_id !== null ? $entry->employee->full_name : $entry->paid_to,
             amount: $entry->amount,
             method: __('preforms.methods.'.$entry->method->value),
             for: $for,

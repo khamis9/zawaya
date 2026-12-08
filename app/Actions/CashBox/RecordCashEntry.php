@@ -65,7 +65,7 @@ class RecordCashEntry
             $advanceId = null;
 
             if ($type === CashBoxEntryType::AdvanceReturn) {
-                $advanceId = self::checkReturn((int) ($data['advance_id'] ?? 0), (int) $data['employee_id'], $cents);
+                $advanceId = self::checkReturn((int) ($data['advance_id'] ?? 0), (int) ($data['employee_id'] ?? 0), $cents);
             }
 
             return CashBoxEntry::query()->create([
@@ -75,7 +75,7 @@ class RecordCashEntry
                 'amount' => Money::fromCents($cents),
                 'entry_date' => $data['date'],
                 'category' => $type === CashBoxEntryType::Expense ? $data['category'] : null,
-                'employee_id' => $type->needsEmployee() ? $data['employee_id'] : null,
+                'employee_id' => $type->needsEmployee() ? ($data['employee_id'] ?? null) : null,
                 'advance_id' => $advanceId,
                 'paid_to' => $type === CashBoxEntryType::Expense ? ($data['paid_to'] ?? null) : null,
                 'note' => $data['note'] ?? null,
