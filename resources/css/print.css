@@ -193,20 +193,28 @@ table {
 
 /* The order sent to a supplier: photos stay in colour, because fabric and wood
    colours are part of what is ordered. */
-.supplier-order .supplier-photos {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2mm;
-    margin-block-start: 1.5mm;
+.supplier-photo-page {
+    break-before: page;
+    text-align: center;
 }
 
-.supplier-order .supplier-photo {
+.supplier-photo-caption {
+    margin: 0 0 3mm;
+    font-size: 11pt;
+}
+
+.supplier-photo-page .supplier-photo {
     display: block;
-    width: 100%;
-    height: auto;
-    max-height: 90mm;
+    max-width: 100%;
+    max-height: 185mm;
+    margin-inline: auto;
     object-fit: contain;
-    break-inside: avoid;
+}
+
+.supplier-order .photos-note {
+    margin-block-start: 1mm;
+    color: #555;
+    font-size: 8pt;
 }
 
 .supplier-order .line-details {

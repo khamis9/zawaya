@@ -49,7 +49,7 @@
                         <div class="line-details" dir="auto">{{ $line->details }}</div>
                     @endif
                     @if ($photos && $line->getMedia('images')->isNotEmpty())
-                        @include('print.supplier-order-photos', ['media' => $line->getMedia('images')])
+                        <div class="photos-note">{{ __('print.see_photos_below') }}</div>
                     @endif
                 </td>
                 <td class="num-cell"><span class="num">{{ $line->quantity }}</span></td>
@@ -69,3 +69,12 @@
 </table>
 
 @include('print.partials.footer-note')
+
+@if ($photos)
+    @foreach ($order->lines as $line)
+        @php($media = $line->getMedia('images'))
+        @foreach ($media as $photo)
+            @include('print.supplier-order-photos', ['photo' => $photo, 'line' => $line, 'number' => $loop->parent->iteration, 'position' => $loop->iteration, 'count' => $media->count()])
+        @endforeach
+    @endforeach
+@endif

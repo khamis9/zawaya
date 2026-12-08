@@ -1007,6 +1007,8 @@
     "print.pdf_failed_title": "تعذّر إنشاء ملف PDF",
     "print.phone": "التلفون",
     "print.photo": "الصورة",
+    "print.see_photos_below": "انظر الصور أدناه",
+    "print.photo_of": "صورة :n من :total",
     "print.piece": "القطعة",
     "print.preform_and_orders": "طباعة البروفورما + طلبات الانتاج",
     "print.preform_title": "بروفورما",

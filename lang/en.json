@@ -1007,6 +1007,8 @@
     "print.pdf_failed_title": "The PDF could not be made",
     "print.phone": "Phone",
     "print.photo": "Photo",
+    "print.see_photos_below": "See photos below",
+    "print.photo_of": "Photo :n of :total",
     "print.piece": "Piece",
     "print.preform_and_orders": "Print preform + production orders",
     "print.preform_title": "Preform",

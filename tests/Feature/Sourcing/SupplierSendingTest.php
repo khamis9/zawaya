@@ -115,11 +115,11 @@ describe('the supplier\'s PDF', function () {
         }
     });
 
-    test('every photo of a line is printed, with no "more photos" label', function () {
+    test('every photo of a line gets its own page after the table', function () {
         $order = sendingOrder($this);
         $line = $order->lines()->firstOrFail();
 
-        foreach (range(1, 7) as $number) {
+        foreach (range(1, 3) as $number) {
             $line->addMedia(UploadedFile::fake()->image("photo-{$number}.jpg"))->toMediaCollection('images');
         }
 
@@ -127,8 +127,11 @@ describe('the supplier\'s PDF', function () {
             ->get(route('print.supplier-order', [$order, 'lang' => 'en']))
             ->assertOk();
 
-        expect(substr_count($response->getContent(), 'class="supplier-photo"'))->toBe(7);
-        $response->assertDontSee('+3 more');
+        expect(substr_count($response->getContent(), 'class="supplier-photo"'))->toBe(3);
+        expect(substr_count($response->getContent(), 'class="supplier-photo-page"'))->toBe(3);
+        expect(strpos($response->getContent(), '</table>'))->toBeLessThan(strpos($response->getContent(), 'supplier-photo-page"'));
+        expect(substr($response->getContent(), 0, strpos($response->getContent(), '</table>')))->not->toContain('<img class="supplier-photo"');
+        $response->assertSee('Photo 2 of 3');
     });
 
     test('prices appear only when asked for', function () {
