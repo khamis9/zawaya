@@ -6,8 +6,10 @@ use App\Enums\CashBoxEntryType;
 use App\Enums\PaymentMethod;
 use App\Support\Money;
 use Carbon\CarbonInterface;
+use Database\Factories\CashBoxEntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -47,7 +49,8 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['type', 'direction', 'method', 'amount', 'entry_date', 'category', 'employee_id', 'advance_id', 'paid_to', 'note', 'created_by'])]
 class CashBoxEntry extends Model
 {
-    use LogsActivity;
+    /** @use HasFactory<CashBoxEntryFactory> */
+    use HasFactory, LogsActivity;
 
     protected static function booted(): void
     {

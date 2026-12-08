@@ -2,6 +2,8 @@
 
 use App\Enums\PermissionName;
 use App\Enums\RoleName;
+use App\Models\CashBoxClosing;
+use App\Models\CashBoxEntry;
 use App\Models\Customer;
 use App\Models\Employee;
 use App\Models\FurnitureModel;
@@ -63,6 +65,8 @@ function ownedRecord(string $table): int
         'supplier_payments' => SupplierPayment::factory()->create()->id,
         'stock_items' => StockItem::factory()->create()->id,
         'maintenance_requests' => MaintenanceRequest::factory()->create()->id,
+        'cash_box_entries' => CashBoxEntry::factory()->create()->id,
+        'cash_box_closings' => CashBoxClosing::factory()->create()->id,
     };
 }
 

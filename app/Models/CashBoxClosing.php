@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Database\Factories\CashBoxClosingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -28,7 +30,8 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable(['closing_date', 'counted_cash', 'expected_cash', 'difference', 'whish_balance', 'note', 'closed_by'])]
 class CashBoxClosing extends Model
 {
-    use LogsActivity;
+    /** @use HasFactory<CashBoxClosingFactory> */
+    use HasFactory, LogsActivity;
 
     /**
      * @return array<string, mixed>

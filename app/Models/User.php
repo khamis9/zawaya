@@ -175,6 +175,8 @@ class User extends Authenticatable implements HasLocalePreference
         'supplier_payments' => ['paid_by', 'voided_by'],
         'stock_items' => ['created_by'],
         'maintenance_requests' => ['created_by'],
+        'cash_box_entries' => ['created_by', 'voided_by'],
+        'cash_box_closings' => ['closed_by'],
         'weekly_plans' => ['generated_by'],
         'users' => ['password_changed_by'],
     ];
