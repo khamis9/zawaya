@@ -49,7 +49,7 @@
                         <div class="line-details" dir="auto">{{ $line->details }}</div>
                     @endif
                     @if ($photos && $line->getMedia('images')->isNotEmpty())
-                        @include('print.production-order.partials.photos', ['media' => $line->getMedia('images')])
+                        @include('print.supplier-order-photos', ['media' => $line->getMedia('images')])
                     @endif
                 </td>
                 <td class="num-cell"><span class="num">{{ $line->quantity }}</span></td>

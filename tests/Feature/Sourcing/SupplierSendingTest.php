@@ -10,6 +10,7 @@ use App\Models\SupplierOrder;
 use App\Models\SystemSetting;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\UploadedFile;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -112,6 +113,22 @@ describe('the supplier\'s PDF', function () {
             // The number as the preform shows it; the digits alone can occur in asset names.
             $response->assertDontSee($secret === '4711' ? '#4711' : $secret);
         }
+    });
+
+    test('every photo of a line is printed, with no "more photos" label', function () {
+        $order = sendingOrder($this);
+        $line = $order->lines()->firstOrFail();
+
+        foreach (range(1, 7) as $number) {
+            $line->addMedia(UploadedFile::fake()->image("photo-{$number}.jpg"))->toMediaCollection('images');
+        }
+
+        $response = $this->actingAs($this->accounting)
+            ->get(route('print.supplier-order', [$order, 'lang' => 'en']))
+            ->assertOk();
+
+        expect(substr_count($response->getContent(), 'class="supplier-photo"'))->toBe(7);
+        $response->assertDontSee('+3 more');
     });
 
     test('prices appear only when asked for', function () {

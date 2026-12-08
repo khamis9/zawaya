@@ -193,18 +193,19 @@ table {
 
 /* The order sent to a supplier: photos stay in colour, because fabric and wood
    colours are part of what is ordered. */
-.supplier-order .photos {
-    grid-template-columns: repeat(4, 1fr);
-    grid-auto-rows: 32mm;
+.supplier-order .supplier-photos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2mm;
     margin-block-start: 1.5mm;
-    overflow: visible;
 }
 
-.supplier-order .photo {
-    filter: none;
-}
-
-.supplier-order tbody tr {
+.supplier-order .supplier-photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 90mm;
+    object-fit: contain;
     break-inside: avoid;
 }
 
