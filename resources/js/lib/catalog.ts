@@ -186,6 +186,11 @@ export function piecesRetailTotal(
 }
 
 /** What a display item shows: "Full set", or "2 × 3-seater sofa · 1 × Pouf". */
+/** The model's name, or the supplier item's name when the item has no model of ours. */
+export function displayItemName(item: ShowroomDisplayItem): string {
+    return item.model?.name ?? item.supplier_item?.name ?? '';
+}
+
 export function displayedSummary(
     item: ShowroomDisplayItem,
     t: TranslateFn,

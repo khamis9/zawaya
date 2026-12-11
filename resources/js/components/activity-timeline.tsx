@@ -189,6 +189,7 @@ const fieldLabels: Record<string, TranslationKey> = {
     description: 'fields.description',
     photo: 'fields.photo',
     furniture_model_id: 'fields.model',
+    supplier_item_id: 'fields.supplier_item',
     sale_unit: 'fields.sale_unit',
     displayed_pieces: 'fields.displayed',
     color: 'fields.color',

@@ -21,13 +21,16 @@ class MoveDisplayItemToWarehouse
 {
     public static function handle(ShowroomDisplayItem $item, string $date, ?int $userId): ShowroomDisplayItem
     {
-        $item->loadMissing(['furnitureModel.pieces', 'furnitureModel.media', 'pieces', 'media']);
+        $item->loadMissing(['furnitureModel.pieces', 'furnitureModel.media', 'supplierItem', 'pieces', 'media']);
+
+        $model = $item->furnitureModel;
+        $supplierItem = $item->supplierItem;
 
         $stock = new StockItem;
         $stock->fill([
             'furniture_model_id' => $item->furniture_model_id,
-            'name' => $item->furnitureModel->name,
-            'category' => $item->furnitureModel->category,
+            'name' => $item->displayName(),
+            'category' => $model !== null ? $model->category : ($supplierItem === null ? null : $supplierItem->category),
             'quantity' => 1,
             'color' => $item->color,
             'stocked_on' => $date,
@@ -37,7 +40,7 @@ class MoveDisplayItemToWarehouse
         $stock->save();
         $stock->pieces()->createMany(self::pieces($item));
 
-        $photo = $item->photo() ?? $item->furnitureModel->photo();
+        $photo = $item->photo() ?? $item->furnitureModel?->photo();
 
         if ($photo !== null) {
             SyncPhoto::allowLargeImages();
@@ -80,6 +83,11 @@ class MoveDisplayItemToWarehouse
      */
     private static function pieces(ShowroomDisplayItem $item): array
     {
+        // A supplier's item has no model pieces: the stock is the item itself, one piece.
+        if ($item->furnitureModel === null) {
+            return [['name' => $item->displayName(), 'quantity' => 1, 'position' => 0]];
+        }
+
         if ($item->pieces->isNotEmpty()) {
             $modelPieces = $item->furnitureModel->pieces->keyBy('id');
 

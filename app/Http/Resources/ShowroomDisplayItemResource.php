@@ -21,18 +21,25 @@ class ShowroomDisplayItemResource extends JsonResource
     public function toArray(Request $request): array
     {
         $photo = $this->photo();
-        $modelPhoto = $this->relationLoaded('furnitureModel') ? $this->furnitureModel->photo() : null;
+        $modelPhoto = $this->relationLoaded('furnitureModel') ? $this->furnitureModel?->photo() : null;
         $image = $photo ?? $modelPhoto;
 
         return [
             'id' => $this->id,
-            'model' => $this->whenLoaded('furnitureModel', fn () => [
+            // Null for a supplier's item (see `supplier_item`).
+            'model' => $this->whenLoaded('furnitureModel', fn () => $this->furnitureModel === null ? null : [
                 'id' => $this->furnitureModel->id,
                 'name' => $this->furnitureModel->name,
                 'category' => $this->furnitureModel->category,
                 'archived' => $this->furnitureModel->trashed(),
             ]),
             'furniture_model_id' => $this->furniture_model_id,
+            // The supplier's item the display item was made from, when it has no model of ours.
+            'supplier_item' => $this->whenLoaded('supplierItem', fn () => $this->supplierItem === null ? null : [
+                'id' => $this->supplierItem->id,
+                'name' => $this->supplierItem->name,
+                'supplier' => ['name' => $this->supplierItem->supplier->name],
+            ]),
             'sale_unit' => $this->sale_unit->value,
             'pieces' => $this->whenLoaded('pieces', fn () => $this->pieces->map(fn (ShowroomDisplayItemPiece $piece): array => [
                 'id' => $piece->id,

@@ -24,7 +24,8 @@ use Spatie\MediaLibrary\HasMedia;
  * model's photo is shown otherwise.
  *
  * @property int $id
- * @property int $furniture_model_id
+ * @property int|null $furniture_model_id
+ * @property int|null $supplier_item_id
  * @property SaleUnit $sale_unit
  * @property string|null $color
  * @property string $price
@@ -39,14 +40,15 @@ use Spatie\MediaLibrary\HasMedia;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property Carbon|null $deleted_at
- * @property-read FurnitureModel $furnitureModel
+ * @property-read FurnitureModel|null $furnitureModel
+ * @property-read SupplierItem|null $supplierItem
  * @property-read Collection<int, ShowroomDisplayItemPiece> $pieces
  * @property-read User|null $creator
  * @property-read Customer|null $soldCustomer
  * @property-read Preform|null $soldPreform
  * @property-read StockItem|null $stockItem
  */
-#[Fillable(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])]
+#[Fillable(['furniture_model_id', 'supplier_item_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])]
 class ShowroomDisplayItem extends Model implements HasMedia
 {
     /** @use HasFactory<ShowroomDisplayItemFactory> */
@@ -79,7 +81,7 @@ class ShowroomDisplayItem extends Model implements HasMedia
     {
         return LogOptions::defaults()
             ->useLogName('showroom_display')
-            ->logOnly(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])
+            ->logOnly(['furniture_model_id', 'supplier_item_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }
@@ -90,6 +92,32 @@ class ShowroomDisplayItem extends Model implements HasMedia
     public function furnitureModel(): BelongsTo
     {
         return $this->belongsTo(FurnitureModel::class)->withTrashed();
+    }
+
+    /**
+     * The supplier's item it was made from, when it has no model of ours.
+     *
+     * @return BelongsTo<SupplierItem, $this>
+     */
+    public function supplierItem(): BelongsTo
+    {
+        return $this->belongsTo(SupplierItem::class);
+    }
+
+    /**
+     * What to call it: the model's name, or the supplier item's when it has no model.
+     */
+    public function displayName(): string
+    {
+        $model = $this->furnitureModel;
+
+        if ($model !== null) {
+            return $model->name;
+        }
+
+        $supplierItem = $this->supplierItem;
+
+        return $supplierItem === null ? '' : $supplierItem->name;
     }
 
     /**

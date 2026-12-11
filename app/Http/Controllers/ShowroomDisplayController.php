@@ -38,10 +38,11 @@ class ShowroomDisplayController extends Controller
             $statuses[] = 'archived';
         }
 
-        $table = TableQuery::for(ShowroomDisplayItem::query()->with(['media', 'pieces', 'furnitureModel.media', 'soldCustomer', 'stockItem']), $request)
+        $table = TableQuery::for(ShowroomDisplayItem::query()->with(['media', 'pieces', 'furnitureModel.media', 'supplierItem.supplier', 'soldCustomer', 'stockItem']), $request)
             ->search(function (Builder $query, string $term): void {
                 $query->where(fn (Builder $query) => $query
                     ->whereHas('furnitureModel', fn (Builder $model) => $model->search($term))
+                    ->orWhereHas('supplierItem', fn (Builder $item) => $item->where('supplier_items.search_name', 'like', '%'.SearchText::escapeLike(SearchText::normalize($term)).'%'))
                     ->orWhereLike('color', '%'.SearchText::escapeLike($term).'%'));
             })
             ->sortable([
@@ -75,12 +76,12 @@ class ShowroomDisplayController extends Controller
     {
         abort_if($item->trashed() && ! $request->user()?->can(PermissionName::ShowroomDisplayDelete->value), 404);
 
-        $item->load(['media', 'pieces', 'furnitureModel.media', 'furnitureModel.pieces', 'creator', 'soldCustomer', 'soldPreform', 'stockItem']);
+        $item->load(['media', 'pieces', 'furnitureModel.media', 'furnitureModel.pieces', 'supplierItem.supplier', 'creator', 'soldCustomer', 'soldPreform', 'stockItem']);
 
         return Inertia::render('showroom-display/show', [
             'item' => new ShowroomDisplayItemResource($item),
-            // The model with its pieces, for the edit form.
-            'model' => new FurnitureModelResource($item->furnitureModel),
+            // The model with its pieces, for the edit form (none for a supplier's item).
+            'model' => $item->furnitureModel === null ? null : new FurnitureModelResource($item->furnitureModel),
             'activity' => Inertia::defer(fn () => ActivityResource::collection(ActivityHistory::forSubject($item, $request->user()))),
         ]);
     }
@@ -96,7 +97,7 @@ class ShowroomDisplayController extends Controller
             $request->user()?->id,
         );
 
-        Toast::success('showroom_display.toasts.created', ['name' => $item->furnitureModel->name]);
+        Toast::success('showroom_display.toasts.created', ['name' => $item->displayName()]);
 
         return back();
     }
@@ -112,7 +113,7 @@ class ShowroomDisplayController extends Controller
             $request->user()?->id,
         );
 
-        Toast::success('showroom_display.toasts.updated', ['name' => $item->furnitureModel->name]);
+        Toast::success('showroom_display.toasts.updated', ['name' => $item->displayName()]);
 
         return back();
     }
@@ -127,7 +128,7 @@ class ShowroomDisplayController extends Controller
 
         ChangeDisplayItemStatus::handle($item, $status, (string) $request->validated('date'), $request->customerId(), $request->preformId(), $request->user()?->id);
 
-        Toast::success('showroom_display.toasts.'.$status->value, ['name' => $item->furnitureModel->name]);
+        Toast::success('showroom_display.toasts.'.$status->value, ['name' => $item->displayName()]);
 
         return back();
     }
@@ -139,7 +140,7 @@ class ShowroomDisplayController extends Controller
     {
         $item->delete();
 
-        Toast::success('showroom_display.toasts.archived', ['name' => $item->furnitureModel->name]);
+        Toast::success('showroom_display.toasts.archived', ['name' => $item->displayName()]);
 
         return back();
     }
@@ -148,7 +149,7 @@ class ShowroomDisplayController extends Controller
     {
         $item->restore();
 
-        Toast::success('showroom_display.toasts.restored', ['name' => $item->furnitureModel->name]);
+        Toast::success('showroom_display.toasts.restored', ['name' => $item->displayName()]);
 
         return back();
     }
@@ -169,7 +170,7 @@ class ShowroomDisplayController extends Controller
 
         $item->forceDelete();
 
-        Toast::success('showroom_display.toasts.deleted', ['name' => $item->furnitureModel->name]);
+        Toast::success('showroom_display.toasts.deleted', ['name' => $item->displayName()]);
 
         return to_route('showroom-display.index', ['filter' => ['status' => 'archived']]);
     }

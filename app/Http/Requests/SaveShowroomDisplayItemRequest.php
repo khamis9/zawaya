@@ -28,11 +28,13 @@ class SaveShowroomDisplayItemRequest extends FormRequest
      */
     public function rules(): array
     {
-        $current = $this->item()?->furniture_model_id;
+        $item = $this->item();
+        $current = $item?->furniture_model_id;
 
         return [
+            // An item made from a supplier's item keeps that link unless a model is chosen.
             // An archived model can't be put on display, but an existing item keeps its model.
-            'furniture_model_id' => ['required', 'integer', Rule::exists('furniture_models', 'id')->where(
+            'furniture_model_id' => [$item?->supplier_item_id !== null ? 'sometimes' : 'required', 'integer', Rule::exists('furniture_models', 'id')->where(
                 fn ($query) => $query->whereNull('deleted_at')->orWhere('id', $current ?? 0),
             )],
             'sale_unit' => ['required', Rule::enum(SaleUnit::class)],
@@ -98,7 +100,14 @@ class SaveShowroomDisplayItemRequest extends FormRequest
      */
     public function attributesForModel(): array
     {
-        return $this->safe()->only(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'notes']);
+        $attributes = $this->safe()->only(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'notes']);
+
+        // Choosing a model replaces the supplier's item; leaving the model out keeps the link.
+        if (array_key_exists('furniture_model_id', $attributes)) {
+            $attributes['supplier_item_id'] = null;
+        }
+
+        return $attributes;
     }
 
     /**

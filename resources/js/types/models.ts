@@ -172,13 +172,20 @@ export type DisplayItemPiece = {
 
 export type ShowroomDisplayItem = {
     id: number;
+    /** Null for a supplier's item (see `supplier_item`). */
     model?: {
         id: number;
         name: string;
         category: ProductCategory;
         archived: boolean;
-    };
-    furniture_model_id: number;
+    } | null;
+    furniture_model_id: number | null;
+    /** The supplier's item it was made from, when it has no model of ours. */
+    supplier_item?: {
+        id: number;
+        name: string;
+        supplier: { name: string | null };
+    } | null;
     sale_unit: SaleUnit;
     pieces?: DisplayItemPiece[];
     color: string | null;

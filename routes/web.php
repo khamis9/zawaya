@@ -285,6 +285,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('{supplier_item}', 'update')->permission(PermissionName::SupplierItemsUpdate)->name('update');
         Route::delete('{supplier_item}', 'archive')->permission(PermissionName::SupplierItemsDelete)->name('archive');
         Route::put('{supplier_item}/restore', 'restore')->permission(PermissionName::SupplierItemsDelete)->name('restore');
+        Route::post('{supplier_item}/showroom', 'addToShowroom')->permission(PermissionName::ShowroomDisplayCreate)->name('add-to-showroom');
         Route::delete('{supplier_item}/purge', 'forceDelete')->role(RoleName::Admin)->name('force-delete');
     });
 

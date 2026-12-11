@@ -4,6 +4,7 @@ import {
     ArchiveRestore,
     MoreHorizontal,
     Pencil,
+    Store,
     Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -18,10 +19,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
-import { archive, forceDelete, restore } from '@/routes/supplier-items';
+import {
+    addToShowroom,
+    archive,
+    forceDelete,
+    restore,
+} from '@/routes/supplier-items';
 import type { SupplierItem } from '@/types';
 
-/** Edit, archive, restore and (admins, archived items) delete an item. */
+/** Edit, archive, restore, (admins, archived items) delete an item, and put it on the showroom floor. */
 export function SupplierItemActions({ item }: { item: SupplierItem }) {
     const { t } = useTranslation();
     const { can, hasRole } = useAuth();
@@ -31,8 +37,9 @@ export function SupplierItemActions({ item }: { item: SupplierItem }) {
     const canEdit = can('supplier_items.update');
     const canArchive = can('supplier_items.delete');
     const canPurge = archived && hasRole('admin');
+    const canShowroom = !archived && can('showroom_display.create');
 
-    if (!canEdit && !canArchive && !canPurge) {
+    if (!canEdit && !canArchive && !canPurge && !canShowroom) {
         return null;
     }
 
@@ -51,6 +58,20 @@ export function SupplierItemActions({ item }: { item: SupplierItem }) {
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+                    {canShowroom && (
+                        <DropdownMenuItem
+                            onSelect={() =>
+                                router.post(
+                                    addToShowroom.url(item.id),
+                                    {},
+                                    options,
+                                )
+                            }
+                        >
+                            <Store aria-hidden="true" />
+                            {t('supplier_items.add_to_showroom')}
+                        </DropdownMenuItem>
+                    )}
                     {canEdit && (
                         <DropdownMenuItem onSelect={() => setEditing(true)}>
                             <Pencil aria-hidden="true" />

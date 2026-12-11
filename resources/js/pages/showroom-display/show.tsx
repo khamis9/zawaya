@@ -28,7 +28,7 @@ import { DisplayStatusDialog } from '@/components/showroom-display/display-statu
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
-import { displayedSummary } from '@/lib/catalog';
+import { displayedSummary, displayItemName } from '@/lib/catalog';
 import { show as customerShow } from '@/routes/customers';
 import { show as modelShow } from '@/routes/models';
 import { show as preformShow } from '@/routes/preforms';
@@ -48,7 +48,8 @@ import type {
 
 type DisplayItemShowProps = {
     item: ShowroomDisplayItem;
-    model: FurnitureModel;
+    /** Null for a supplier's item. */
+    model: FurnitureModel | null;
     activity?: ActivityEntry[];
 };
 
@@ -64,7 +65,7 @@ export default function DisplayItemShow({
     const [viewing, setViewing] = useState<number | null>(null);
     const archived = item.deleted_at !== null;
     const canUpdate = can('showroom_display.update') && !archived;
-    const name = model.name;
+    const name = displayItemName(item);
 
     // The item's own photo first, then the model's.
     const photos: LightboxImage[] = [
@@ -76,7 +77,7 @@ export default function DisplayItemShow({
                   },
               ]
             : []),
-        ...(model.photo
+        ...(model?.photo
             ? [
                   {
                       image: model.photo,
@@ -237,19 +238,31 @@ export default function DisplayItemShow({
                             icon={Store}
                             columns={1}
                         >
-                            <InfoItem label={t('fields.model')}>
-                                <Link
-                                    href={modelShow(model.id)}
-                                    className="touch-hitbox font-medium text-caramel-ink underline-offset-4 hover:underline"
-                                >
-                                    {name}
-                                </Link>
-                                {model.deleted_at && (
-                                    <span className="ms-2 text-xs text-muted-foreground">
-                                        {t('showroom_display.model_archived')}
-                                    </span>
-                                )}
-                            </InfoItem>
+                            {model ? (
+                                <InfoItem label={t('fields.model')}>
+                                    <Link
+                                        href={modelShow(model.id)}
+                                        className="touch-hitbox font-medium text-caramel-ink underline-offset-4 hover:underline"
+                                    >
+                                        {name}
+                                    </Link>
+                                    {model.deleted_at && (
+                                        <span className="ms-2 text-xs text-muted-foreground">
+                                            {t(
+                                                'showroom_display.model_archived',
+                                            )}
+                                        </span>
+                                    )}
+                                </InfoItem>
+                            ) : (
+                                item.supplier_item && (
+                                    <InfoItem label={t('fields.supplier')}>
+                                        <bdi>
+                                            {item.supplier_item.supplier.name}
+                                        </bdi>
+                                    </InfoItem>
+                                )
+                            )}
                             <InfoItem label={t('fields.displayed')}>
                                 <bdi>{displayedSummary(item, t)}</bdi>
                             </InfoItem>

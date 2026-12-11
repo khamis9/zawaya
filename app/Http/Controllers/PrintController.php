@@ -189,7 +189,7 @@ class PrintController extends Controller
         $groups = app(CatalogLists::class)->categories()
             ->mapWithKeys(fn (ProductCategory $category): array => [
                 $category->key => $items
-                    ->filter(fn (ShowroomDisplayItem $item): bool => $item->furnitureModel->category === $category->key)
+                    ->filter(fn (ShowroomDisplayItem $item): bool => $item->furnitureModel?->category === $category->key)
                     ->sortBy(fn (ShowroomDisplayItem $item): string => $item->furnitureModel->name)
                     ->values(),
             ])

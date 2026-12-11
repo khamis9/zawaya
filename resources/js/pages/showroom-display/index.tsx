@@ -29,7 +29,7 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
-import { displayedSummary } from '@/lib/catalog';
+import { displayedSummary, displayItemName } from '@/lib/catalog';
 import { showroomPriceList } from '@/routes/print';
 import { index, show } from '@/routes/showroom-display';
 import type { Paginated, ShowroomDisplayItem, TableState } from '@/types';
@@ -57,7 +57,7 @@ function RowActions({ item }: { item: ShowroomDisplayItem }) {
                         <MoreHorizontal aria-hidden="true" />
                         <span className="sr-only">
                             {t('common.actions_for', {
-                                name: item.model?.name ?? '',
+                                name: displayItemName(item),
                             })}
                         </span>
                     </Button>
@@ -83,7 +83,7 @@ export default function ShowroomDisplayIndex({
     const columns = useMemo(
         () =>
             column.columns([
-                column.accessor((item) => item.model?.name ?? '', {
+                column.accessor((item) => displayItemName(item), {
                     id: 'model',
                     header: t('fields.model'),
                     cell: ({ row }) => (
@@ -98,8 +98,25 @@ export default function ShowroomDisplayIndex({
                                     href={show(row.original.id)}
                                     className="touch-hitbox font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:underline"
                                 >
-                                    {row.original.model?.name}
+                                    {displayItemName(row.original)}
                                 </Link>
+                                {!row.original.model &&
+                                    row.original.supplier_item && (
+                                        <p className="truncate text-xs text-muted-foreground">
+                                            <bdi>
+                                                {t(
+                                                    'showroom_display.supplier_label',
+                                                    {
+                                                        name:
+                                                            row.original
+                                                                .supplier_item
+                                                                .supplier
+                                                                .name ?? '',
+                                                    },
+                                                )}
+                                            </bdi>
+                                        </p>
+                                    )}
                                 <p className="truncate text-xs text-muted-foreground">
                                     <bdi>
                                         {displayedSummary(row.original, t)}

@@ -21,7 +21,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
-import { piecesRetailTotal } from '@/lib/catalog';
+import { displayItemName, piecesRetailTotal } from '@/lib/catalog';
 import { todayIsoDate } from '@/lib/format';
 import { isoDate, moneyString } from '@/lib/zod';
 import { cn } from '@/lib/utils';
@@ -262,7 +262,7 @@ function DisplayItemForm({
         <ResourceSheetForm
             title={
                 item
-                    ? t('common.edit_named', { name: item.model?.name ?? '' })
+                    ? t('common.edit_named', { name: displayItemName(item) })
                     : t('showroom_display.new')
             }
             description={

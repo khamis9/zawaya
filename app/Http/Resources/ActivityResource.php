@@ -297,7 +297,7 @@ class ActivityResource extends JsonResource
         };
 
         $label = match (true) {
-            $subject instanceof ShowroomDisplayItem => $subject->furnitureModel->name,
+            $subject instanceof ShowroomDisplayItem => $subject->displayName(),
             $subject instanceof Preform => $subject->displayNumber(),
             $subject instanceof ProductionOrder => $subject->model_name,
             $subject instanceof Payment, $subject instanceof SupplierPayment => $subject->amount,
@@ -362,7 +362,11 @@ class ActivityResource extends JsonResource
         }
 
         if ($field === 'showroom_display_item_id' && is_numeric($value)) {
-            return ShowroomDisplayItem::withTrashed()->with('furnitureModel')->find((int) $value)?->furnitureModel->name ?? '#'.$value;
+            return ShowroomDisplayItem::withTrashed()->with(['furnitureModel', 'supplierItem'])->find((int) $value)?->displayName() ?: '#'.$value;
+        }
+
+        if ($field === 'supplier_item_id' && is_numeric($value)) {
+            return SupplierItem::query()->whereKey((int) $value)->value('name') ?? '#'.$value;
         }
 
         if ($field === 'seller_id' && is_numeric($value)) {

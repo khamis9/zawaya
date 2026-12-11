@@ -23,6 +23,7 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/hooks/use-translation';
 import { useZodForm } from '@/hooks/use-zod-form';
+import { displayItemName } from '@/lib/catalog';
 import { todayIsoDate } from '@/lib/format';
 import type { TranslationKey } from '@/lib/i18n';
 import { isoDate, pastIsoDate } from '@/lib/zod';
@@ -80,7 +81,7 @@ export function DisplayStatusDialog({
     onOpenChange: (open: boolean) => void;
 }) {
     const { t } = useTranslation();
-    const name = item.model?.name ?? '';
+    const name = displayItemName(item);
     const backFromWarehouse =
         status === 'on_display' &&
         item.status === 'removed' &&

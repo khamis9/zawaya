@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
-import { displayedSummary } from '@/lib/catalog';
+import { displayedSummary, displayItemName } from '@/lib/catalog';
 import { show } from '@/routes/showroom-display';
 import type { DisplayStatus, ShowroomDisplayItem } from '@/types';
 
@@ -100,7 +100,7 @@ export function DisplayStatusLine({ item }: { item: ShowroomDisplayItem }) {
 export function DisplayItemCard({ item }: { item: ShowroomDisplayItem }) {
     const { t } = useTranslation();
     const { items, dialog } = useDisplayStatusActions(item);
-    const name = item.model?.name ?? '';
+    const name = displayItemName(item);
 
     return (
         <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border bg-card shadow-soft transition-[box-shadow,translate] duration-200 ease-out hover:shadow-raised has-[a:focus-visible]:ring-[3px] has-[a:focus-visible]:ring-ring/45 motion-safe:hover:-translate-y-0.5">
@@ -149,6 +149,15 @@ export function DisplayItemCard({ item }: { item: ShowroomDisplayItem }) {
                         {name}
                     </Link>
                 </h3>
+                {!item.model && item.supplier_item && (
+                    <p className="line-clamp-1 text-xs text-muted-foreground">
+                        <bdi>
+                            {t('showroom_display.supplier_label', {
+                                name: item.supplier_item.supplier.name ?? '',
+                            })}
+                        </bdi>
+                    </p>
+                )}
                 <p className="line-clamp-2 text-xs text-muted-foreground">
                     <bdi>{displayedSummary(item, t)}</bdi>
                 </p>

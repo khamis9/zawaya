@@ -39,6 +39,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read Supplier $supplier
  * @property-read User|null $creator
  * @property-read Collection<int, SupplierOrderLine> $orderLines
+ * @property-read Collection<int, ShowroomDisplayItem> $displayItems
  */
 #[Fillable(['supplier_id', 'name', 'category', 'description', 'buy_price', 'wholesale_price', 'retail_price'])]
 class SupplierItem extends Model implements HasMedia
@@ -122,6 +123,16 @@ class SupplierItem extends Model implements HasMedia
     }
 
     /**
+     * Showroom display items made from this item.
+     *
+     * @return HasMany<ShowroomDisplayItem, $this>
+     */
+    public function displayItems(): HasMany
+    {
+        return $this->hasMany(ShowroomDisplayItem::class);
+    }
+
+    /**
      * @param  Builder<SupplierItem>  $query
      */
     public function scopeActive(Builder $query): void
@@ -151,10 +162,10 @@ class SupplierItem extends Model implements HasMedia
     }
 
     /**
-     * Whether an order line was made from it: then it can only be archived.
+     * Whether an order line or a showroom display item was made from it: then it can only be archived.
      */
     public function hasLinkedData(): bool
     {
-        return $this->orderLines()->exists();
+        return $this->orderLines()->exists() || $this->displayItems()->exists();
     }
 }

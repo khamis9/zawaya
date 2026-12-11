@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Catalog\AddSupplierItemToShowroom;
 use App\Actions\SupplierItems\SaveSupplierItem;
 use App\Enums\PermissionName;
 use App\Http\Requests\SaveSupplierItemRequest;
@@ -92,6 +93,24 @@ class SupplierItemController extends Controller
         SaveSupplierItem::handle($supplier_item, $request->attributesForModel(), $request->photos(), $request->removals(), $user);
 
         Toast::success('supplier_items.toasts.updated', ['name' => $supplier_item->name]);
+
+        return back();
+    }
+
+    /**
+     * Put the item on the showroom floor as a full set, priced at its retail price.
+     */
+    public function addToShowroom(Request $request, SupplierItem $supplier_item): RedirectResponse
+    {
+        if ($supplier_item->isArchived()) {
+            Toast::error('supplier_items.errors.archived_for_showroom');
+
+            return back();
+        }
+
+        AddSupplierItemToShowroom::handle($supplier_item, $request->user()?->id);
+
+        Toast::success('supplier_items.toasts.added_to_showroom', ['name' => $supplier_item->name]);
 
         return back();
     }

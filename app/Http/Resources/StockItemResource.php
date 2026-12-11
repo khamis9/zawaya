@@ -73,7 +73,7 @@ class StockItemResource extends JsonResource
             // The showroom display item this stock came from, when it moved to the warehouse from the floor.
             'showroom_display_item' => $this->whenLoaded('showroomDisplayItem', fn () => $this->showroomDisplayItem === null ? null : [
                 'id' => $this->showroomDisplayItem->id,
-                'name' => $this->showroomDisplayItem->furnitureModel->name,
+                'name' => $this->showroomDisplayItem->displayName(),
                 'status' => $this->showroomDisplayItem->status->value,
             ]),
             'images' => $images->map(fn (Media $media): ImageResource => new ImageResource($media))->values()->all(),

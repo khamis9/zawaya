@@ -45,7 +45,7 @@ class StockItemController extends Controller
     {
         abort_if($item->trashed() && ! $this->canDelete($request), 404);
 
-        $item->load(['media', 'pieces', 'customer', 'preform', 'furnitureModel.media', 'soldPreform.customer', 'creator', 'showroomDisplayItem.furnitureModel']);
+        $item->load(['media', 'pieces', 'customer', 'preform', 'furnitureModel.media', 'soldPreform.customer', 'creator', 'showroomDisplayItem.furnitureModel', 'showroomDisplayItem.supplierItem']);
 
         return Inertia::render('warehouse/stock/show', [
             'item' => new StockItemResource($item),
