@@ -13,11 +13,17 @@ export function PhoneLink({
     actions = false,
     className,
 }: {
-    phone: PhoneValue;
+    phone: PhoneValue | null | undefined;
     actions?: boolean;
     className?: string;
 }) {
     const { t } = useTranslation();
+
+    // A record rebuilt on the client (e.g. a saved customer known only by id
+    // and name) may have no phone: show nothing rather than crash the page.
+    if (!phone) {
+        return null;
+    }
 
     if (!actions) {
         return (
