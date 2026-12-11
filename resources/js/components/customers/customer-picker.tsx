@@ -55,10 +55,13 @@ export function CustomerPicker({
                 renderValue={(customer) => (
                     <span className="flex items-center gap-2">
                         <span className="truncate">{customer.name}</span>
-                        <PhoneLink
-                            phone={customer.phone}
-                            className="shrink-0 text-xs text-muted-foreground"
-                        />
+                        {/* A value rebuilt from a saved record may carry only id and name. */}
+                        {customer.phone && (
+                            <PhoneLink
+                                phone={customer.phone}
+                                className="shrink-0 text-xs text-muted-foreground"
+                            />
+                        )}
                     </span>
                 )}
                 renderOption={(customer) => (
