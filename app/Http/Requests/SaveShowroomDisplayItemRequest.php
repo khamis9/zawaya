@@ -34,7 +34,7 @@ class SaveShowroomDisplayItemRequest extends FormRequest
             return;
         }
 
-        $this->merge(['price' => $this->item()?->price ?? '0']);
+        $this->merge(['price' => $this->item()->price ?? '0']);
     }
 
     /**

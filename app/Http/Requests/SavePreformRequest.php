@@ -62,14 +62,14 @@ class SavePreformRequest extends FormRequest
         $this->merge([
             'discount_type' => $preform?->discount_type?->value,
             'discount_value' => $preform?->discount_value,
-            'first_payment' => $firstPayment?->amount ?? '0',
+            'first_payment' => $firstPayment->amount ?? '0',
             'lines' => array_map(function (mixed $line) use ($savedLines): mixed {
                 if (! is_array($line)) {
                     return $line;
                 }
 
                 $saved = filled($line['id'] ?? null) ? $savedLines->get((int) $line['id']) : null;
-                $line['unit_price'] = $saved?->unit_price ?? '0';
+                $line['unit_price'] = $saved->unit_price ?? '0';
 
                 if (array_key_exists('pieces', $line) && is_array($line['pieces'])) {
                     $line['pieces'] = array_map(function (mixed $row) use ($saved): mixed {
@@ -77,7 +77,7 @@ class SavePreformRequest extends FormRequest
                             return $row;
                         }
 
-                        $row['unit_price'] = $saved?->pieces->firstWhere('id', (int) ($row['line_piece_id'] ?? 0))?->unit_price ?? '0';
+                        $row['unit_price'] = $saved?->pieces->firstWhere('id', (int) ($row['line_piece_id'] ?? 0))->unit_price ?? '0';
 
                         return $row;
                     }, array_values($line['pieces']));
