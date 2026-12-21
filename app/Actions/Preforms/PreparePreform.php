@@ -310,7 +310,10 @@ class PreparePreform
 
         foreach ($rows as $row) {
             $snapshot = $this->existingPiece($row, $existing);
-            $catalog = filled($row['piece_id'] ?? null) ? $model->pieces->firstWhere('id', (int) $row['piece_id']) : null;
+            // A piece may belong to another model than the line's own (a line can hold several models' pieces).
+            $catalog = filled($row['piece_id'] ?? null)
+                ? ($model->pieces->firstWhere('id', (int) $row['piece_id']) ?? FurnitureModelPiece::query()->find((int) $row['piece_id']))
+                : null;
 
             if ($snapshot === null && $catalog === null) {
                 $this->errors["lines.{$index}.pieces"] = __('preforms.errors.piece_not_in_model');
@@ -343,6 +346,8 @@ class PreparePreform
 
             $pieces[] = [
                 'furniture_model_piece_id' => $snapshot->furniture_model_piece_id ?? $catalog->id ?? null,
+                // The piece keeps its own model (the snapshot's, else the catalog piece's).
+                'furniture_model_id' => $snapshot?->furniture_model_id ?? $catalog->furniture_model_id,
                 'piece_name' => $snapshot->piece_name ?? $catalog->name ?? '',
                 'size_type' => $snapshot !== null ? $snapshot->size_type : $catalog->size_type,
                 'quantity' => $quantity,

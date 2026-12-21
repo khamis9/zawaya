@@ -45,6 +45,8 @@ class PreformLineResource extends JsonResource
             'pieces' => $this->whenLoaded('pieces', fn () => $this->pieces->map(fn (PreformLinePiece $piece): array => [
                 'id' => $piece->id,
                 'piece_id' => $piece->furniture_model_piece_id,
+                // The model the piece belongs to (a line can hold several).
+                'model_id' => $piece->furniture_model_id,
                 'name' => $piece->piece_name,
                 'size_type' => $piece->size_type,
                 'quantity' => $piece->quantity,

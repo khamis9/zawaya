@@ -1,0 +1,35 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * A sale's piece keeps the model it belongs to, so one line can hold
+     * pieces from more than one model. Existing pieces take the model of their
+     * catalog piece.
+     */
+    public function up(): void
+    {
+        Schema::table('preform_line_pieces', function (Blueprint $table) {
+            $table->foreignId('furniture_model_id')->nullable()->after('furniture_model_piece_id')->constrained('furniture_models')->nullOnDelete();
+        });
+
+        DB::statement('
+            UPDATE preform_line_pieces
+            SET furniture_model_id = furniture_model_pieces.furniture_model_id
+            FROM furniture_model_pieces
+            WHERE furniture_model_pieces.id = preform_line_pieces.furniture_model_piece_id
+        ');
+    }
+
+    public function down(): void
+    {
+        Schema::table('preform_line_pieces', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('furniture_model_id');
+        });
+    }
+};

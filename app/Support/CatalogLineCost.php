@@ -42,7 +42,10 @@ class CatalogLineCost
         $incomplete = false;
 
         foreach ($rows as $row) {
-            $cost = $row['piece_id'] === null ? null : $model->pieces->firstWhere('id', $row['piece_id'])?->cost_price;
+            // A piece of another model (the line can hold several) is looked up in the catalog.
+            $cost = $row['piece_id'] === null
+                ? null
+                : ($model->pieces->firstWhere('id', $row['piece_id']) ?? FurnitureModelPiece::query()->find($row['piece_id']))?->cost_price;
 
             if ($cost === null) {
                 $incomplete = true;

@@ -1,4 +1,4 @@
-import { Factory, Trash2 } from 'lucide-react';
+import { Factory, Plus, Trash2 } from 'lucide-react';
 import { Controller, useWatch } from 'react-hook-form';
 import type { UseFormReturn } from 'react-hook-form';
 import { QuantityStepper } from '@/components/form/quantity-stepper';
@@ -23,6 +23,7 @@ import { fromCents, piecePrefill, setPrefill, toCents } from '@/lib/preforms';
 import type {
     CustomerType,
     FurnitureModel,
+    FurnitureModelPiece,
     ImageValue,
     LineSource,
     LivingRoomSize,
@@ -37,6 +38,8 @@ export const MAX_LINE_PHOTOS = 8;
 export type PieceRow = {
     line_piece_id: number | null;
     piece_id: number | null;
+    /** The model the piece belongs to; null for the line's own model (or a piece with none). */
+    model_id: number | null;
     name: string;
     size_type: LivingRoomSize | null;
     quantity: number;
@@ -47,6 +50,8 @@ export type LineRow = {
     id: number | null;
     type: 'catalog' | 'custom';
     model: FurnitureModel | null;
+    /** Models after the line's own whose pieces the line also holds. */
+    extra_models: FurnitureModel[];
     sale_unit: SaleUnit;
     /** Who makes it: the factory, a supplier, or both. */
     source: LineSource;
@@ -88,6 +93,7 @@ export function pieceRowsFor(
     return (model.pieces ?? []).map((piece) => ({
         line_piece_id: null,
         piece_id: piece.id,
+        model_id: model.id,
         name: piece.name,
         size_type: piece.size_type,
         quantity: 0,
@@ -139,10 +145,20 @@ export function PreformLineCard({
     const sellsPieces = model !== null && (model.pieces ?? []).length > 0;
     const byPieces = !isCustom && line.sale_unit === 'pieces';
 
+    // The line's own model first, then the models whose pieces it also holds.
+    const groups = [model, ...line.extra_models].filter(
+        (group): group is FurnitureModel => group !== null,
+    );
+    const groupIdOf = (piece: PieceRow): number | null =>
+        groups.some((group) => group.id === piece.model_id)
+            ? piece.model_id
+            : (model?.id ?? null);
+
     const chooseModel = (next: FurnitureModel | null): void => {
         const set = next ? setPrefill(next, customerType) : null;
 
         form.setValue(`${name}.model`, next, { shouldValidate: true });
+        form.setValue(`${name}.extra_models`, []);
         form.setValue(
             `${name}.pieces`,
             next ? pieceRowsFor(next, customerType) : [],
@@ -160,6 +176,67 @@ export function PreformLineCard({
         form.setValue(`${name}.pieces.${position}.quantity`, quantity, {
             shouldValidate: form.formState.isSubmitted,
         });
+
+    /** Adds one of a model's pieces, at one, to the line. */
+    const addPiece = (
+        group: FurnitureModel,
+        piece: FurnitureModelPiece,
+    ): void =>
+        form.setValue(
+            `${name}.pieces`,
+            [
+                ...line.pieces,
+                {
+                    line_piece_id: null,
+                    piece_id: piece.id,
+                    model_id: group.id,
+                    name: piece.name,
+                    size_type: piece.size_type,
+                    quantity: 1,
+                    unit_price: piecePrefill(piece, customerType) ?? '',
+                },
+            ],
+            { shouldValidate: form.formState.isSubmitted },
+        );
+
+    /** Starts pieces of another model on this line (its pieces at zero, to pick from). */
+    const addOtherModel = (next: FurnitureModel | null): void => {
+        if (
+            next === null ||
+            next.id === model?.id ||
+            line.extra_models.some((extra) => extra.id === next.id)
+        ) {
+            return;
+        }
+
+        form.setValue(`${name}.extra_models`, [...line.extra_models, next]);
+        form.setValue(`${name}.pieces`, [
+            ...line.pieces,
+            ...pieceRowsFor(next, customerType),
+        ]);
+        form.setValue(`${name}.sale_unit`, 'pieces');
+    };
+
+    /** Removes a piece from the line; a model with no pieces left stops being one of its models. */
+    const removePiece = (position: number): void => {
+        const groupId = groupIdOf(line.pieces[position]);
+        const remaining = line.pieces.filter((_, index) => index !== position);
+
+        form.setValue(`${name}.pieces`, remaining, {
+            shouldValidate: form.formState.isSubmitted,
+        });
+
+        if (
+            groupId !== null &&
+            groupId !== model?.id &&
+            !remaining.some((piece) => groupIdOf(piece) === groupId)
+        ) {
+            form.setValue(
+                `${name}.extra_models`,
+                line.extra_models.filter((extra) => extra.id !== groupId),
+            );
+        }
+    };
 
     return (
         <li className="rounded-xl border bg-card p-4 shadow-soft sm:p-5">
@@ -291,61 +368,164 @@ export function PreformLineCard({
                 {byPieces && (
                     <Field data-invalid={Boolean(errors?.pieces)}>
                         <FieldLabel>{t('fields.pieces')}</FieldLabel>
-                        <ul className="divide-y rounded-lg border">
-                            {line.pieces.map((piece, position) => (
-                                <li
-                                    key={
-                                        piece.piece_id ??
-                                        `s${piece.line_piece_id}`
-                                    }
-                                    className={cn(
-                                        'flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2',
-                                        piece.quantity > 0 &&
-                                            'bg-caramel-soft/35',
-                                    )}
-                                >
-                                    <div className="min-w-32 flex-1">
-                                        <p className="truncate text-sm font-medium">
-                                            <bdi>{piece.name}</bdi>
-                                        </p>
-                                        {piece.size_type && (
-                                            <p className="text-xs text-muted-foreground">
-                                                {sizeName(piece.size_type)}
+                        <div className="grid gap-4">
+                            {groups.map((group) => {
+                                const rows = line.pieces
+                                    .map((piece, position) => ({
+                                        piece,
+                                        position,
+                                    }))
+                                    .filter(
+                                        ({ piece }) =>
+                                            groupIdOf(piece) === group.id,
+                                    );
+                                const missing = (group.pieces ?? []).filter(
+                                    (catalogPiece) =>
+                                        !rows.some(
+                                            ({ piece }) =>
+                                                piece.piece_id ===
+                                                catalogPiece.id,
+                                        ),
+                                );
+
+                                return (
+                                    <div key={group.id} className="grid gap-2">
+                                        {groups.length > 1 && (
+                                            <p className="text-xs font-medium text-muted-foreground">
+                                                {t(
+                                                    'preforms.pieces_from_model',
+                                                    { model: group.name },
+                                                )}
                                             </p>
                                         )}
+                                        <ul className="divide-y rounded-lg border">
+                                            {rows.map(({ piece, position }) => (
+                                                <li
+                                                    key={
+                                                        piece.piece_id ??
+                                                        `s${piece.line_piece_id}`
+                                                    }
+                                                    className={cn(
+                                                        'flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2',
+                                                        piece.quantity > 0 &&
+                                                            'bg-caramel-soft/35',
+                                                    )}
+                                                >
+                                                    <div className="min-w-32 flex-1">
+                                                        <p className="truncate text-sm font-medium">
+                                                            <bdi>
+                                                                {piece.name}
+                                                            </bdi>
+                                                        </p>
+                                                        {piece.size_type && (
+                                                            <p className="text-xs text-muted-foreground">
+                                                                {sizeName(
+                                                                    piece.size_type,
+                                                                )}
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                    <QuantityStepper
+                                                        value={piece.quantity}
+                                                        getValue={() =>
+                                                            form.getValues(
+                                                                `${name}.pieces.${position}.quantity`,
+                                                            ) ?? 0
+                                                        }
+                                                        onChange={(next) =>
+                                                            stepPiece(
+                                                                position,
+                                                                next,
+                                                            )
+                                                        }
+                                                        label={piece.name}
+                                                    />
+                                                    <div
+                                                        dir="ltr"
+                                                        className="relative w-28"
+                                                    >
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="pointer-events-none absolute inset-y-0 start-0 flex w-7 items-center justify-center text-sm text-muted-foreground"
+                                                        >
+                                                            $
+                                                        </span>
+                                                        <Input
+                                                            {...form.register(
+                                                                `${name}.pieces.${position}.unit_price`,
+                                                            )}
+                                                            inputMode="decimal"
+                                                            autoComplete="off"
+                                                            aria-label={`${t('fields.price')}: ${piece.name}`}
+                                                            className="ps-7 text-end tabular"
+                                                        />
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon-sm"
+                                                        onClick={() =>
+                                                            removePiece(
+                                                                position,
+                                                            )
+                                                        }
+                                                        className="text-muted-foreground hover:text-destructive"
+                                                    >
+                                                        <Trash2 aria-hidden="true" />
+                                                        <span className="sr-only">
+                                                            {t(
+                                                                'preforms.remove_piece',
+                                                                {
+                                                                    name: piece.name,
+                                                                },
+                                                            )}
+                                                        </span>
+                                                    </Button>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                        {missing.length > 0 && (
+                                            <div className="flex flex-wrap gap-2">
+                                                {missing.map((catalogPiece) => (
+                                                    <Button
+                                                        key={catalogPiece.id}
+                                                        type="button"
+                                                        variant="outline"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            addPiece(
+                                                                group,
+                                                                catalogPiece,
+                                                            )
+                                                        }
+                                                    >
+                                                        <Plus aria-hidden="true" />
+                                                        <bdi>
+                                                            {t(
+                                                                'preforms.add_piece',
+                                                                {
+                                                                    name: catalogPiece.name,
+                                                                },
+                                                            )}
+                                                        </bdi>
+                                                    </Button>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
-                                    <QuantityStepper
-                                        value={piece.quantity}
-                                        getValue={() =>
-                                            form.getValues(
-                                                `${name}.pieces.${position}.quantity`,
-                                            ) ?? 0
-                                        }
-                                        onChange={(next) =>
-                                            stepPiece(position, next)
-                                        }
-                                        label={piece.name}
-                                    />
-                                    <div dir="ltr" className="relative w-28">
-                                        <span
-                                            aria-hidden="true"
-                                            className="pointer-events-none absolute inset-y-0 start-0 flex w-7 items-center justify-center text-sm text-muted-foreground"
-                                        >
-                                            $
-                                        </span>
-                                        <Input
-                                            {...form.register(
-                                                `${name}.pieces.${position}.unit_price`,
-                                            )}
-                                            inputMode="decimal"
-                                            autoComplete="off"
-                                            aria-label={`${t('fields.price')}: ${piece.name}`}
-                                            className="ps-7 text-end tabular"
-                                        />
-                                    </div>
-                                </li>
-                            ))}
-                        </ul>
+                                );
+                            })}
+                        </div>
+                        <div className="mt-4 grid gap-2">
+                            <FieldLabel htmlFor={`${name}-other-model`}>
+                                {t('preforms.add_other_model')}
+                            </FieldLabel>
+                            <ModelPicker
+                                id={`${name}-other-model`}
+                                value={null}
+                                onChange={addOtherModel}
+                            />
+                        </div>
                         {errors?.pieces?.message && (
                             <FieldError>{errors.pieces.message}</FieldError>
                         )}

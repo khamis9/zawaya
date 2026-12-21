@@ -198,10 +198,13 @@ class PreformController extends Controller
 
         $preform->load(['customer.area', 'lines' => fn ($lines) => $lines->withCount(['productionOrders' => fn ($orders) => $orders->whereNull('cancelled_at')])->with(['pieces', 'media'])]);
 
-        // Each catalog line's model with its pieces, so the form can offer them.
+        // Each catalog line's model, and the models of its pieces (a line can hold
+        // several), with their pieces, so the form can offer them.
         $models = FurnitureModel::withTrashed()
             ->with(['pieces', 'media'])
-            ->whereKey($preform->lines->pluck('furniture_model_id')->filter()->unique()->all())
+            ->whereKey($preform->lines->pluck('furniture_model_id')
+                ->merge($preform->lines->flatMap(fn ($line) => $line->pieces->pluck('furniture_model_id')))
+                ->filter()->unique()->all())
             ->get()
             ->mapWithKeys(fn (FurnitureModel $model): array => [$model->id => new FurnitureModelResource($model)]);
 

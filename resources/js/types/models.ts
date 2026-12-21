@@ -221,6 +221,8 @@ export type PaymentMethod = 'cash' | 'whish';
 export type PreformLinePiece = {
     id: number;
     piece_id: number | null;
+    /** The model the piece belongs to (a line can hold several models' pieces). */
+    model_id?: number | null;
     name: string;
     size_type: LivingRoomSize | null;
     quantity: number;

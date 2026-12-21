@@ -29,7 +29,6 @@ import type {
     LineRow,
     PieceRow,
 } from '@/components/preforms/preform-line-card';
-import { pieceRowsFor } from '@/components/preforms/preform-line-card';
 import { Button } from '@/components/ui/button';
 import {
     Field,
@@ -85,6 +84,7 @@ const emptyLine = (type: LineRow['type']): LineRow => ({
     id: null,
     type,
     model: null,
+    extra_models: [],
     sale_unit: 'set',
     source: 'factory',
     item_name: '',
@@ -106,45 +106,37 @@ const emptyLine = (type: LineRow['type']): LineRow => ({
 function rowFromLine(
     line: PreformLine,
     model: FurnitureModel | null,
-    type: CustomerType,
+    models: Record<number, FurnitureModel>,
 ): LineRow {
-    const saved = line.pieces ?? [];
-    const catalogRows: PieceRow[] = model
-        ? pieceRowsFor(model, type).map((row) => {
-              const match = saved.find(
-                  (piece) => piece.piece_id === row.piece_id,
-              );
-
-              return match
-                  ? {
-                        ...row,
-                        line_piece_id: match.id,
-                        name: match.name,
-                        size_type: match.size_type,
-                        quantity: match.quantity,
-                        unit_price: match.unit_price,
-                    }
-                  : row;
-          })
-        : [];
-    const orphans: PieceRow[] = saved
-        .filter(
-            (piece) =>
-                !catalogRows.some((row) => row.line_piece_id === piece.id),
-        )
-        .map((piece) => ({
-            line_piece_id: piece.id,
-            piece_id: piece.piece_id,
-            name: piece.name,
-            size_type: piece.size_type,
-            quantity: piece.quantity,
-            unit_price: piece.unit_price,
-        }));
+    // The saved pieces, each with its own model. A piece the catalog no longer
+    // has, or with no model, stays with the line's own model.
+    const pieces: PieceRow[] = (line.pieces ?? []).map((piece) => ({
+        line_piece_id: piece.id,
+        piece_id: piece.piece_id,
+        model_id: piece.model_id ?? null,
+        name: piece.name,
+        size_type: piece.size_type,
+        quantity: piece.quantity,
+        unit_price: piece.unit_price,
+    }));
+    const extraModels = [
+        ...new Set(
+            pieces
+                .map((piece) => piece.model_id)
+                .filter(
+                    (id): id is number =>
+                        id !== null && id !== (model?.id ?? null),
+                ),
+        ),
+    ]
+        .map((id) => models[id])
+        .filter((extra): extra is FurnitureModel => extra !== undefined);
 
     return {
         id: line.id,
         type: line.type,
         model,
+        extra_models: extraModels,
         sale_unit: line.sale_unit ?? 'set',
         source: line.source,
         item_name: line.item_name,
@@ -154,7 +146,7 @@ function rowFromLine(
         remarks: line.remarks ?? '',
         quantity: line.quantity,
         unit_price: line.unit_price ?? '',
-        pieces: [...catalogRows, ...orphans],
+        pieces,
         images: emptyMultiImageValue,
         has_production_order: line.has_production_order ?? false,
     };
@@ -336,7 +328,6 @@ export default function PreformForm({
             });
     }, [t]);
 
-    const initialType = initialCustomer?.type ?? 'retail';
     // A new preform's suggested delivery date ('' without a lead time).
     const suggestedDelivery = (orderedOn: string): string =>
         preform === null && leadDays > 0 && ISO_DATE.test(orderedOn)
@@ -359,7 +350,7 @@ export default function PreformForm({
                         line.furniture_model_id !== null
                             ? (lineModels[line.furniture_model_id] ?? null)
                             : null,
-                        initialType,
+                        lineModels,
                     ),
                 ) ?? [],
             discount_type: preform?.discount_type ?? 'amount',
