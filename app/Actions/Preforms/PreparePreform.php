@@ -347,7 +347,7 @@ class PreparePreform
             $pieces[] = [
                 'furniture_model_piece_id' => $snapshot->furniture_model_piece_id ?? $catalog->id ?? null,
                 // The piece keeps its own model (the snapshot's, else the catalog piece's).
-                'furniture_model_id' => $snapshot?->furniture_model_id ?? $catalog->furniture_model_id,
+                'furniture_model_id' => $snapshot->furniture_model_id ?? $catalog->furniture_model_id,
                 'piece_name' => $snapshot->piece_name ?? $catalog->name ?? '',
                 'size_type' => $snapshot !== null ? $snapshot->size_type : $catalog->size_type,
                 'quantity' => $quantity,
