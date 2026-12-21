@@ -171,6 +171,9 @@ export type DisplayItemPiece = {
     piece_id: number | null;
     name: string;
     quantity: number;
+    /** The model the piece belongs to (it can differ from the item's model). */
+    model_id?: number | null;
+    model_name?: string | null;
 };
 
 export type ShowroomDisplayItem = {

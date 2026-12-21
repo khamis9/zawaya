@@ -44,6 +44,9 @@ class ShowroomDisplayItemResource extends JsonResource
             'pieces' => $this->whenLoaded('pieces', fn () => $this->pieces->map(fn (ShowroomDisplayItemPiece $piece): array => [
                 'id' => $piece->id,
                 'piece_id' => $piece->furniture_model_piece_id,
+                // The piece's own model (it can differ from the item's model).
+                'model_id' => $piece->furniture_model_id,
+                'model_name' => $piece->relationLoaded('furnitureModel') ? $piece->furnitureModel?->name : null,
                 'name' => $piece->piece_name,
                 'quantity' => $piece->quantity,
             ])->all()),

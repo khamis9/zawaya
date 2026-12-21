@@ -13,11 +13,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int $showroom_display_item_id
  * @property int|null $furniture_model_piece_id
+ * @property int|null $furniture_model_id
  * @property string $piece_name
  * @property int $quantity
  * @property-read FurnitureModelPiece|null $piece
+ * @property-read FurnitureModel|null $furnitureModel
  */
-#[Fillable(['furniture_model_piece_id', 'piece_name', 'quantity'])]
+#[Fillable(['furniture_model_piece_id', 'furniture_model_id', 'piece_name', 'quantity'])]
 class ShowroomDisplayItemPiece extends Model
 {
     public $timestamps = false;
@@ -40,5 +42,15 @@ class ShowroomDisplayItemPiece extends Model
     public function piece(): BelongsTo
     {
         return $this->belongsTo(FurnitureModelPiece::class, 'furniture_model_piece_id');
+    }
+
+    /**
+     * The model this piece belongs to (it may differ from the item's model).
+     *
+     * @return BelongsTo<FurnitureModel, $this>
+     */
+    public function furnitureModel(): BelongsTo
+    {
+        return $this->belongsTo(FurnitureModel::class);
     }
 }

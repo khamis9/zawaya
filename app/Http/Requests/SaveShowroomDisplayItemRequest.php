@@ -93,13 +93,14 @@ class SaveShowroomDisplayItemRequest extends FormRequest
                     return;
                 }
 
-                $ownIds = FurnitureModelPiece::query()
-                    ->where('furniture_model_id', $this->integer('furniture_model_id'))
+                // A piece may come from any model; it only has to exist.
+                $existingIds = FurnitureModelPiece::query()
+                    ->whereIn('id', array_map(fn (mixed $piece): int => (int) (is_array($piece) ? ($piece['piece_id'] ?? 0) : 0), (array) $this->input('pieces', [])))
                     ->pluck('id')
                     ->all();
 
                 foreach ((array) $this->input('pieces', []) as $index => $piece) {
-                    if (! in_array((int) ($piece['piece_id'] ?? 0), $ownIds, true)) {
+                    if (! in_array((int) ($piece['piece_id'] ?? 0), $existingIds, true)) {
                         $validator->errors()->add("pieces.{$index}.piece_id", __('showroom_display.errors.piece_not_in_model'));
                     }
                 }
@@ -127,7 +128,7 @@ class SaveShowroomDisplayItemRequest extends FormRequest
     /**
      * Displayed pieces with a snapshot of their names (empty for a full set).
      *
-     * @return list<array{furniture_model_piece_id: int, piece_name: string, quantity: int}>
+     * @return list<array{furniture_model_piece_id: int, furniture_model_id: int, piece_name: string, quantity: int}>
      */
     public function pieces(): array
     {
@@ -137,13 +138,15 @@ class SaveShowroomDisplayItemRequest extends FormRequest
 
         /** @var list<array{piece_id: int|string, quantity: int|string}> $input */
         $input = array_values($this->validated('pieces', []));
-        $names = FurnitureModelPiece::query()
+        $catalogPieces = FurnitureModelPiece::query()
             ->whereIn('id', array_map(fn (array $piece): int => (int) $piece['piece_id'], $input))
-            ->pluck('name', 'id');
+            ->get(['id', 'name', 'furniture_model_id'])
+            ->keyBy('id');
 
         return array_map(fn (array $piece): array => [
             'furniture_model_piece_id' => (int) $piece['piece_id'],
-            'piece_name' => (string) $names[(int) $piece['piece_id']],
+            'furniture_model_id' => $catalogPieces[(int) $piece['piece_id']]->furniture_model_id,
+            'piece_name' => (string) $catalogPieces[(int) $piece['piece_id']]->name,
             'quantity' => (int) $piece['quantity'],
         ], $input);
     }

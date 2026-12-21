@@ -21,7 +21,7 @@ class MoveDisplayItemToWarehouse
 {
     public static function handle(ShowroomDisplayItem $item, string $date, ?int $userId): ShowroomDisplayItem
     {
-        $item->loadMissing(['furnitureModel.pieces', 'furnitureModel.media', 'supplierItem', 'pieces', 'media']);
+        $item->loadMissing(['furnitureModel.pieces', 'furnitureModel.media', 'supplierItem', 'pieces.piece', 'media']);
 
         $model = $item->furnitureModel;
         $supplierItem = $item->supplierItem;
@@ -90,15 +90,14 @@ class MoveDisplayItemToWarehouse
         }
 
         if ($item->pieces->isNotEmpty()) {
-            $modelPieces = $item->furnitureModel->pieces->keyBy('id');
-
             return array_values($item->pieces->values()->map(fn (ShowroomDisplayItemPiece $piece, int $index): array => [
                 'furniture_model_piece_id' => $piece->furniture_model_piece_id,
                 'name' => $piece->piece_name,
-                'size_type' => $modelPieces->get($piece->furniture_model_piece_id)?->size_type,
+                // Each piece reads its own catalog piece, which may belong to another model.
+                'size_type' => $piece->piece?->size_type,
                 'quantity' => $piece->quantity,
-                'length_cm' => $modelPieces->get($piece->furniture_model_piece_id)?->length_cm,
-                'depth_cm' => $modelPieces->get($piece->furniture_model_piece_id)?->depth_cm,
+                'length_cm' => $piece->piece?->length_cm,
+                'depth_cm' => $piece->piece?->depth_cm,
                 'position' => $index,
             ])->all());
         }

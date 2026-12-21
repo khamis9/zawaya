@@ -6,7 +6,6 @@ use App\Enums\SaleUnit;
 use App\Enums\StockStatus;
 use App\Models\Customer;
 use App\Models\FurnitureModel;
-use App\Models\FurnitureModelPiece;
 use App\Models\Preform;
 use App\Models\ShowroomDisplayItem;
 use App\Models\StockItem;
@@ -98,15 +97,14 @@ describe('store', function () {
             ->toBe([[$large->name, 1], [$small->name, 2]]);
     });
 
-    test('rejects pieces of another model and an empty piece list', function () {
+    test('a piece that does not exist is refused, and so is an empty piece list', function () {
         $model = FurnitureModel::factory()->withPieces(['Bed'])->create();
-        $foreign = FurnitureModelPiece::factory()->create();
         $seller = User::factory()->withRole(RoleName::Sales)->create();
 
         $this->actingAs($seller)
             ->post(route('showroom-display.store'), displayPayload($model, [
                 'sale_unit' => 'pieces',
-                'pieces' => [['piece_id' => $foreign->id, 'quantity' => 1]],
+                'pieces' => [['piece_id' => 999999, 'quantity' => 1]],
             ]))
             ->assertSessionHasErrors(['pieces.0.piece_id' => __('showroom_display.errors.piece_not_in_model')]);
 

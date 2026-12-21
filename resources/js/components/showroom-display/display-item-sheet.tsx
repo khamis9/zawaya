@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Controller, useFieldArray, useWatch } from 'react-hook-form';
 import * as z from 'zod';
@@ -57,21 +57,62 @@ export function DisplayItemSheet({
     );
 }
 
-type PieceRow = { piece_id: number; quantity: number };
+/** One displayed piece; `model_id` is the model the piece belongs to. */
+type PieceRow = {
+    piece_id: number;
+    quantity: number;
+    model_id: number;
+    model_name: string;
+    piece: FurnitureModelPiece;
+};
 
+/**
+ * The rows for a model's pieces, then the pieces the item displays from other
+ * models (edit only). Quantities come from the item.
+ */
 function rowsFor(
     model: FurnitureModel | null,
     item?: ShowroomDisplayItem | null,
 ): PieceRow[] {
-    return (model?.pieces ?? []).map((piece) => ({
+    const quantityOf = (pieceId: number): number =>
+        item?.pieces?.find((displayed) => displayed.piece_id === pieceId)
+            ?.quantity ?? 0;
+
+    const rows: PieceRow[] = (model?.pieces ?? []).map((piece) => ({
         piece_id: piece.id,
-        quantity:
-            item?.pieces?.find((displayed) => displayed.piece_id === piece.id)
-                ?.quantity ?? 0,
+        quantity: quantityOf(piece.id),
+        model_id: model?.id ?? 0,
+        model_name: model?.name ?? '',
+        piece,
     }));
+
+    for (const displayed of item?.pieces ?? []) {
+        if (
+            displayed.piece_id === null ||
+            rows.some((row) => row.piece_id === displayed.piece_id)
+        ) {
+            continue;
+        }
+
+        rows.push({
+            piece_id: displayed.piece_id,
+            quantity: displayed.quantity,
+            model_id: displayed.model_id ?? item?.furniture_model_id ?? 0,
+            model_name: displayed.model_name ?? '',
+            // Only the name is known here: its prices are not sent for editing.
+            piece: {
+                id: displayed.piece_id,
+                name: displayed.name,
+                size_type: null,
+                sort_order: 0,
+            },
+        });
+    }
+
+    return rows;
 }
 
-/** The price to suggest for what is selected (retail). */
+/** The price to suggest for what is selected (retail), across every model. */
 function suggestedPrice(
     model: FurnitureModel | null,
     unit: SaleUnit,
@@ -81,9 +122,9 @@ function suggestedPrice(
         return null;
     }
 
-    const pieces = model.pieces ?? [];
-
     if (unit === 'set') {
+        const pieces = model.pieces ?? [];
+
         return (
             model.set_retail_price ??
             piecesRetailTotal(
@@ -94,7 +135,7 @@ function suggestedPrice(
     }
 
     return piecesRetailTotal(
-        pieces,
+        rows.map((row) => row.piece),
         Object.fromEntries(rows.map((row) => [row.piece_id, row.quantity])),
     );
 }
@@ -127,6 +168,9 @@ function DisplayItemForm({
                         z.object({
                             piece_id: z.number(),
                             quantity: z.number().int().min(0).max(99),
+                            model_id: z.number(),
+                            model_name: z.string(),
+                            piece: z.custom<FurnitureModelPiece>(),
                         }),
                     ),
                     color: z.string().trim().max(120),
@@ -181,6 +225,53 @@ function DisplayItemForm({
         name: 'pieces',
     }) as PieceRow[];
     const modelPieces: FurnitureModelPiece[] = model?.pieces ?? [];
+
+    // The rows, grouped by the model each piece belongs to (in the order added).
+    const pieceGroups: {
+        model_id: number;
+        model_name: string;
+        entries: { row: PieceRow; index: number }[];
+    }[] = [];
+
+    rows.fields.forEach((row, index) => {
+        let group = pieceGroups.find(
+            (candidate) => candidate.model_id === row.model_id,
+        );
+
+        if (!group) {
+            group = {
+                model_id: row.model_id,
+                model_name: row.model_name,
+                entries: [],
+            };
+            pieceGroups.push(group);
+        }
+
+        group.entries.push({ row, index });
+    });
+
+    // Adds a model's pieces at quantity 0; pieces already listed keep their quantity.
+    const addModelPieces = (next: FurnitureModel | null): void => {
+        if (!next) {
+            return;
+        }
+
+        const listed = new Set(
+            form.getValues('pieces').map((row) => row.piece_id),
+        );
+
+        rows.append(
+            (next.pieces ?? [])
+                .filter((piece) => !listed.has(piece.id))
+                .map((piece) => ({
+                    piece_id: piece.id,
+                    quantity: 0,
+                    model_id: next.id,
+                    model_name: next.name,
+                    piece,
+                })),
+        );
+    };
 
     // react-hook-form updates the pieces array in place, so the effect below
     // depends on this summary of the quantities rather than on the array.
@@ -339,7 +430,7 @@ function DisplayItemForm({
                             </p>
                         )}
 
-                        {unit === 'pieces' && modelPieces.length > 0 && (
+                        {unit === 'pieces' && (
                             <Controller
                                 control={form.control}
                                 name="pieces"
@@ -350,132 +441,196 @@ function DisplayItemForm({
                                                 'showroom_display.choose_pieces',
                                             )}
                                         </FieldLabel>
-                                        <ul className="divide-y rounded-lg border bg-card">
-                                            {rows.fields.map((row, index) => {
-                                                const piece = modelPieces.find(
-                                                    (candidate) =>
-                                                        candidate.id ===
-                                                        row.piece_id,
-                                                );
-                                                const quantity =
-                                                    quantities[index]
-                                                        ?.quantity ?? 0;
+                                        <div className="grid gap-4">
+                                            {pieceGroups.map((group) => (
+                                                <section
+                                                    key={group.model_id}
+                                                    className="grid gap-2"
+                                                >
+                                                    {pieceGroups.length > 1 && (
+                                                        <h3 className="text-sm font-semibold text-foreground">
+                                                            <bdi>
+                                                                {
+                                                                    group.model_name
+                                                                }
+                                                            </bdi>
+                                                        </h3>
+                                                    )}
+                                                    <ul className="divide-y rounded-lg border bg-card">
+                                                        {group.entries.map(
+                                                            ({
+                                                                row,
+                                                                index,
+                                                            }) => {
+                                                                const piece =
+                                                                    row.piece;
+                                                                const quantity =
+                                                                    quantities[
+                                                                        index
+                                                                    ]
+                                                                        ?.quantity ??
+                                                                    0;
 
-                                                if (!piece) {
-                                                    return null;
-                                                }
+                                                                // Read the live value so quick double taps both count.
+                                                                const step = (
+                                                                    delta: number,
+                                                                ): void =>
+                                                                    form.setValue(
+                                                                        `pieces.${index}.quantity`,
+                                                                        Math.max(
+                                                                            0,
+                                                                            Math.min(
+                                                                                99,
+                                                                                (form.getValues(
+                                                                                    `pieces.${index}.quantity`,
+                                                                                ) ??
+                                                                                    0) +
+                                                                                    delta,
+                                                                            ),
+                                                                        ),
+                                                                        {
+                                                                            shouldValidate:
+                                                                                form
+                                                                                    .formState
+                                                                                    .isSubmitted,
+                                                                        },
+                                                                    );
 
-                                                // Read the live value so quick double taps both count.
-                                                const step = (
-                                                    delta: number,
-                                                ): void =>
-                                                    form.setValue(
-                                                        `pieces.${index}.quantity`,
-                                                        Math.max(
-                                                            0,
-                                                            Math.min(
-                                                                99,
-                                                                (form.getValues(
-                                                                    `pieces.${index}.quantity`,
-                                                                ) ?? 0) + delta,
-                                                            ),
-                                                        ),
-                                                        {
-                                                            shouldValidate:
-                                                                form.formState
-                                                                    .isSubmitted,
-                                                        },
-                                                    );
-
-                                                return (
-                                                    <li
-                                                        key={row.id}
-                                                        className={cn(
-                                                            'flex items-center gap-3 px-3 py-2',
-                                                            quantity > 0 &&
-                                                                'bg-caramel-soft/35',
-                                                        )}
-                                                    >
-                                                        <div className="min-w-0 flex-1">
-                                                            <p className="truncate text-sm font-medium text-foreground">
-                                                                <bdi>
-                                                                    {piece.name}
-                                                                </bdi>
-                                                            </p>
-                                                            <p className="text-xs text-muted-foreground">
-                                                                {piece.size_type &&
-                                                                    sizeName(
-                                                                        piece.size_type,
-                                                                    )}
-                                                                {can(
-                                                                    'models.view',
-                                                                ) && (
-                                                                    <>
-                                                                        {piece.size_type &&
-                                                                            ' · '}
-                                                                        <Money
-                                                                            amount={
-                                                                                piece.retail_price
+                                                                return (
+                                                                    <li
+                                                                        key={
+                                                                            row.piece_id
+                                                                        }
+                                                                        className={cn(
+                                                                            'flex items-center gap-3 px-3 py-2',
+                                                                            quantity >
+                                                                                0 &&
+                                                                                'bg-caramel-soft/35',
+                                                                        )}
+                                                                    >
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <p className="truncate text-sm font-medium text-foreground">
+                                                                                <bdi>
+                                                                                    {
+                                                                                        piece.name
+                                                                                    }
+                                                                                </bdi>
+                                                                            </p>
+                                                                            <p className="text-xs text-muted-foreground">
+                                                                                {piece.size_type &&
+                                                                                    sizeName(
+                                                                                        piece.size_type,
+                                                                                    )}
+                                                                                {can(
+                                                                                    'models.view',
+                                                                                ) && (
+                                                                                    <>
+                                                                                        {piece.size_type &&
+                                                                                            ' · '}
+                                                                                        <Money
+                                                                                            amount={
+                                                                                                piece.retail_price
+                                                                                            }
+                                                                                        />
+                                                                                    </>
+                                                                                )}
+                                                                            </p>
+                                                                        </div>
+                                                                        <div
+                                                                            className="flex items-center gap-1"
+                                                                            role="group"
+                                                                            aria-label={
+                                                                                piece.name
                                                                             }
-                                                                        />
-                                                                    </>
-                                                                )}
-                                                            </p>
-                                                        </div>
-                                                        <div
-                                                            className="flex items-center gap-1"
-                                                            role="group"
-                                                            aria-label={
-                                                                piece.name
-                                                            }
-                                                        >
-                                                            <Button
-                                                                type="button"
-                                                                variant="outline"
-                                                                size="icon-sm"
-                                                                disabled={
-                                                                    quantity ===
-                                                                    0
-                                                                }
-                                                                onClick={() =>
-                                                                    step(-1)
-                                                                }
-                                                                aria-label={`${t('common.decrease')}: ${piece.name}`}
-                                                            >
-                                                                <Minus aria-hidden="true" />
-                                                            </Button>
-                                                            <output
-                                                                aria-live="polite"
-                                                                className="w-8 text-center text-sm font-semibold tabular"
-                                                            >
-                                                                {quantity}
-                                                            </output>
-                                                            <Button
-                                                                type="button"
-                                                                variant="outline"
-                                                                size="icon-sm"
-                                                                disabled={
-                                                                    quantity >=
-                                                                    99
-                                                                }
-                                                                onClick={() =>
-                                                                    step(1)
-                                                                }
-                                                                aria-label={`${t('common.increase')}: ${piece.name}`}
-                                                            >
-                                                                <Plus aria-hidden="true" />
-                                                            </Button>
-                                                        </div>
-                                                    </li>
-                                                );
-                                            })}
-                                        </ul>
+                                                                        >
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="outline"
+                                                                                size="icon-sm"
+                                                                                disabled={
+                                                                                    quantity ===
+                                                                                    0
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    step(
+                                                                                        -1,
+                                                                                    )
+                                                                                }
+                                                                                aria-label={`${t('common.decrease')}: ${piece.name}`}
+                                                                            >
+                                                                                <Minus aria-hidden="true" />
+                                                                            </Button>
+                                                                            <output
+                                                                                aria-live="polite"
+                                                                                className="w-8 text-center text-sm font-semibold tabular"
+                                                                            >
+                                                                                {
+                                                                                    quantity
+                                                                                }
+                                                                            </output>
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="outline"
+                                                                                size="icon-sm"
+                                                                                disabled={
+                                                                                    quantity >=
+                                                                                    99
+                                                                                }
+                                                                                onClick={() =>
+                                                                                    step(
+                                                                                        1,
+                                                                                    )
+                                                                                }
+                                                                                aria-label={`${t('common.increase')}: ${piece.name}`}
+                                                                            >
+                                                                                <Plus aria-hidden="true" />
+                                                                            </Button>
+                                                                        </div>
+                                                                        <Button
+                                                                            type="button"
+                                                                            variant="ghost"
+                                                                            size="icon-sm"
+                                                                            onClick={() =>
+                                                                                rows.remove(
+                                                                                    index,
+                                                                                )
+                                                                            }
+                                                                            aria-label={t(
+                                                                                'showroom_display.remove_piece',
+                                                                                {
+                                                                                    name: piece.name,
+                                                                                },
+                                                                            )}
+                                                                        >
+                                                                            <Trash2 aria-hidden="true" />
+                                                                        </Button>
+                                                                    </li>
+                                                                );
+                                                            },
+                                                        )}
+                                                    </ul>
+                                                </section>
+                                            ))}
+                                        </div>
                                         <FieldError
                                             errors={[fieldState.error]}
                                         />
                                     </Field>
                                 )}
                             />
+                        )}
+
+                        {unit === 'pieces' && (
+                            <Field>
+                                <FieldLabel htmlFor={`${formId}-other-model`}>
+                                    {t('showroom_display.add_other_model')}
+                                </FieldLabel>
+                                <ModelPicker
+                                    id={`${formId}-other-model`}
+                                    value={null}
+                                    onChange={addModelPieces}
+                                />
+                            </Field>
                         )}
                     </>
                 )}

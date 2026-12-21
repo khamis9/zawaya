@@ -38,7 +38,7 @@ class ShowroomDisplayController extends Controller
             $statuses[] = 'archived';
         }
 
-        $table = TableQuery::for(ShowroomDisplayItem::query()->with(['media', 'pieces', 'furnitureModel.media', 'supplierItem.supplier', 'soldCustomer', 'stockItem']), $request)
+        $table = TableQuery::for(ShowroomDisplayItem::query()->with(['media', 'pieces.furnitureModel', 'furnitureModel.media', 'supplierItem.supplier', 'soldCustomer', 'stockItem']), $request)
             ->search(function (Builder $query, string $term): void {
                 $query->where(fn (Builder $query) => $query
                     ->whereHas('furnitureModel', fn (Builder $model) => $model->search($term))
@@ -76,7 +76,7 @@ class ShowroomDisplayController extends Controller
     {
         abort_if($item->trashed() && ! $request->user()?->can(PermissionName::ShowroomDisplayDelete->value), 404);
 
-        $item->load(['media', 'pieces', 'furnitureModel.media', 'furnitureModel.pieces', 'supplierItem.supplier', 'creator', 'soldCustomer', 'soldPreform', 'stockItem']);
+        $item->load(['media', 'pieces.furnitureModel', 'furnitureModel.media', 'furnitureModel.pieces', 'supplierItem.supplier', 'creator', 'soldCustomer', 'soldPreform', 'stockItem']);
 
         return Inertia::render('showroom-display/show', [
             'item' => new ShowroomDisplayItemResource($item),
