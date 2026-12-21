@@ -81,7 +81,7 @@ class ChangeDisplayItemStatus
             'status_changed_on' => $date,
             'sold_customer_id' => $customer->id,
             'sold_preform_id' => $preform?->id,
-            'sale_channel' => $saleChannel?->value,
+            'sale_channel' => ($saleChannel ?? SaleChannel::Retail)->value,
         ]);
 
         return $item;

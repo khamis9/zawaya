@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\PermissionName;
 use App\Models\ShowroomDisplayItem;
 use App\Models\ShowroomDisplayItemPiece;
 use Illuminate\Http\Request;
@@ -49,8 +48,7 @@ class ShowroomDisplayItemResource extends JsonResource
                 'quantity' => $piece->quantity,
             ])->all()),
             'color' => $this->color,
-            // The showroom price is a sale price: only with `models.view` (absent otherwise).
-            'price' => $this->when((bool) $request->user()?->can(PermissionName::ModelsView->value), fn () => $this->price),
+            'price' => $this->price,
             'displayed_on' => $this->displayed_on->toDateString(),
             'status' => $this->status->value,
             'status_changed_on' => $this->status_changed_on?->toDateString(),

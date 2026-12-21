@@ -78,8 +78,6 @@ export default function ShowroomDisplayIndex({
     const { t } = useTranslation();
     const { categories } = useCatalog();
     const { can } = useAuth();
-    // Showroom prices are sale prices: only with `models.view` (the server omits them otherwise).
-    const canSeePrices = can('models.view');
     const [creating, setCreating] = useState(false);
 
     const columns = useMemo(
@@ -134,20 +132,13 @@ export default function ShowroomDisplayIndex({
                     enableSorting: false,
                     meta: { hideBelow: 'md' },
                 }),
-                ...(canSeePrices
-                    ? [
-                          column.accessor('price', {
-                              header: t('fields.display_price'),
-                              cell: ({ getValue }) => (
-                                  <Money
-                                      amount={getValue()}
-                                      className="font-medium"
-                                  />
-                              ),
-                              meta: { align: 'end' },
-                          }),
-                      ]
-                    : []),
+                column.accessor('price', {
+                    header: t('fields.display_price'),
+                    cell: ({ getValue }) => (
+                        <Money amount={getValue()} className="font-medium" />
+                    ),
+                    meta: { align: 'end' },
+                }),
                 column.accessor('displayed_on', {
                     id: 'displayed',
                     header: t('fields.displayed_on'),
@@ -189,7 +180,7 @@ export default function ShowroomDisplayIndex({
                     meta: { align: 'end', className: 'w-14' },
                 }),
             ]),
-        [t, canSeePrices],
+        [t],
     );
 
     const filters: ServerTableFilter[] = [
@@ -234,15 +225,11 @@ export default function ShowroomDisplayIndex({
             sort: 'displayed',
             direction: 'asc',
         },
-        ...(canSeePrices
-            ? [
-                  {
-                      label: t('showroom_display.sort.price_high'),
-                      sort: 'price',
-                      direction: 'desc' as const,
-                  },
-              ]
-            : []),
+        {
+            label: t('showroom_display.sort.price_high'),
+            sort: 'price',
+            direction: 'desc',
+        },
         {
             label: t('showroom_display.sort.model'),
             sort: 'model',
@@ -267,19 +254,17 @@ export default function ShowroomDisplayIndex({
                     description={t('modules.showroom_display.description')}
                     actions={
                         <>
-                            {canSeePrices && (
-                                <PrintMenu
-                                    actions={[
-                                        {
-                                            label: t('print.price_list'),
-                                            url: (query) =>
-                                                showroomPriceList.url({
-                                                    query,
-                                                }),
-                                        },
-                                    ]}
-                                />
-                            )}
+                            <PrintMenu
+                                actions={[
+                                    {
+                                        label: t('print.price_list'),
+                                        url: (query) =>
+                                            showroomPriceList.url({
+                                                query,
+                                            }),
+                                    },
+                                ]}
+                            />
                             {newButton}
                         </>
                     }

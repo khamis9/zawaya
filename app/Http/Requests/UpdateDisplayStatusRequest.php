@@ -33,7 +33,7 @@ class UpdateDisplayStatusRequest extends FormRequest
             // A sale needs a buyer; the preform, if any, is one of theirs.
             'customer_id' => [$status === DisplayStatus::Sold ? 'required' : 'nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             // A sale is retail or wholesale; other moves don't record one.
-            'sale_channel' => [$status === DisplayStatus::Sold ? 'required' : 'nullable', Rule::enum(SaleChannel::class)],
+            'sale_channel' => ['nullable', Rule::enum(SaleChannel::class)],
             'preform_id' => ['nullable', 'integer', Rule::exists('preforms', 'id')->where(
                 fn ($query) => $query->whereNull('deleted_at')->where('customer_id', (int) $this->input('customer_id')),
             )],
@@ -56,7 +56,9 @@ class UpdateDisplayStatusRequest extends FormRequest
 
     public function saleChannel(): ?SaleChannel
     {
-        return $this->status() === DisplayStatus::Sold ? SaleChannel::from((string) $this->validated('sale_channel')) : null;
+        $channel = $this->validated('sale_channel');
+
+        return $this->status() === DisplayStatus::Sold && filled($channel) ? SaleChannel::from((string) $channel) : null;
     }
 
     public function customerId(): ?int

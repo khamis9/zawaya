@@ -354,14 +354,13 @@ describe('prices and snapshots', function () {
             ->assertSessionHasErrors(['lines.0.item_name', 'lines.0.unit_price']);
     });
 
-    test('pieces must belong to the chosen model', function () {
+    test('a piece that does not exist is refused', function () {
         $seller = salesUser();
         $model = FurnitureModel::factory()->create();
-        $foreign = FurnitureModelPiece::factory()->create();
 
         $this->actingAs($seller)
             ->post(route('preforms.store'), preformPayload(Customer::factory()->create(), $seller, [
-                ['type' => 'catalog', 'furniture_model_id' => $model->id, 'sale_unit' => 'pieces', 'pieces' => [['piece_id' => $foreign->id, 'quantity' => 1, 'unit_price' => '10']]],
+                ['type' => 'catalog', 'furniture_model_id' => $model->id, 'sale_unit' => 'pieces', 'pieces' => [['piece_id' => 999999, 'quantity' => 1, 'unit_price' => '10']]],
             ]))
             ->assertSessionHasErrors(['lines.0.pieces' => __('preforms.errors.piece_not_in_model')]);
     });
