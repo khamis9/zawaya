@@ -173,10 +173,12 @@ export function DisplayItemCard({ item }: { item: ShowroomDisplayItem }) {
                     </p>
                 )}
                 <div className="mt-auto flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 pt-2">
-                    <Money
-                        amount={item.price}
-                        className="text-base font-semibold text-foreground sm:text-lg"
-                    />
+                    {item.price !== undefined && (
+                        <Money
+                            amount={item.price}
+                            className="text-base font-semibold text-foreground sm:text-lg"
+                        />
+                    )}
                     <span className="text-xs text-muted-foreground">
                         <DisplayStatusLine item={item} />
                     </span>

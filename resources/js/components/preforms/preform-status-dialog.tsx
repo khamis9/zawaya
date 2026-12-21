@@ -72,15 +72,17 @@ function StatusForm({
     const collects =
         target === 'archived' &&
         can('customer_accounts.create') &&
-        toCents(preform.remaining) > 0;
+        toCents(preform.remaining ?? '0') > 0;
+    // Without money on the preform (the factory's view) nothing is collected.
+    const remaining = preform.remaining ?? '0';
     const form = useZodForm({
         schema: z.object({
             note: z.string().trim().max(2000),
-            ...collectedSchema(t, preform),
+            ...collectedSchema(t, { ...preform, remaining }),
         }),
         defaultValues: {
             note: '',
-            collected_amount: collects ? preform.remaining : '',
+            collected_amount: collects ? remaining : '',
             collected_method: 'cash',
         },
     });
@@ -125,10 +127,7 @@ function StatusForm({
                 rows={3}
             />
             {collects && (
-                <CollectedFields
-                    control={form.control}
-                    remaining={preform.remaining}
-                />
+                <CollectedFields control={form.control} remaining={remaining} />
             )}
             <DialogFooter>
                 <Button

@@ -158,12 +158,15 @@ class PreformController extends Controller
             ])),
             // Without customer accounts: the first payment only (the paid and
             // remaining totals come with the preform).
-            'payments' => fn () => PaymentResource::collection($preform->payments()
-                ->when(! $user?->seesCustomerAccounts(), fn (Builder $payments) => $payments->shownWithoutAccounts())
-                ->with(['receiver', 'voider', 'related.preform', 'preform'])
-                ->get()),
+            // Payments are money: none for the factory's view.
+            'payments' => fn () => $user === null || $user->seesFactoryViewOnly()
+                ? []
+                : PaymentResource::collection($preform->payments()
+                    ->when(! $user->seesCustomerAccounts(), fn (Builder $payments) => $payments->shownWithoutAccounts())
+                    ->with(['receiver', 'voider', 'related.preform', 'preform'])
+                    ->get()),
             // Where money held on a cancelled preform can be moved.
-            'transfer_targets' => fn () => $preform->heldCents() > 0 && $user?->can(PermissionName::CustomerAccountsUpdate->value)
+            'transfer_targets' => fn () => $preform->heldCents() > 0 && $user?->can(PermissionName::CustomerAccountsUpdate->value) && ! $user->seesFactoryViewOnly()
                 ? PreformResource::collection(Preform::query()->where('customer_id', $preform->customer_id)->whereKeyNot($preform->id)->where('status', '!=', PreformStatus::Cancelled)->withPaid()->orderBy('order_date')->get())
                 : [],
             'production_orders' => Inertia::defer(fn () => $user?->can(PermissionName::ProductionOrdersView->value)

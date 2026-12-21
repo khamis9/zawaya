@@ -6,7 +6,7 @@
 @use('App\Support\PrintFormat')
 @php
     $firstPayment = $preform->payments->first(fn ($payment): bool => $payment->kind === PaymentKind::FirstPayment && ! $payment->isVoided());
-    $hasDiscount = Money::toCents($preform->discount_amount) > 0;
+    $hasDiscount = $withMoney && Money::toCents($preform->discount_amount) > 0;
 @endphp
 
 @includeWhen($preform->status === PreformStatus::Cancelled, 'print.partials.watermark', ['text' => __('print.cancelled_preform')])
@@ -38,13 +38,15 @@
     <table class="lines">
         <colgroup>
             <col style="width: 30%">
-            <col style="width: 52%">
-            <col style="width: 18%">
+            <col style="width: {{ $withMoney ? 52 : 70 }}%">
+            @if ($withMoney)
+                <col style="width: 18%">
+            @endif
         </colgroup>
         <thead>
             @if ($preform->status === PreformStatus::Cancelled)
                 <tr>
-                    <th colspan="3" class="mark">
+                    <th colspan="{{ $withMoney ? 3 : 2 }}" class="mark">
                         {{ __('print.cancelled_preform') }}
                         @if ($preform->cancel_reason)
                             <span class="mark-note">· <bdi>{{ $preform->cancel_reason }}</bdi></span>
@@ -55,7 +57,9 @@
             <tr>
                 <th>{{ __('print.model_name') }}</th>
                 <th>{{ __('print.details') }}</th>
-                <th>{{ __('print.price') }}</th>
+                @if ($withMoney)
+                    <th>{{ __('print.price') }}</th>
+                @endif
             </tr>
         </thead>
         <tbody>
@@ -87,18 +91,22 @@
                             <div class="pre-line"><b>{{ __('print.notes') }}:</b> <bdi>{{ $line->remarks }}</bdi></div>
                         @endif
                     </td>
-                    <td class="price"><span class="num">{{ PrintFormat::money($line->line_total) }}</span></td>
+                    @if ($withMoney)
+                        <td class="price"><span class="num">{{ PrintFormat::money($line->line_total) }}</span></td>
+                    @endif
                 </tr>
             @endforeach
             @if ($preform->notes)
                 <tr>
-                    <td colspan="3" class="pre-line"><b>{{ __('print.notes') }}:</b> <bdi>{{ $preform->notes }}</bdi></td>
+                    <td colspan="{{ $withMoney ? 3 : 2 }}" class="pre-line"><b>{{ __('print.notes') }}:</b> <bdi>{{ $preform->notes }}</bdi></td>
                 </tr>
             @endif
             <tr class="filler" data-filler>
                 <td></td>
                 <td></td>
-                <td></td>
+                @if ($withMoney)
+                    <td></td>
+                @endif
             </tr>
         </tbody>
     </table>
@@ -128,21 +136,23 @@
                     <td class="price"><span class="num">-{{ PrintFormat::money($preform->discount_amount) }}</span></td>
                 </tr>
             @endif
-            <tr>
-                <th>{{ __('print.total') }}</th>
-                <td colspan="2"></td>
-                <td class="price"><span class="num">{{ PrintFormat::money($preform->total) }}</span></td>
-            </tr>
-            <tr>
-                <th>{{ __('print.first_payment') }}</th>
-                <td colspan="2"></td>
-                <td class="price"><span class="num">{{ PrintFormat::money($firstPayment?->amount) }}</span></td>
-            </tr>
-            <tr>
-                <th>{{ __('print.remaining') }}</th>
-                <td colspan="2"></td>
-                <td class="price"><span class="num">{{ PrintFormat::money($preform->remainingAmount()) }}</span></td>
-            </tr>
+            @if ($withMoney)
+                <tr>
+                    <th>{{ __('print.total') }}</th>
+                    <td colspan="2"></td>
+                    <td class="price"><span class="num">{{ PrintFormat::money($preform->total) }}</span></td>
+                </tr>
+                <tr>
+                    <th>{{ __('print.first_payment') }}</th>
+                    <td colspan="2"></td>
+                    <td class="price"><span class="num">{{ PrintFormat::money($firstPayment?->amount) }}</span></td>
+                </tr>
+                <tr>
+                    <th>{{ __('print.remaining') }}</th>
+                    <td colspan="2"></td>
+                    <td class="price"><span class="num">{{ PrintFormat::money($preform->remainingAmount()) }}</span></td>
+                </tr>
+            @endif
             <tr>
                 <th>{{ __('print.payment_method') }}</th>
                 <td colspan="3">{{ $firstPayment ? __('preforms.methods.'.$firstPayment->method->value) : '' }}</td>

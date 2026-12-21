@@ -69,6 +69,9 @@ class ActivityResource extends JsonResource
 
     private const array PAY_FIELDS = ['salary'];
 
+    /** Fields that hold an amount or a price (see changesMoney()). */
+    private const string MONEY_FIELD_PATTERN = '/price|total|amount|paid|remaining|held|subtotal|discount|first_payment|cost|_added$/';
+
     private const array PRICE_FIELDS = ['set_retail_price', 'set_wholesale_price', 'retail_price', 'wholesale_price', 'sale_price'];
 
     /**
@@ -90,6 +93,16 @@ class ActivityResource extends JsonResource
             'properties' => (object) ($this->properties?->only(['from', 'to', 'preform', 'customers', 'suppliers', 'note'])->all() ?? []),
             'changes' => self::visibleChanges($this->resource, self::hiddenFields($request->user())),
         ];
+    }
+
+    /**
+     * Whether an entry changed an amount or a price (a line or piece price, a
+     * total, a payment, a discount). The factory's view gets none of those.
+     */
+    public static function changesMoney(Activity $activity): bool
+    {
+        return collect(self::visibleChanges($activity, []))
+            ->contains(fn (array $change): bool => preg_match(self::MONEY_FIELD_PATTERN, $change['field']) === 1);
     }
 
     /**

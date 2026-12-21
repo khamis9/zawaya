@@ -56,7 +56,7 @@ class ActivityHistory
             ->pluck('id')
             ->all();
 
-        return self::visibleTo(self::query()
+        $entries = self::visibleTo(self::query()
             ->where(function (Builder $query) use ($preform, $payments): void {
                 $query->where(fn (Builder $query) => $query
                     ->where('subject_type', $preform->getMorphClass())
@@ -71,6 +71,17 @@ class ActivityHistory
             // page may be on a screen a customer can see.
             ->where(fn (Builder $query) => $query->whereNull('log_name')->orWhere('log_name', '!=', self::PROFITS_LOG))
             ->get(), $viewer);
+
+        // The factory's view gets no entry that touched money: no payments, and
+        // no change to an amount or a price. Other entries stay.
+        if ($viewer?->seesFactoryViewOnly()) {
+            $entries = $entries
+                ->reject(fn (Activity $activity): bool => $activity->subject_type === (new Payment)->getMorphClass())
+                ->reject(fn (Activity $activity): bool => ActivityResource::changesMoney($activity))
+                ->values();
+        }
+
+        return $entries;
     }
 
     /**

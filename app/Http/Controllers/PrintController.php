@@ -65,9 +65,9 @@ use Throwable;
  */
 class PrintController extends Controller
 {
-    public function preform(Preform $preform): View|Response
+    public function preform(Request $request, Preform $preform): View|Response
     {
-        return $this->job($this->preformTitle($preform), [$this->preformSheet($preform)], filename: 'preform-'.$preform->number);
+        return $this->job($this->preformTitle($preform), [$this->preformSheet($preform, $this->seesPreformMoney($request))], filename: 'preform-'.$preform->number);
     }
 
     public function preformOrders(Request $request, Preform $preform): View|Response
@@ -88,7 +88,7 @@ class PrintController extends Controller
     {
         return $this->job(
             $this->preformTitle($preform),
-            [$this->preformSheet($preform), ...ProductionOrderSheets::for($this->ordersOf($preform, $request), $this->withPhotos($request))],
+            [$this->preformSheet($preform, $this->seesPreformMoney($request)), ...ProductionOrderSheets::for($this->ordersOf($preform, $request), $this->withPhotos($request))],
             photosOption: true,
             filename: 'preform-'.$preform->number.'-with-orders',
         );
@@ -161,9 +161,7 @@ class PrintController extends Controller
         $date = is_string($requested) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $requested) === 1 && strtotime($requested) !== false
             ? $requested
             : today()->toDateString();
-        /** @var User $user */
-        $user = $request->user();
-        $mayShowAmounts = $user->can(PermissionName::PreformsView->value);
+        $mayShowAmounts = $this->seesPreformMoney($request);
         $amounts = $mayShowAmounts && $request->query('amounts') !== '0';
 
         return $this->job(__('print.delivery_sheet_title').' '.Carbon::parse($date)->format('d/m/Y'), [
@@ -178,7 +176,7 @@ class PrintController extends Controller
     /**
      * Everything on the showroom floor today, grouped by category.
      */
-    public function showroomPriceList(): View|Response
+    public function showroomPriceList(Request $request): View|Response
     {
         $items = ShowroomDisplayItem::query()
             ->where('status', DisplayStatus::OnDisplay)
@@ -196,7 +194,7 @@ class PrintController extends Controller
             ->filter(fn (Collection $group): bool => $group->isNotEmpty());
 
         return $this->job(__('print.price_list_title'), [
-            new PrintSheet('print.showroom-price-list', ['groups' => $groups, 'date' => now()]),
+            new PrintSheet('print.showroom-price-list', ['groups' => $groups, 'date' => now(), 'withPrices' => (bool) $request->user()?->can(PermissionName::ModelsView->value)]),
         ], filename: 'showroom-price-list-'.today()->toDateString());
     }
 
@@ -666,11 +664,20 @@ class PrintController extends Controller
         return __('print.preform_title').' '.$preform->displayNumber();
     }
 
-    private function preformSheet(Preform $preform): PrintSheet
+    private function preformSheet(Preform $preform, bool $withMoney): PrintSheet
     {
         $preform->load(['customer.area', 'seller', 'lines.pieces', 'payments']);
 
-        return new PrintSheet('print.preform', ['preform' => $preform, 'business' => $this->businessDetails()]);
+        return new PrintSheet('print.preform', ['preform' => $preform, 'business' => $this->businessDetails(), 'withMoney' => $withMoney]);
+    }
+
+    /**
+     * Preform money (prices, totals, payments) is left off for the factory's
+     * view, as in the preform's JSON resources.
+     */
+    private function seesPreformMoney(Request $request): bool
+    {
+        return $request->user() !== null && ! $request->user()->seesFactoryViewOnly();
     }
 
     /**

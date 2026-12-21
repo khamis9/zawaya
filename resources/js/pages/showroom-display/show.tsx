@@ -269,12 +269,14 @@ export default function DisplayItemShow({
                             <InfoItem label={t('fields.color')}>
                                 {item.color}
                             </InfoItem>
-                            <InfoItem label={t('fields.display_price')}>
-                                <Money
-                                    amount={item.price}
-                                    className="text-2xl font-semibold"
-                                />
-                            </InfoItem>
+                            {item.price !== undefined && (
+                                <InfoItem label={t('fields.display_price')}>
+                                    <Money
+                                        amount={item.price}
+                                        className="text-2xl font-semibold"
+                                    />
+                                </InfoItem>
+                            )}
                             <InfoItem label={t('fields.displayed_on')}>
                                 <DateDisplay value={item.displayed_on} />
                             </InfoItem>

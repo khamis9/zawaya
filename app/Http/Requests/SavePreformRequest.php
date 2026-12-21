@@ -6,6 +6,7 @@ use App\Actions\Preforms\PreformDraft;
 use App\Actions\Preforms\PreparePreform;
 use App\Enums\DiscountType;
 use App\Enums\LineSource;
+use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
 use App\Enums\PermissionName;
 use App\Enums\SaleUnit;
@@ -40,6 +41,51 @@ class SavePreformRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Without money (the factory's view, or no preforms.view) the prices,
+     * discount and first payment the request sends are not theirs to set: each
+     * keeps the value it has, or 0 on a new preform. The request isn't rejected.
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->user()?->seesFactoryViewOnly() !== true) {
+            return;
+        }
+
+        $preform = $this->preform();
+        $savedLines = $preform === null ? collect() : $preform->lines()->with('pieces')->get()->keyBy('id');
+        $firstPayment = $preform?->payments()->counted()->where('kind', PaymentKind::FirstPayment)->first();
+
+        $lines = array_values((array) $this->input('lines', []));
+        $this->merge([
+            'discount_type' => $preform?->discount_type?->value,
+            'discount_value' => $preform?->discount_value,
+            'first_payment' => $firstPayment?->amount ?? '0',
+            'lines' => array_map(function (mixed $line) use ($savedLines): mixed {
+                if (! is_array($line)) {
+                    return $line;
+                }
+
+                $saved = filled($line['id'] ?? null) ? $savedLines->get((int) $line['id']) : null;
+                $line['unit_price'] = $saved?->unit_price ?? '0';
+
+                if (array_key_exists('pieces', $line) && is_array($line['pieces'])) {
+                    $line['pieces'] = array_map(function (mixed $row) use ($saved): mixed {
+                        if (! is_array($row)) {
+                            return $row;
+                        }
+
+                        $row['unit_price'] = $saved?->pieces->firstWhere('id', (int) ($row['line_piece_id'] ?? 0))?->unit_price ?? '0';
+
+                        return $row;
+                    }, array_values($line['pieces']));
+                }
+
+                return $line;
+            }, $lines),
+        ]);
     }
 
     /**

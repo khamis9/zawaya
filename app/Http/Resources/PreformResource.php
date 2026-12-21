@@ -17,6 +17,9 @@ class PreformResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        // The factory's view (and anyone without preforms.view) gets no money.
+        $seesMoney = $request->user() !== null && ! $request->user()->seesFactoryViewOnly();
+
         return [
             'id' => $this->id,
             'number' => $this->number,
@@ -29,13 +32,13 @@ class PreformResource extends JsonResource
             'order_date' => $this->order_date->toDateString(),
             'delivery_date' => $this->delivery_date->toDateString(),
             'notes' => $this->notes,
-            'subtotal' => $this->subtotal,
+            'subtotal' => $this->when($seesMoney, fn () => $this->subtotal),
             'discount_type' => $this->discount_type?->value,
             'discount_value' => $this->discount_value,
-            'discount_amount' => $this->discount_amount,
-            'total' => $this->total,
-            'paid' => $this->paidAmount(),
-            'remaining' => $this->remainingAmount(),
+            'discount_amount' => $this->when($seesMoney, fn () => $this->discount_amount),
+            'total' => $this->when($seesMoney, fn () => $this->total),
+            'paid' => $this->when($seesMoney, fn () => $this->paidAmount()),
+            'remaining' => $this->when($seesMoney, fn () => $this->remainingAmount()),
             // Paid on a cancelled preform and not yet refunded or moved: part
             // of customer accounts, so absent for everyone else.
             'held' => $this->when((bool) $request->user()?->seesCustomerAccounts(), fn () => $this->heldAmount()),

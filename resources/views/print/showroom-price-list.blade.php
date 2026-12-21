@@ -14,18 +14,22 @@
             <col style="width: 27%">
             <col style="width: 27%">
             <col style="width: 14%">
-            <col style="width: 16%">
+            @if ($withPrices)
+                <col style="width: 16%">
+            @endif
         </colgroup>
         <thead>
             <tr>
-                <th colspan="5" class="category">{{ app(\App\Support\CatalogLists::class)->categoryName($category) }}</th>
+                <th colspan="{{ $withPrices ? 5 : 4 }}" class="category">{{ app(\App\Support\CatalogLists::class)->categoryName($category) }}</th>
             </tr>
             <tr>
                 <th>{{ __('print.photo') }}</th>
                 <th>{{ __('print.model_name') }}</th>
                 <th>{{ __('print.displayed') }}</th>
                 <th>{{ __('print.color') }}</th>
-                <th>{{ __('print.price') }}</th>
+                @if ($withPrices)
+                    <th>{{ __('print.price') }}</th>
+                @endif
             </tr>
         </thead>
         <tbody>
@@ -48,7 +52,9 @@
                         @endif
                     </td>
                     <td><bdi>{{ $item->color }}</bdi></td>
-                    <td class="price"><span class="num">{{ PrintFormat::money($item->price) }}</span></td>
+                    @if ($withPrices)
+                        <td class="price"><span class="num">{{ PrintFormat::money($item->price) }}</span></td>
+                    @endif
                 </tr>
             @endforeach
         </tbody>

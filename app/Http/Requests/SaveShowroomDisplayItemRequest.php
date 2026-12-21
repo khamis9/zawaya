@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\PermissionName;
 use App\Enums\SaleUnit;
 use App\Models\FurnitureModelPiece;
 use App\Models\ShowroomDisplayItem;
@@ -21,6 +22,19 @@ class SaveShowroomDisplayItemRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /**
+     * Without `models.view` the price is not theirs to set: the item keeps its
+     * price, or a new item gets 0 (the price field is never shown to them).
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->user()?->can(PermissionName::ModelsView->value) === true) {
+            return;
+        }
+
+        $this->merge(['price' => $this->item()?->price ?? '0']);
     }
 
     /**

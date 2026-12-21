@@ -136,10 +136,12 @@ function LineRow({ line }: { line: PreformLine }) {
                     <p className="font-medium">
                         <bdi>{line.item_name}</bdi>
                     </p>
-                    <Money
-                        amount={line.line_total}
-                        className="shrink-0 font-semibold"
-                    />
+                    {line.line_total !== undefined && (
+                        <Money
+                            amount={line.line_total}
+                            className="shrink-0 font-semibold"
+                        />
+                    )}
                 </div>
                 <p className="text-xs text-muted-foreground">
                     {line.type === 'custom'
@@ -170,7 +172,7 @@ function LineRow({ line }: { line: PreformLine }) {
                             : t('preforms.source_warning.supplier_order')}
                     </p>
                 )}
-                {!byPieces && (
+                {!byPieces && line.unit_price !== undefined && (
                     <p className="text-sm text-muted-foreground tabular">
                         {line.quantity} × <Money amount={line.unit_price} />
                     </p>
@@ -185,7 +187,9 @@ function LineRow({ line }: { line: PreformLine }) {
                                 <span className="min-w-0">
                                     {piece.quantity} × <bdi>{piece.name}</bdi>
                                 </span>
-                                <Money amount={piece.line_total} />
+                                {piece.line_total !== undefined && (
+                                    <Money amount={piece.line_total} />
+                                )}
                             </li>
                         ))}
                     </ul>
@@ -429,7 +433,7 @@ function PaymentsTab({
     const canRecord =
         live &&
         can('customer_accounts.create') &&
-        toCents(preform.remaining) > 0;
+        toCents(preform.remaining ?? '0') > 0;
     const holds =
         preform.deleted_at === null &&
         toCents(preform.held) > 0 &&
@@ -500,7 +504,7 @@ function PaymentsTab({
                         id: preform.id,
                         number: preform.number,
                         order_date: preform.order_date,
-                        remaining: preform.remaining,
+                        remaining: preform.remaining ?? '0.00',
                     },
                 ]}
             />
@@ -514,7 +518,7 @@ function PaymentsTab({
                     id: target.id,
                     number: target.number,
                     order_date: target.order_date,
-                    remaining: target.remaining,
+                    remaining: target.remaining ?? '0.00',
                 }))}
                 onClose={() => setMoving(false)}
             />
@@ -545,7 +549,7 @@ export default function PreformShow({
     const deleted = preform.deleted_at !== null;
     const canUpdate = can('preforms.update') && !deleted;
     const { customer } = preform;
-    const hasDiscount = toCents(preform.discount_amount) > 0;
+    const hasDiscount = toCents(preform.discount_amount ?? '0') > 0;
     const preformOption: PreformOption = {
         id: preform.id,
         number: preform.number,
@@ -814,14 +818,16 @@ export default function PreformShow({
                                     ` · ${preform.cancelled_by.name}`}
                             </p>
                         )}
-                        <p className="pt-1 font-medium">
-                            {t('preforms.cancellation.amount_paid')}{' '}
-                            <Money
-                                amount={preform.paid}
-                                className="font-semibold"
-                            />
-                        </p>
-                        {toCents(preform.paid) > 0 && (
+                        {preform.paid !== undefined && (
+                            <p className="pt-1 font-medium">
+                                {t('preforms.cancellation.amount_paid')}{' '}
+                                <Money
+                                    amount={preform.paid}
+                                    className="font-semibold"
+                                />
+                            </p>
+                        )}
+                        {toCents(preform.paid ?? '0') > 0 && (
                             <p className="text-xs">
                                 {t('preforms.cancellation.refund_hint')}
                             </p>
@@ -909,81 +915,87 @@ export default function PreformShow({
                         </ul>
                     </section>
 
-                    <section className="rounded-xl border bg-card p-5 shadow-soft sm:p-6">
-                        <div className="mb-4 flex items-center gap-3">
-                            <span className="flex size-8 items-center justify-center rounded-lg bg-caramel-soft">
-                                <CircleDollarSign
-                                    aria-hidden="true"
-                                    className="size-4 text-caramel-ink"
-                                />
-                            </span>
-                            <h2 className="text-sm font-semibold">
-                                {t('preforms.money_summary')}
-                            </h2>
-                        </div>
-                        <dl className="space-y-2 text-sm">
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-muted-foreground">
-                                    {t('fields.subtotal')}
-                                </dt>
-                                <dd>
-                                    <Money amount={preform.subtotal} />
-                                </dd>
+                    {preform.total !== undefined && (
+                        <section className="rounded-xl border bg-card p-5 shadow-soft sm:p-6">
+                            <div className="mb-4 flex items-center gap-3">
+                                <span className="flex size-8 items-center justify-center rounded-lg bg-caramel-soft">
+                                    <CircleDollarSign
+                                        aria-hidden="true"
+                                        className="size-4 text-caramel-ink"
+                                    />
+                                </span>
+                                <h2 className="text-sm font-semibold">
+                                    {t('preforms.money_summary')}
+                                </h2>
                             </div>
-                            {hasDiscount && (
+                            <dl className="space-y-2 text-sm">
                                 <div className="flex justify-between gap-3">
                                     <dt className="text-muted-foreground">
-                                        {t('fields.discount')}
-                                        {preform.discount_type ===
-                                            'percent' && (
-                                            <span
-                                                dir="ltr"
-                                                className="ms-1 tabular"
-                                            >
-                                                (
-                                                {Number(preform.discount_value)}
-                                                %)
-                                            </span>
-                                        )}
+                                        {t('fields.subtotal')}
                                     </dt>
                                     <dd>
-                                        {/* One LTR run, so the minus stays before the amount in Arabic. */}
-                                        <bdi
-                                            dir="ltr"
-                                            className="whitespace-nowrap"
-                                        >
-                                            −
-                                            <Money
-                                                amount={preform.discount_amount}
-                                            />
-                                        </bdi>
+                                        <Money amount={preform.subtotal} />
                                     </dd>
                                 </div>
-                            )}
-                            <div className="flex justify-between gap-3 border-t pt-2 text-base font-semibold">
-                                <dt>{t('fields.total')}</dt>
-                                <dd>
-                                    <Money amount={preform.total} />
-                                </dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-muted-foreground">
-                                    {t('fields.paid')}
-                                </dt>
-                                <dd>
-                                    <Money amount={preform.paid} />
-                                </dd>
-                            </div>
-                            <div className="flex items-center justify-between gap-3">
-                                <dt className="font-medium">
-                                    {t('fields.remaining')}
-                                </dt>
-                                <dd>
-                                    <RemainingAmount preform={preform} />
-                                </dd>
-                            </div>
-                        </dl>
-                    </section>
+                                {hasDiscount && (
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-muted-foreground">
+                                            {t('fields.discount')}
+                                            {preform.discount_type ===
+                                                'percent' && (
+                                                <span
+                                                    dir="ltr"
+                                                    className="ms-1 tabular"
+                                                >
+                                                    (
+                                                    {Number(
+                                                        preform.discount_value,
+                                                    )}
+                                                    %)
+                                                </span>
+                                            )}
+                                        </dt>
+                                        <dd>
+                                            {/* One LTR run, so the minus stays before the amount in Arabic. */}
+                                            <bdi
+                                                dir="ltr"
+                                                className="whitespace-nowrap"
+                                            >
+                                                −
+                                                <Money
+                                                    amount={
+                                                        preform.discount_amount
+                                                    }
+                                                />
+                                            </bdi>
+                                        </dd>
+                                    </div>
+                                )}
+                                <div className="flex justify-between gap-3 border-t pt-2 text-base font-semibold">
+                                    <dt>{t('fields.total')}</dt>
+                                    <dd>
+                                        <Money amount={preform.total} />
+                                    </dd>
+                                </div>
+                                <div className="flex justify-between gap-3">
+                                    <dt className="text-muted-foreground">
+                                        {t('fields.paid')}
+                                    </dt>
+                                    <dd>
+                                        <Money amount={preform.paid} />
+                                    </dd>
+                                </div>
+                                <div className="flex items-center justify-between gap-3">
+                                    <dt className="font-medium">
+                                        {t('fields.remaining')}
+                                    </dt>
+                                    <dd>
+                                        <RemainingAmount preform={preform} />
+                                    </dd>
+                                </div>
+                            </dl>
+                        </section>
+                    )}
                 </div>
 
                 <RecordTabs label={name} tabs={tabs} />

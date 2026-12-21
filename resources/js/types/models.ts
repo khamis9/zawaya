@@ -189,7 +189,8 @@ export type ShowroomDisplayItem = {
     sale_unit: SaleUnit;
     pieces?: DisplayItemPiece[];
     color: string | null;
-    price: string;
+    /** Absent without `models.view`. */
+    price?: string;
     /** yyyy-MM-dd */
     displayed_on: string;
     status: DisplayStatus;
@@ -241,8 +242,9 @@ export type PreformLine = {
     notes: string | null;
     remarks: string | null;
     quantity: number;
-    unit_price: string | null;
-    line_total: string;
+    /** Absent for the factory's view (see Preform). */
+    unit_price?: string | null;
+    line_total?: string;
     pieces?: PreformLinePiece[];
     photo: ImageValue | null;
     /** The line's own photos (details, measurements). */
@@ -264,13 +266,14 @@ export type Preform = {
     /** yyyy-MM-dd */
     delivery_date: string;
     notes: string | null;
-    subtotal: string;
+    /** Money figures are absent for the factory's view (no preforms.view or the factory role). */
+    subtotal?: string;
     discount_type: DiscountType | null;
     discount_value: string | null;
-    discount_amount: string;
-    total: string;
-    paid: string;
-    remaining: string;
+    discount_amount?: string;
+    total?: string;
+    paid?: string;
+    remaining?: string;
     /**
      * Paid on a cancelled preform, not yet refunded or moved. Absent without
      * `customer_accounts.view`.

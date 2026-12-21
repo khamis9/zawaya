@@ -33,7 +33,9 @@ export default function PreformsIndex({
     sellers,
 }: PreformsIndexProps) {
     const { t } = useTranslation();
-    const { can } = useAuth();
+    const { can, hasRole } = useAuth();
+    // Money is the factory's view's blind spot (the server omits it there too).
+    const seesMoney = can('preforms.view') && !hasRole('factory');
 
     const columns = useMemo(
         () =>
@@ -98,20 +100,27 @@ export default function PreformsIndex({
                     cell: ({ getValue }) => <DateDisplay value={getValue()} />,
                     meta: { hideBelow: 'sm' },
                 }),
-                column.accessor('total', {
-                    header: t('fields.total'),
-                    cell: ({ getValue }) => (
-                        <Money amount={getValue()} className="font-medium" />
-                    ),
-                    meta: { align: 'end' },
-                }),
-                column.accessor('remaining', {
-                    header: t('fields.remaining'),
-                    cell: ({ row }) => (
-                        <RemainingAmount preform={row.original} />
-                    ),
-                    meta: { align: 'end', hideBelow: 'sm' },
-                }),
+                ...(seesMoney
+                    ? [
+                          column.accessor('total', {
+                              header: t('fields.total'),
+                              cell: ({ getValue }) => (
+                                  <Money
+                                      amount={getValue()}
+                                      className="font-medium"
+                                  />
+                              ),
+                              meta: { align: 'end' },
+                          }),
+                          column.accessor('remaining', {
+                              header: t('fields.remaining'),
+                              cell: ({ row }) => (
+                                  <RemainingAmount preform={row.original} />
+                              ),
+                              meta: { align: 'end', hideBelow: 'sm' },
+                          }),
+                      ]
+                    : []),
                 column.accessor('status', {
                     header: t('fields.status'),
                     enableSorting: false,
@@ -125,7 +134,7 @@ export default function PreformsIndex({
                     meta: { hideBelow: 'lg' },
                 }),
             ]),
-        [t],
+        [t, seesMoney],
     );
 
     const filters: ServerTableFilter[] = [
