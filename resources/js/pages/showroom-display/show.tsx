@@ -106,6 +106,7 @@ export default function DisplayItemShow({
                     meta={
                         <DisplayStatusBadge
                             status={item.status}
+                            saleChannel={item.sale_channel}
                             archived={archived}
                         />
                     }

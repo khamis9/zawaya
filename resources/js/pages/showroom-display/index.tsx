@@ -165,6 +165,7 @@ export default function ShowroomDisplayIndex({
                         <div className="flex flex-col items-start gap-1">
                             <DisplayStatusBadge
                                 status={row.original.status}
+                                saleChannel={row.original.sale_channel}
                                 archived={row.original.deleted_at !== null}
                             />
                             {row.original.status === 'sold' &&

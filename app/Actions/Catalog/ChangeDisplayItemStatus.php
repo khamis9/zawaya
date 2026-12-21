@@ -4,6 +4,7 @@ namespace App\Actions\Catalog;
 
 use App\Enums\DisplayStatus;
 use App\Enums\PreformStatus;
+use App\Enums\SaleChannel;
 use App\Models\Customer;
 use App\Models\Preform;
 use App\Models\ShowroomDisplayItem;
@@ -28,8 +29,9 @@ class ChangeDisplayItemStatus
         ?int $customerId,
         ?int $preformId,
         ?int $userId,
+        ?SaleChannel $saleChannel = null,
     ): ShowroomDisplayItem {
-        return DB::transaction(function () use ($item, $target, $date, $customerId, $preformId, $userId): ShowroomDisplayItem {
+        return DB::transaction(function () use ($item, $target, $date, $customerId, $preformId, $userId, $saleChannel): ShowroomDisplayItem {
             /** @var ShowroomDisplayItem $fresh */
             $fresh = ShowroomDisplayItem::withTrashed()->lockForUpdate()->findOrFail($item->id);
 
@@ -44,14 +46,14 @@ class ChangeDisplayItemStatus
             }
 
             return match ($target) {
-                DisplayStatus::Sold => self::sell($fresh, $date, $customerId, $preformId),
+                DisplayStatus::Sold => self::sell($fresh, $date, $customerId, $preformId, $saleChannel),
                 DisplayStatus::Removed => MoveDisplayItemToWarehouse::handle($fresh, $date, $userId),
                 DisplayStatus::OnDisplay => self::putBack($fresh, $date, $userId),
             };
         });
     }
 
-    private static function sell(ShowroomDisplayItem $item, string $date, ?int $customerId, ?int $preformId): ShowroomDisplayItem
+    private static function sell(ShowroomDisplayItem $item, string $date, ?int $customerId, ?int $preformId, ?SaleChannel $saleChannel): ShowroomDisplayItem
     {
         $customer = $customerId === null ? null : Customer::query()->find($customerId);
 
@@ -79,6 +81,7 @@ class ChangeDisplayItemStatus
             'status_changed_on' => $date,
             'sold_customer_id' => $customer->id,
             'sold_preform_id' => $preform?->id,
+            'sale_channel' => $saleChannel?->value,
         ]);
 
         return $item;
@@ -97,6 +100,7 @@ class ChangeDisplayItemStatus
             'displayed_on' => $date,
             'sold_customer_id' => null,
             'sold_preform_id' => null,
+            'sale_channel' => null,
         ]);
 
         return $item;

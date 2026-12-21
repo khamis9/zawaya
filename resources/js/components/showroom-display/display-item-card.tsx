@@ -113,6 +113,7 @@ export function DisplayItemCard({ item }: { item: ShowroomDisplayItem }) {
             <div className="absolute start-2.5 top-2.5">
                 <DisplayStatusBadge
                     status={item.status}
+                    saleChannel={item.sale_channel}
                     archived={item.deleted_at !== null}
                     className="bg-card/90 backdrop-blur-sm"
                 />

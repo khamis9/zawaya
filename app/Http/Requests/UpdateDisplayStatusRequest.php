@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\DisplayStatus;
+use App\Enums\SaleChannel;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,8 @@ class UpdateDisplayStatusRequest extends FormRequest
             'date' => ['required', 'date_format:Y-m-d', ...($status === DisplayStatus::OnDisplay ? [] : ['before_or_equal:today'])],
             // A sale needs a buyer; the preform, if any, is one of theirs.
             'customer_id' => [$status === DisplayStatus::Sold ? 'required' : 'nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
+            // A sale is retail or wholesale; other moves don't record one.
+            'sale_channel' => [$status === DisplayStatus::Sold ? 'required' : 'nullable', Rule::enum(SaleChannel::class)],
             'preform_id' => ['nullable', 'integer', Rule::exists('preforms', 'id')->where(
                 fn ($query) => $query->whereNull('deleted_at')->where('customer_id', (int) $this->input('customer_id')),
             )],
@@ -47,7 +50,13 @@ class UpdateDisplayStatusRequest extends FormRequest
             'date' => __('fields.date'),
             'customer_id' => __('fields.customer'),
             'preform_id' => __('fields.preform'),
+            'sale_channel' => __('showroom_display.sale_channel'),
         ];
+    }
+
+    public function saleChannel(): ?SaleChannel
+    {
+        return $this->status() === DisplayStatus::Sold ? SaleChannel::from((string) $this->validated('sale_channel')) : null;
     }
 
     public function customerId(): ?int

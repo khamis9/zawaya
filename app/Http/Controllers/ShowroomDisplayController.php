@@ -126,7 +126,7 @@ class ShowroomDisplayController extends Controller
     {
         $status = $request->status();
 
-        ChangeDisplayItemStatus::handle($item, $status, (string) $request->validated('date'), $request->customerId(), $request->preformId(), $request->user()?->id);
+        ChangeDisplayItemStatus::handle($item, $status, (string) $request->validated('date'), $request->customerId(), $request->preformId(), $request->user()?->id, $request->saleChannel());
 
         Toast::success('showroom_display.toasts.'.$status->value, ['name' => $item->displayName()]);
 

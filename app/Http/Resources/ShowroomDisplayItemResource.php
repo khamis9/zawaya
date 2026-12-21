@@ -54,6 +54,8 @@ class ShowroomDisplayItemResource extends JsonResource
             'displayed_on' => $this->displayed_on->toDateString(),
             'status' => $this->status->value,
             'status_changed_on' => $this->status_changed_on?->toDateString(),
+            // retail or wholesale, once sold (null otherwise).
+            'sale_channel' => $this->sale_channel,
             // Who bought it (and on which preform), once sold.
             'sold_customer' => $this->whenLoaded('soldCustomer', fn () => $this->soldCustomer === null ? null : ['id' => $this->soldCustomer->id, 'name' => $this->soldCustomer->name]),
             'sold_preform' => $this->whenLoaded('soldPreform', fn () => $this->soldPreform === null ? null : ['id' => $this->soldPreform->id, 'number' => $this->soldPreform->number]),

@@ -116,6 +116,9 @@ export type SupplierItem = {
 
 export type DisplayStatus = 'on_display' | 'sold' | 'removed';
 
+/** How a showroom item was sold. */
+export type SaleChannel = 'retail' | 'wholesale';
+
 /**
  * A model piece. The retail and wholesale prices are absent without
  * `models.view`, `cost_price` unless the user may see costs.
@@ -195,6 +198,8 @@ export type ShowroomDisplayItem = {
     displayed_on: string;
     status: DisplayStatus;
     status_changed_on: string | null;
+    /** Retail or wholesale, once sold. */
+    sale_channel?: SaleChannel | null;
     /** Who bought it (and on which preform), once sold. */
     sold_customer?: Reference | null;
     sold_preform?: { id: number; number: number } | null;

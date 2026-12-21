@@ -4,6 +4,7 @@ import { Controller, useWatch } from 'react-hook-form';
 import * as z from 'zod';
 import { CustomerPicker } from '@/components/customers/customer-picker';
 import { DateField } from '@/components/form/date-field';
+import { ChoiceField } from '@/components/form/form-fields';
 import { PreformPicker } from '@/components/preforms/preform-picker';
 import { Button } from '@/components/ui/button';
 import {
@@ -141,6 +142,7 @@ function StatusForm({
                             : pastIsoDate(t('zod.date_future')),
                     customer: z.custom<Customer | null>(),
                     preform: z.custom<PreformOption | null>(),
+                    sale_channel: z.enum(['retail', 'wholesale']),
                 })
                 .superRefine((values, context) => {
                     if (selling && !values.customer) {
@@ -156,7 +158,12 @@ function StatusForm({
 
     const form = useZodForm({
         schema,
-        defaultValues: { date: todayIsoDate(), customer: null, preform: null },
+        defaultValues: {
+            date: todayIsoDate(),
+            customer: null,
+            preform: null,
+            sale_channel: 'retail',
+        },
     });
 
     const customer = useWatch({
@@ -174,6 +181,7 @@ function StatusForm({
                     ? {
                           customer_id: data.customer?.id,
                           preform_id: data.preform?.id ?? null,
+                          sale_channel: data.sale_channel,
                       }
                     : {}),
             },
@@ -210,6 +218,26 @@ function StatusForm({
             >
                 {selling && (
                     <>
+                        <ChoiceField
+                            control={form.control}
+                            name="sale_channel"
+                            label={t('showroom_display.sale_channel')}
+                            required
+                            options={[
+                                {
+                                    value: 'retail',
+                                    label: t(
+                                        'showroom_display.sale_channel_retail',
+                                    ),
+                                },
+                                {
+                                    value: 'wholesale',
+                                    label: t(
+                                        'showroom_display.sale_channel_wholesale',
+                                    ),
+                                },
+                            ]}
+                        />
                         <Controller
                             control={form.control}
                             name="customer"

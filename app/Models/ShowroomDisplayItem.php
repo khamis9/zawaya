@@ -34,6 +34,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property Carbon|null $status_changed_on
  * @property int|null $sold_customer_id
  * @property int|null $sold_preform_id
+ * @property string|null $sale_channel retail or wholesale, once sold
  * @property int|null $stock_item_id
  * @property string|null $notes
  * @property int|null $created_by
@@ -48,7 +49,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read Preform|null $soldPreform
  * @property-read StockItem|null $stockItem
  */
-#[Fillable(['furniture_model_id', 'supplier_item_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])]
+#[Fillable(['furniture_model_id', 'supplier_item_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'sale_channel', 'notes'])]
 class ShowroomDisplayItem extends Model implements HasMedia
 {
     /** @use HasFactory<ShowroomDisplayItemFactory> */

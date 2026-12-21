@@ -53,6 +53,7 @@ class MoveDisplayItemToWarehouse
         $item->forceFill([
             'status' => DisplayStatus::Removed,
             'status_changed_on' => $date,
+            'sale_channel' => null,
             'stock_item_id' => $stock->id,
         ])->save();
         $item->enableLogging();
