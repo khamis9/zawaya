@@ -6,6 +6,7 @@ use App\Actions\Catalog\ChangeDisplayItemStatus;
 use App\Actions\Catalog\SaveShowroomDisplayItem;
 use App\Enums\DisplayStatus;
 use App\Enums\PermissionName;
+use App\Enums\RoleName;
 use App\Http\Requests\SaveShowroomDisplayItemRequest;
 use App\Http\Requests\UpdateDisplayStatusRequest;
 use App\Http\Resources\ActivityResource;
@@ -51,7 +52,8 @@ class ShowroomDisplayController extends Controller
                     FurnitureModel::withTrashed()->select('search_name')->whereColumn('furniture_models.id', 'showroom_display_items.furniture_model_id'),
                     $direction,
                 ),
-                'price' => 'price',
+                // The factory role can't sort by price (an unknown key is ignored).
+                ...($request->user()?->hasRole(RoleName::Factory->value) ? [] : ['price' => 'price']),
                 'status' => 'status',
             ], default: 'displayed', direction: 'desc')
             ->filter('status', fn (Builder $query, string $status) => match ($status) {

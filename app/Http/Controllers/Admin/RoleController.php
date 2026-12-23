@@ -41,6 +41,8 @@ class RoleController extends Controller
                     : ($roles[$roleName->value]?->permissions->pluck('name')->values()->all() ?? []),
             ], RoleName::cases()),
             'permissions' => PermissionName::values(),
+            // The factory role can't hold these (they show money): the matrix disables them.
+            'factory_forbidden' => PermissionName::forbiddenForFactory(),
             'editable' => $user->hasRole(RoleName::Admin->value),
         ]);
     }

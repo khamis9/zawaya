@@ -1195,6 +1195,7 @@
     "roles.admin_locked": "Administrators always have every permission.",
     "roles.admin_only": "Administrators always have every permission. Only an administrator can change what a role can do.",
     "roles.description": "Choose what each role can see and do. Changes apply to everyone with that role as soon as you save.",
+    "roles.errors.factory_forbidden": "The Factory role can't be given permissions that show prices, costs, totals or balances: :permissions.",
     "roles.factory": "Factory",
     "roles.permission_column": "Permission",
     "roles.permission_for": ":permission for :role",

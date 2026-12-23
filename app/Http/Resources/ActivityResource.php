@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Actions\Catalog\SaveFurnitureModel;
 use App\Enums\PermissionName;
+use App\Enums\RoleName;
 use App\Models\Area;
 use App\Models\Customer;
 use App\Models\Employee;
@@ -267,6 +268,8 @@ class ActivityResource extends JsonResource
             ...($viewer !== null && SupplierItem::seesBuyPrice($viewer) ? [] : ['buy_price']),
             ...($viewer?->can(PermissionName::ModelsView->value) ? [] : self::PRICE_FIELDS),
             ...($viewer?->can(PermissionName::EmployeesManage->value) ? [] : self::PAY_FIELDS),
+            // A display price is money: never for the factory role.
+            ...($viewer?->hasRole(RoleName::Factory->value) ? ['price'] : []),
             ...($viewer?->seesCustomerAccounts() ? [] : self::ACCOUNT_FIELDS),
         ];
     }

@@ -8,6 +8,7 @@ use App\Enums\DisplayStatus;
 use App\Enums\Locale;
 use App\Enums\PaymentKind;
 use App\Enums\PermissionName;
+use App\Enums\RoleName;
 use App\Enums\WeeklyPlanSection;
 use App\Models\CashBoxEntry;
 use App\Models\Customer;
@@ -178,6 +179,9 @@ class PrintController extends Controller
      */
     public function showroomPriceList(Request $request): View|Response
     {
+        // Prices are money: never for the factory role, print or PDF.
+        abort_if($request->user()?->hasRole(RoleName::Factory->value) === true, 403);
+
         $items = ShowroomDisplayItem::query()
             ->where('status', DisplayStatus::OnDisplay)
             ->with(['media', 'pieces', 'furnitureModel.media'])

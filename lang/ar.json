@@ -1195,6 +1195,7 @@
     "roles.admin_locked": "يملك المسؤولون كل الصلاحيات دائماً.",
     "roles.admin_only": "يملك المسؤولون كل الصلاحيات دائماً، والمسؤول وحده يغيّر صلاحيات الأدوار.",
     "roles.description": "حدّد ما يمكن لكل دور رؤيته والقيام به. تُطبَّق التغييرات على كل من يحمل الدور فور الحفظ.",
+    "roles.errors.factory_forbidden": "لا يمكن منح دور المعمل صلاحيات تعرض الأسعار أو التكاليف أو المجاميع أو الأرصدة: :permissions.",
     "roles.factory": "المعمل",
     "roles.permission_column": "الصلاحية",
     "roles.permission_for": ":permission لدور :role",

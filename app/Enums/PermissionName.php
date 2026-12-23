@@ -105,4 +105,20 @@ enum PermissionName: string
     {
         return array_map(fn (self $permission): string => $permission->value, self::cases());
     }
+
+    /**
+     * Permissions that open a page or a field with money (prices, costs,
+     * totals, balances). The factory role can never hold them, whatever an
+     * administrator tries in the roles matrix.
+     *
+     * @return list<string>
+     */
+    public static function forbiddenForFactory(): array
+    {
+        return array_values(array_filter(
+            self::values(),
+            fn (string $name): bool => in_array($name, [self::ModelsView->value, self::ModelsViewCost->value, self::ProfitsView->value], true)
+                || preg_match('/^(preforms|customer_accounts|supplier_orders|supplier_items|suppliers|cash_box|employees)\./', $name) === 1,
+        ));
+    }
 }

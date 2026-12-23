@@ -77,7 +77,9 @@ export default function ShowroomDisplayIndex({
 }: ShowroomDisplayIndexProps) {
     const { t } = useTranslation();
     const { categories } = useCatalog();
-    const { can } = useAuth();
+    const { can, hasRole } = useAuth();
+    // A display price is money: the factory role never sees it.
+    const seesPrices = !hasRole('factory');
     const [creating, setCreating] = useState(false);
 
     const columns = useMemo(
@@ -132,13 +134,20 @@ export default function ShowroomDisplayIndex({
                     enableSorting: false,
                     meta: { hideBelow: 'md' },
                 }),
-                column.accessor('price', {
-                    header: t('fields.display_price'),
-                    cell: ({ getValue }) => (
-                        <Money amount={getValue()} className="font-medium" />
-                    ),
-                    meta: { align: 'end' },
-                }),
+                ...(seesPrices
+                    ? [
+                          column.accessor('price', {
+                              header: t('fields.display_price'),
+                              cell: ({ getValue }) => (
+                                  <Money
+                                      amount={getValue()}
+                                      className="font-medium"
+                                  />
+                              ),
+                              meta: { align: 'end' as const },
+                          }),
+                      ]
+                    : []),
                 column.accessor('displayed_on', {
                     id: 'displayed',
                     header: t('fields.displayed_on'),
@@ -180,7 +189,7 @@ export default function ShowroomDisplayIndex({
                     meta: { align: 'end', className: 'w-14' },
                 }),
             ]),
-        [t],
+        [t, seesPrices],
     );
 
     const filters: ServerTableFilter[] = [
@@ -225,11 +234,15 @@ export default function ShowroomDisplayIndex({
             sort: 'displayed',
             direction: 'asc',
         },
-        {
-            label: t('showroom_display.sort.price_high'),
-            sort: 'price',
-            direction: 'desc',
-        },
+        ...(seesPrices
+            ? [
+                  {
+                      label: t('showroom_display.sort.price_high'),
+                      sort: 'price',
+                      direction: 'desc' as const,
+                  },
+              ]
+            : []),
         {
             label: t('showroom_display.sort.model'),
             sort: 'model',
@@ -254,17 +267,19 @@ export default function ShowroomDisplayIndex({
                     description={t('modules.showroom_display.description')}
                     actions={
                         <>
-                            <PrintMenu
-                                actions={[
-                                    {
-                                        label: t('print.price_list'),
-                                        url: (query) =>
-                                            showroomPriceList.url({
-                                                query,
-                                            }),
-                                    },
-                                ]}
-                            />
+                            {seesPrices && (
+                                <PrintMenu
+                                    actions={[
+                                        {
+                                            label: t('print.price_list'),
+                                            url: (query) =>
+                                                showroomPriceList.url({
+                                                    query,
+                                                }),
+                                        },
+                                    ]}
+                                />
+                            )}
                             {newButton}
                         </>
                     }

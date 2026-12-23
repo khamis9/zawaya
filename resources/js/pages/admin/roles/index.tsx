@@ -24,6 +24,8 @@ type RolesIndexProps = {
     permissions: Permission[];
     /** Only an administrator edits the matrix; others who may view users read it. */
     editable: boolean;
+    /** Permissions that show money: the factory role can never hold them. */
+    factory_forbidden: Permission[];
 };
 
 type Draft = Record<RoleName, Set<Permission>>;
@@ -42,6 +44,7 @@ export default function RolesIndex({
     roles,
     permissions,
     editable,
+    factory_forbidden: factoryForbidden,
 }: RolesIndexProps) {
     const { t } = useTranslation();
     const [draft, setDraft] = useState<Draft>(() => draftFrom(roles));
@@ -59,6 +62,10 @@ export default function RolesIndex({
         (role) => !role.locked && !sameSet(draft[role.name], role.permissions),
     );
 
+    // The factory column can't take permissions that show money.
+    const forbidden = (role: RoleName, permission: Permission): boolean =>
+        role === 'factory' && factoryForbidden.includes(permission);
+
     const toggle = (
         role: RoleName,
         list: Permission[],
@@ -66,8 +73,9 @@ export default function RolesIndex({
     ): void =>
         setDraft((current) => {
             const next = new Set(current[role]);
-            list.forEach((permission) =>
-                checked ? next.add(permission) : next.delete(permission),
+            list.filter((permission) => !forbidden(role, permission)).forEach(
+                (permission) =>
+                    checked ? next.add(permission) : next.delete(permission),
             );
 
             return { ...current, [role]: next };
@@ -200,7 +208,16 @@ export default function RolesIndex({
                                                                 disabled={
                                                                     role.locked ||
                                                                     !editable ||
-                                                                    saving
+                                                                    saving ||
+                                                                    group.permissions.every(
+                                                                        (
+                                                                            permission,
+                                                                        ) =>
+                                                                            forbidden(
+                                                                                role.name,
+                                                                                permission,
+                                                                            ),
+                                                                    )
                                                                 }
                                                                 onCheckedChange={(
                                                                     checked,
@@ -263,7 +280,11 @@ export default function RolesIndex({
                                                                             disabled={
                                                                                 role.locked ||
                                                                                 !editable ||
-                                                                                saving
+                                                                                saving ||
+                                                                                forbidden(
+                                                                                    role.name,
+                                                                                    permission,
+                                                                                )
                                                                             }
                                                                             onCheckedChange={(
                                                                                 checked,

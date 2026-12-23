@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\RoleName;
 use App\Models\ShowroomDisplayItem;
 use App\Models\ShowroomDisplayItemPiece;
 use Illuminate\Http\Request;
@@ -51,7 +52,8 @@ class ShowroomDisplayItemResource extends JsonResource
                 'quantity' => $piece->quantity,
             ])->all()),
             'color' => $this->color,
-            'price' => $this->price,
+            // Never for the factory role: a display price is money.
+            'price' => $this->when($request->user()?->hasRole(RoleName::Factory->value) !== true, $this->price),
             'displayed_on' => $this->displayed_on->toDateString(),
             'status' => $this->status->value,
             'status_changed_on' => $this->status_changed_on?->toDateString(),
