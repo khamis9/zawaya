@@ -5,6 +5,7 @@ import {
     MapPin,
     MoreHorizontal,
     PackageMinus,
+    Store,
 } from 'lucide-react';
 import { useState } from 'react';
 import { DateDisplay } from '@/components/date-display';
@@ -18,6 +19,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { UndoIcon } from '@/components/undo-icon';
+import { PutInShowroomDialog } from '@/components/warehouse/put-in-showroom-dialog';
 import { ReturnToShowroomDialog } from '@/components/warehouse/return-to-showroom-dialog';
 import { StockStatusBadge } from '@/components/warehouse/stock-status-badge';
 import { StockStatusDialog } from '@/components/warehouse/stock-status-dialog';
@@ -44,6 +46,27 @@ export function canReturnToShowroom(
 }
 
 /**
+ * Showroom stock in the warehouse can be put on the showroom floor (stock that
+ * came from the floor goes back with "Return to showroom" instead). Needs both
+ * permissions; the server checks again.
+ */
+export function canPutInShowroom(
+    item: StockItem,
+    can: (
+        permission: 'warehouse.update' | 'showroom_display.create',
+    ) => boolean,
+): boolean {
+    return (
+        can('warehouse.update') &&
+        can('showroom_display.create') &&
+        item.deleted_at === null &&
+        item.status === 'in_stock' &&
+        item.kind === 'showroom_stock' &&
+        item.showroom_display_item == null
+    );
+}
+
+/**
  * The quick status actions for a stock item, as menu items, with their dialog.
  */
 export function useStockStatusActions(item: StockItem) {
@@ -51,8 +74,10 @@ export function useStockStatusActions(item: StockItem) {
     const { can } = useAuth();
     const [target, setTarget] = useState<StockStatus | null>(null);
     const [returning, setReturning] = useState(false);
+    const [putting, setPutting] = useState(false);
     const allowed = can('warehouse.update') && item.deleted_at === null;
     const returnable = canReturnToShowroom(item, can);
+    const puttable = canPutInShowroom(item, can);
 
     const items = allowed
         ? [
@@ -72,6 +97,12 @@ export function useStockStatusActions(item: StockItem) {
                   >
                       <PackageMinus aria-hidden="true" />
                       {t('warehouse.stock.mark_removed')}
+                  </DropdownMenuItem>
+              ),
+              puttable && (
+                  <DropdownMenuItem key="put" onSelect={() => setPutting(true)}>
+                      <Store aria-hidden="true" />
+                      {t('warehouse.stock.put_in_showroom')}
                   </DropdownMenuItem>
               ),
               returnable && (
@@ -102,6 +133,13 @@ export function useStockStatusActions(item: StockItem) {
                 status={target}
                 onOpenChange={(open) => !open && setTarget(null)}
             />
+            {puttable && (
+                <PutInShowroomDialog
+                    item={item}
+                    open={putting}
+                    onOpenChange={setPutting}
+                />
+            )}
             {returnable && (
                 <ReturnToShowroomDialog
                     item={item}

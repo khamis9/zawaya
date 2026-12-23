@@ -8,6 +8,7 @@ import {
     NotebookText,
     PackageMinus,
     Pencil,
+    Store,
 } from 'lucide-react';
 import { useState } from 'react';
 import { ActivityTimeline } from '@/components/activity-timeline';
@@ -22,7 +23,11 @@ import { RecordActions } from '@/components/record-actions';
 import { RecordTabs } from '@/components/record-tabs';
 import { Button } from '@/components/ui/button';
 import { UndoIcon } from '@/components/undo-icon';
-import { canReturnToShowroom } from '@/components/warehouse/stock-item-card';
+import {
+    canPutInShowroom,
+    canReturnToShowroom,
+} from '@/components/warehouse/stock-item-card';
+import { PutInShowroomDialog } from '@/components/warehouse/put-in-showroom-dialog';
 import { ReturnToShowroomDialog } from '@/components/warehouse/return-to-showroom-dialog';
 import { StockItemSheet } from '@/components/warehouse/stock-item-sheet';
 import { StockStatusBadge } from '@/components/warehouse/stock-status-badge';
@@ -52,6 +57,7 @@ export default function StockShow({ item, activity }: StockShowProps) {
     const [target, setTarget] = useState<StockStatus | null>(null);
     const [viewing, setViewing] = useState(false);
     const [returning, setReturning] = useState(false);
+    const [putting, setPutting] = useState(false);
     const archived = item.deleted_at !== null;
     const canUpdate = can('warehouse.update') && !archived;
 
@@ -92,6 +98,12 @@ export default function StockShow({ item, activity }: StockShowProps) {
                                         {t('warehouse.stock.mark_removed')}
                                     </Button>
                                 </>
+                            )}
+                            {canPutInShowroom(item, can) && (
+                                <Button onClick={() => setPutting(true)}>
+                                    <Store aria-hidden="true" />
+                                    {t('warehouse.stock.put_in_showroom')}
+                                </Button>
                             )}
                             {canReturnToShowroom(item, can) && (
                                 <Button onClick={() => setReturning(true)}>
@@ -432,6 +444,13 @@ export default function StockShow({ item, activity }: StockShowProps) {
                         status={target}
                         onOpenChange={(open) => !open && setTarget(null)}
                     />
+                    {canPutInShowroom(item, can) && (
+                        <PutInShowroomDialog
+                            item={item}
+                            open={putting}
+                            onOpenChange={setPutting}
+                        />
+                    )}
                     {canReturnToShowroom(item, can) && (
                         <ReturnToShowroomDialog
                             item={item}

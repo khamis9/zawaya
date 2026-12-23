@@ -41,7 +41,7 @@
                             <img class="photo" src="{{ $photo->hasGeneratedConversion('thumb') ? $photo->getUrl('thumb') : $photo->getUrl() }}" alt="">
                         @endif
                     </td>
-                    <td><bdi>{{ $item->furnitureModel->name }}</bdi></td>
+                    <td><bdi>{{ $item->furnitureModel->name }}</bdi>@if ($item->quantity > 1) <span class="num">× {{ $item->quantity }}</span>@endif</td>
                     <td>
                         @if ($item->sale_unit === SaleUnit::Set || $item->pieces->isEmpty())
                             {{ __('showroom_display.full_set') }}

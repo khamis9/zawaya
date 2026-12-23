@@ -47,13 +47,17 @@ class SaveShowroomDisplayItemRequest extends FormRequest
         return [
             // An item made from a supplier's item keeps that link unless a model is chosen.
             // An archived model can't be put on display, but an existing item keeps its model.
-            'furniture_model_id' => [$item?->supplier_item_id !== null ? 'sometimes' : 'required', 'integer', Rule::exists('furniture_models', 'id')->where(
+            'furniture_model_id' => [$item?->supplier_item_id !== null || $item?->item_name !== null ? 'sometimes' : 'required', 'integer', Rule::exists('furniture_models', 'id')->where(
                 fn ($query) => $query->whereNull('deleted_at')->orWhere('id', $current ?? 0),
             )],
             'sale_unit' => ['required', Rule::enum(SaleUnit::class)],
-            'pieces' => ['exclude_unless:sale_unit,pieces', 'required', 'array', 'min:1', 'max:40'],
+            // An item with no model (a supplier's item, or stock with a free name) keeps its pieces when it is edited.
+            'pieces' => $this->keepsPieces() ? ['exclude'] : ['exclude_unless:sale_unit,pieces', 'required', 'array', 'min:1', 'max:40'],
             'pieces.*.piece_id' => ['exclude_unless:sale_unit,pieces', 'required', 'integer', 'distinct'],
             'pieces.*.quantity' => ['exclude_unless:sale_unit,pieces', 'required', 'integer', 'min:1', 'max:99'],
+            // Optional: empty means one.
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:999'],
+            'item_name' => [Rule::requiredIf($item?->item_name !== null && ! $this->filled('furniture_model_id')), 'nullable', 'string', 'max:160'],
             'color' => ['nullable', 'string', 'max:120'],
             'price' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:9999999.99'],
             'displayed_on' => ['required', 'date_format:Y-m-d'],
@@ -72,6 +76,8 @@ class SaveShowroomDisplayItemRequest extends FormRequest
             'furniture_model_id' => __('fields.model'),
             'sale_unit' => __('fields.displayed'),
             'pieces' => __('fields.pieces'),
+            'quantity' => __('fields.quantity'),
+            'item_name' => __('fields.item_name'),
             'pieces.*.quantity' => __('fields.quantity'),
             'color' => __('fields.color'),
             'price' => __('fields.display_price'),
@@ -88,7 +94,7 @@ class SaveShowroomDisplayItemRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty() || $this->input('sale_unit') !== SaleUnit::Pieces->value) {
+                if ($validator->errors()->isNotEmpty() || $this->keepsPieces() || $this->input('sale_unit') !== SaleUnit::Pieces->value) {
                     return;
                 }
 
@@ -114,11 +120,22 @@ class SaveShowroomDisplayItemRequest extends FormRequest
      */
     public function attributesForModel(): array
     {
-        $attributes = $this->safe()->only(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'notes']);
+        $attributes = $this->safe()->only(['furniture_model_id', 'sale_unit', 'color', 'price', 'displayed_on', 'notes', 'item_name']);
 
-        // Choosing a model replaces the supplier's item; leaving the model out keeps the link.
+        // Choosing a model replaces the supplier's item and a free name; leaving the model out keeps them.
         if (array_key_exists('furniture_model_id', $attributes)) {
             $attributes['supplier_item_id'] = null;
+            $attributes['item_name'] = null;
+        }
+
+        // How many: empty means one.
+        if ($this->has('quantity')) {
+            $attributes['quantity'] = (int) ($this->validated('quantity') ?? 1);
+        }
+
+        // Its pieces stay as they are, so does how it is sold.
+        if ($this->keepsPieces()) {
+            unset($attributes['sale_unit']);
         }
 
         return $attributes;
@@ -127,10 +144,14 @@ class SaveShowroomDisplayItemRequest extends FormRequest
     /**
      * Displayed pieces with a snapshot of their names (empty for a full set).
      *
-     * @return list<array{furniture_model_piece_id: int, furniture_model_id: int, piece_name: string, quantity: int}>
+     * @return list<array{furniture_model_piece_id: int, furniture_model_id: int, piece_name: string, quantity: int}>|null null keeps the item's pieces as they are
      */
-    public function pieces(): array
+    public function pieces(): ?array
     {
+        if ($this->keepsPieces()) {
+            return null;
+        }
+
         if ($this->validated('sale_unit') !== SaleUnit::Pieces->value) {
             return [];
         }
@@ -155,6 +176,17 @@ class SaveShowroomDisplayItemRequest extends FormRequest
         $file = $this->file('photo');
 
         return $file instanceof UploadedFile ? $file : null;
+    }
+
+    /**
+     * Editing an item with no model, without choosing one: its pieces are not
+     * sent and stay as they are.
+     */
+    private function keepsPieces(): bool
+    {
+        $item = $this->item();
+
+        return $item !== null && $item->furniture_model_id === null && ! $this->filled('furniture_model_id');
     }
 
     private function item(): ?ShowroomDisplayItem

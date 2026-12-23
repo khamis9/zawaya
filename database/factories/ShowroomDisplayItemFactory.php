@@ -24,6 +24,7 @@ class ShowroomDisplayItemFactory extends Factory
         return [
             'furniture_model_id' => FurnitureModel::factory(),
             'sale_unit' => SaleUnit::Set,
+            'quantity' => 1,
             'color' => fake()->randomElement(['Beige', 'Walnut', 'Off-white', 'Charcoal grey', 'Olive green']),
             'price' => number_format(fake()->numberBetween(120, 600) * 10, 2, '.', ''),
             // Fixed and early: tests sell or move items on fixed dates in late 2026.

@@ -44,6 +44,7 @@ class ShowroomDisplayController extends Controller
                 $query->where(fn (Builder $query) => $query
                     ->whereHas('furnitureModel', fn (Builder $model) => $model->search($term))
                     ->orWhereHas('supplierItem', fn (Builder $item) => $item->where('supplier_items.search_name', 'like', '%'.SearchText::escapeLike(SearchText::normalize($term)).'%'))
+                    ->orWhereLike('item_name', '%'.SearchText::escapeLike($term).'%')
                     ->orWhereLike('color', '%'.SearchText::escapeLike($term).'%'));
             })
             ->sortable([
@@ -128,7 +129,7 @@ class ShowroomDisplayController extends Controller
     {
         $status = $request->status();
 
-        ChangeDisplayItemStatus::handle($item, $status, (string) $request->validated('date'), $request->customerId(), $request->preformId(), $request->user()?->id, $request->saleChannel());
+        ChangeDisplayItemStatus::handle($item, $status, (string) $request->validated('date'), $request->customerId(), $request->preformId(), $request->user()?->id, $request->saleChannel(), $request->quantity());
 
         Toast::success('showroom_display.toasts.'.$status->value, ['name' => $item->displayName()]);
 

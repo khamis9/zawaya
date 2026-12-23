@@ -42,6 +42,8 @@ class ShowroomDisplayItemResource extends JsonResource
                 'supplier' => ['name' => $this->supplierItem->supplier->name],
             ]),
             'sale_unit' => $this->sale_unit->value,
+            'item_name' => $this->item_name,
+            'quantity' => $this->quantity,
             'pieces' => $this->whenLoaded('pieces', fn () => $this->pieces->map(fn (ShowroomDisplayItemPiece $piece): array => [
                 'id' => $piece->id,
                 'piece_id' => $piece->furniture_model_piece_id,

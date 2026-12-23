@@ -28,6 +28,8 @@ class ChangeStockStatusRequest extends FormRequest
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'preform_id' => ['nullable', 'integer', Rule::exists('preforms', 'id')->whereNull('deleted_at')],
             'note' => ['nullable', 'string', 'max:2000'],
+            // How many are sold or taken out; missing means all of them.
+            'quantity' => ['nullable', 'integer', 'min:1'],
         ];
     }
 
@@ -41,6 +43,7 @@ class ChangeStockStatusRequest extends FormRequest
             'date' => __('fields.date'),
             'preform_id' => __('fields.preform'),
             'note' => __('fields.notes'),
+            'quantity' => __('warehouse.stock.quantity_to_move'),
         ];
     }
 
@@ -52,6 +55,11 @@ class ChangeStockStatusRequest extends FormRequest
     public function preformId(): ?int
     {
         return $this->status() === StockStatus::Sold && filled($this->validated('preform_id')) ? (int) $this->validated('preform_id') : null;
+    }
+
+    public function quantity(): ?int
+    {
+        return $this->status() !== StockStatus::InStock && filled($this->validated('quantity')) ? (int) $this->validated('quantity') : null;
     }
 
     public function note(): ?string

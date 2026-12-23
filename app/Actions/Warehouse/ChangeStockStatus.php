@@ -2,6 +2,7 @@
 
 namespace App\Actions\Warehouse;
 
+use App\Actions\Media\SyncPhoto;
 use App\Enums\DisplayStatus;
 use App\Enums\PreformStatus;
 use App\Enums\StockStatus;
@@ -18,9 +19,9 @@ use Illuminate\Validation\ValidationException;
  */
 class ChangeStockStatus
 {
-    public static function handle(StockItem $item, StockStatus $target, string $date, ?int $preformId, ?string $note): StockItem
+    public static function handle(StockItem $item, StockStatus $target, string $date, ?int $preformId, ?string $note, ?int $quantity = null): StockItem
     {
-        return DB::transaction(function () use ($item, $target, $date, $preformId, $note): StockItem {
+        return DB::transaction(function () use ($item, $target, $date, $preformId, $note, $quantity): StockItem {
             /** @var StockItem $fresh */
             $fresh = StockItem::withTrashed()->lockForUpdate()->findOrFail($item->id);
 
@@ -47,6 +48,18 @@ class ChangeStockStatus
                 }
             }
 
+            // How many go: missing means all of them. Putting back is always the whole record.
+            $moved = $target === StockStatus::InStock ? $fresh->quantity : ($quantity ?? $fresh->quantity);
+
+            if ($moved < 1 || $moved > $fresh->quantity) {
+                throw ValidationException::withMessages(['quantity' => __('warehouse.stock.errors.quantity_unavailable', ['max' => $fresh->quantity])]);
+            }
+
+            // Part of it: a copy with that quantity takes the new status, the original keeps the rest.
+            if ($moved < $fresh->quantity) {
+                $fresh = self::splitOff($fresh, $moved);
+            }
+
             $old = ['status' => $fresh->status->value, 'status_changed_on' => $fresh->status_changed_on?->toDateString(), 'preform_id' => $fresh->sold_preform_id];
 
             $fresh->disableLogging();
@@ -68,5 +81,50 @@ class ChangeStockStatus
 
             return $fresh;
         });
+    }
+
+    /**
+     * A copy of the stock (every field, its pieces and photos, not the link to a
+     * display item) with the given quantity, taken from this record, which keeps
+     * the rest. Both are logged.
+     */
+    private static function splitOff(StockItem $item, int $quantity): StockItem
+    {
+        $item->loadMissing('pieces');
+
+        $part = $item->replicate(['showroom_display_item_id']);
+        $part->quantity = $quantity;
+        $part->created_by = $item->created_by;
+        $part->disableLogging();
+        $part->save();
+        $part->enableLogging();
+
+        $part->pieces()->createMany($item->pieces->map(fn ($piece): array => $piece->only(['furniture_model_piece_id', 'name', 'size_type', 'side', 'quantity', 'length_cm', 'depth_cm', 'position']))->all());
+
+        SyncPhoto::allowLargeImages();
+
+        foreach ($item->getMedia('images') as $photo) {
+            $photo->copy($part, 'images');
+        }
+
+        $before = $item->quantity;
+
+        $item->disableLogging();
+        $item->forceFill(['quantity' => $before - $quantity])->save();
+        $item->enableLogging();
+
+        activity('stock')
+            ->performedOn($item)
+            ->event('split_off')
+            ->withChanges(['attributes' => ['quantity' => $item->quantity], 'old' => ['quantity' => $before]])
+            ->log('split_off');
+
+        activity('stock')
+            ->performedOn($part)
+            ->event('split_from')
+            ->withChanges(['attributes' => ['quantity' => $quantity], 'old' => ['quantity' => null]])
+            ->log('split_from');
+
+        return $part;
     }
 }

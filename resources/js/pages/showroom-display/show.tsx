@@ -28,6 +28,7 @@ import { DisplayStatusDialog } from '@/components/showroom-display/display-statu
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { QuantityMark } from '@/components/showroom-display/quantity-mark';
 import { displayedSummary, displayItemName } from '@/lib/catalog';
 import { show as customerShow } from '@/routes/customers';
 import { show as modelShow } from '@/routes/models';
@@ -104,11 +105,14 @@ export default function DisplayItemShow({
                     title={name}
                     description={item.color ?? undefined}
                     meta={
-                        <DisplayStatusBadge
-                            status={item.status}
-                            saleChannel={item.sale_channel}
-                            archived={archived}
-                        />
+                        <>
+                            <DisplayStatusBadge
+                                status={item.status}
+                                saleChannel={item.sale_channel}
+                                archived={archived}
+                            />
+                            <QuantityMark item={item} />
+                        </>
                     }
                     actions={
                         <>

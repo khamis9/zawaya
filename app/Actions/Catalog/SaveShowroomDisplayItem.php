@@ -17,12 +17,12 @@ class SaveShowroomDisplayItem
 {
     /**
      * @param  array<string, mixed>  $attributes
-     * @param  list<array{furniture_model_piece_id: int, piece_name: string, quantity: int}>  $pieces
+     * @param  list<array<string, mixed>>|null  $pieces  null keeps the item's pieces
      */
     public static function handle(
         ?ShowroomDisplayItem $item,
         array $attributes,
-        array $pieces,
+        ?array $pieces,
         ?UploadedFile $photo,
         bool $removePhoto,
         ?int $creatorId,
@@ -37,13 +37,15 @@ class SaveShowroomDisplayItem
                 $item->disableLogging();
             }
 
-            $item->fill($attributes);
+            $item->fill($isNew ? [...['quantity' => 1], ...$attributes] : $attributes);
             $item->created_by ??= $creatorId;
             $item->save();
             $item->enableLogging();
 
-            $item->pieces()->delete();
-            $item->pieces()->createMany($pieces);
+            if ($pieces !== null) {
+                $item->pieces()->delete();
+                $item->pieces()->createMany($pieces);
+            }
 
             $photoChange = SyncPhoto::handle($item, $photo, $removePhoto);
 

@@ -29,6 +29,7 @@ import {
 import { useAuth } from '@/hooks/use-auth';
 import { useCatalog } from '@/hooks/use-catalog';
 import { useTranslation } from '@/hooks/use-translation';
+import { QuantityMark } from '@/components/showroom-display/quantity-mark';
 import { displayedSummary, displayItemName } from '@/lib/catalog';
 import { showroomPriceList } from '@/routes/print';
 import { index, show } from '@/routes/showroom-display';
@@ -102,6 +103,7 @@ export default function ShowroomDisplayIndex({
                                 >
                                     {displayItemName(row.original)}
                                 </Link>
+                                <QuantityMark item={row.original} />
                                 {!row.original.model &&
                                     row.original.supplier_item && (
                                         <p className="truncate text-xs text-muted-foreground">

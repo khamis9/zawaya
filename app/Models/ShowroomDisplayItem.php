@@ -26,7 +26,9 @@ use Spatie\MediaLibrary\HasMedia;
  * @property int $id
  * @property int|null $furniture_model_id
  * @property int|null $supplier_item_id
+ * @property string|null $item_name a free name, for an item with no model and no supplier item
  * @property SaleUnit $sale_unit
+ * @property int $quantity how many stand on the floor (the price and the pieces are per unit)
  * @property string|null $color
  * @property string $price
  * @property Carbon $displayed_on
@@ -49,7 +51,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read Preform|null $soldPreform
  * @property-read StockItem|null $stockItem
  */
-#[Fillable(['furniture_model_id', 'supplier_item_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'sale_channel', 'notes'])]
+#[Fillable(['furniture_model_id', 'supplier_item_id', 'item_name', 'sale_unit', 'quantity', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'sale_channel', 'notes'])]
 class ShowroomDisplayItem extends Model implements HasMedia
 {
     /** @use HasFactory<ShowroomDisplayItemFactory> */
@@ -71,6 +73,7 @@ class ShowroomDisplayItem extends Model implements HasMedia
     {
         return [
             'sale_unit' => SaleUnit::class,
+            'quantity' => 'integer',
             'status' => DisplayStatus::class,
             'price' => 'decimal:2',
             'displayed_on' => 'date:Y-m-d',
@@ -82,7 +85,7 @@ class ShowroomDisplayItem extends Model implements HasMedia
     {
         return LogOptions::defaults()
             ->useLogName('showroom_display')
-            ->logOnly(['furniture_model_id', 'supplier_item_id', 'sale_unit', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])
+            ->logOnly(['furniture_model_id', 'supplier_item_id', 'item_name', 'sale_unit', 'quantity', 'color', 'price', 'displayed_on', 'status', 'status_changed_on', 'sold_customer_id', 'sold_preform_id', 'notes'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }
@@ -106,7 +109,7 @@ class ShowroomDisplayItem extends Model implements HasMedia
     }
 
     /**
-     * What to call it: the model's name, or the supplier item's when it has no model.
+     * What to call it: the model's name, else the supplier item's, else its own name.
      */
     public function displayName(): string
     {
@@ -118,7 +121,7 @@ class ShowroomDisplayItem extends Model implements HasMedia
 
         $supplierItem = $this->supplierItem;
 
-        return $supplierItem === null ? '' : $supplierItem->name;
+        return $supplierItem === null ? (string) $this->item_name : $supplierItem->name;
     }
 
     /**

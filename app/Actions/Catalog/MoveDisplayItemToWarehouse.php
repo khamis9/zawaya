@@ -31,7 +31,7 @@ class MoveDisplayItemToWarehouse
             'furniture_model_id' => $item->furniture_model_id,
             'name' => $item->displayName(),
             'category' => $model !== null ? $model->category : ($supplierItem === null ? null : $supplierItem->category),
-            'quantity' => 1,
+            'quantity' => $item->quantity,
             'color' => $item->color,
             'stocked_on' => $date,
             'notes' => __('showroom_display.stock_note'),
@@ -84,8 +84,9 @@ class MoveDisplayItemToWarehouse
      */
     private static function pieces(ShowroomDisplayItem $item): array
     {
-        // A supplier's item has no model pieces: the stock is the item itself, one piece.
-        if ($item->furnitureModel === null) {
+        // An item with no model (a supplier's item, or one with a free name) keeps
+        // its own pieces; with none, the stock is the item itself, one piece.
+        if ($item->furnitureModel === null && $item->pieces->isEmpty()) {
             return [['name' => $item->displayName(), 'quantity' => 1, 'position' => 0]];
         }
 

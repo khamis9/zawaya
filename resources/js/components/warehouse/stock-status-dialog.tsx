@@ -4,6 +4,7 @@ import { Controller } from 'react-hook-form';
 import * as z from 'zod';
 import { DateField } from '@/components/form/date-field';
 import { TextareaField } from '@/components/form/form-fields';
+import { QuantityStepperField } from '@/components/form/quantity-stepper-field';
 import { PreformPicker } from '@/components/preforms/preform-picker';
 import { Button } from '@/components/ui/button';
 import {
@@ -100,6 +101,7 @@ function makeSchema(t: TranslateFn) {
         date: pastIsoDate(t('zod.date_future')),
         preform: z.custom<PreformOption | null>(),
         note: z.string().trim().max(2000),
+        quantity: z.number().int().min(1),
     });
 }
 
@@ -118,7 +120,12 @@ function StatusForm({
     const schema = useMemo(() => makeSchema(t), [t]);
     const form = useZodForm({
         schema,
-        defaultValues: { date: todayIsoDate(), preform: null, note: '' },
+        defaultValues: {
+            date: todayIsoDate(),
+            preform: null,
+            note: '',
+            quantity: item.quantity,
+        },
     });
     const putBack = status === 'in_stock';
 
@@ -131,6 +138,10 @@ function StatusForm({
                 preform_id:
                     status === 'sold' ? (data.preform?.id ?? null) : null,
                 note: data.note || null,
+                // Missing means all of them.
+                ...(!putBack && item.quantity > 1
+                    ? { quantity: data.quantity }
+                    : {}),
             },
             {
                 preserveScroll: true,
@@ -167,6 +178,20 @@ function StatusForm({
                         min={item.stocked_on}
                         max={todayIsoDate()}
                         required
+                    />
+                )}
+                {!putBack && item.quantity > 1 && (
+                    <QuantityStepperField
+                        control={form.control}
+                        name="quantity"
+                        label={t('warehouse.stock.quantity_to_move')}
+                        description={t(
+                            'warehouse.stock.quantity_to_move_hint',
+                            {
+                                count: item.quantity,
+                            },
+                        )}
+                        max={item.quantity}
                     />
                 )}
                 {status === 'sold' && (

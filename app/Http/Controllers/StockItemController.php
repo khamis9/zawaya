@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Catalog\PutStockInShowroom;
 use App\Actions\Catalog\ReturnStockToShowroom;
 use App\Actions\Warehouse\ChangeStockStatus;
 use App\Actions\Warehouse\SaveStockItem;
 use App\Enums\PermissionName;
 use App\Http\Requests\ChangeStockStatusRequest;
+use App\Http\Requests\PutInShowroomRequest;
 use App\Http\Requests\ReturnToShowroomRequest;
 use App\Http\Requests\SaveStockItemRequest;
 use App\Http\Resources\ActivityResource;
@@ -78,7 +80,7 @@ class StockItemController extends Controller
     {
         $status = $request->status();
 
-        ChangeStockStatus::handle($item, $status, (string) $request->validated('date'), $request->preformId(), $request->note());
+        ChangeStockStatus::handle($item, $status, (string) $request->validated('date'), $request->preformId(), $request->note(), $request->quantity());
 
         Toast::success('warehouse.stock.toasts.'.$status->value, ['name' => $item->name]);
 
@@ -104,6 +106,21 @@ class StockItemController extends Controller
         Toast::success('warehouse.stock.toasts.returned', ['name' => $item->name]);
 
         return back();
+    }
+
+    /**
+     * Put some of this stock on the showroom floor as a new display item, and
+     * open it. Needs permission over both sides.
+     */
+    public function putInShowroom(PutInShowroomRequest $request, StockItem $item): RedirectResponse
+    {
+        abort_unless($request->user()?->can(PermissionName::ShowroomDisplayCreate->value), 403);
+
+        $display = PutStockInShowroom::handle($item, (string) $request->validated('date'), (string) $request->validated('price'), $request->quantity(), $request->user()->id);
+
+        Toast::success('warehouse.stock.toasts.put_in_showroom', ['name' => $item->name]);
+
+        return to_route('showroom-display.show', $display);
     }
 
     /**

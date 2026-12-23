@@ -34,6 +34,8 @@ class UpdateDisplayStatusRequest extends FormRequest
             'customer_id' => [$status === DisplayStatus::Sold ? 'required' : 'nullable', 'integer', Rule::exists('customers', 'id')->whereNull('deleted_at')],
             // A sale is retail or wholesale; other moves don't record one.
             'sale_channel' => ['nullable', Rule::enum(SaleChannel::class)],
+            // How many are sold (a sale only); missing means all of them.
+            'quantity' => ['nullable', 'integer', 'min:1'],
             'preform_id' => ['nullable', 'integer', Rule::exists('preforms', 'id')->where(
                 fn ($query) => $query->whereNull('deleted_at')->where('customer_id', (int) $this->input('customer_id')),
             )],
@@ -51,6 +53,7 @@ class UpdateDisplayStatusRequest extends FormRequest
             'customer_id' => __('fields.customer'),
             'preform_id' => __('fields.preform'),
             'sale_channel' => __('showroom_display.sale_channel'),
+            'quantity' => __('showroom_display.quantity_to_sell'),
         ];
     }
 
@@ -59,6 +62,11 @@ class UpdateDisplayStatusRequest extends FormRequest
         $channel = $this->validated('sale_channel');
 
         return $this->status() === DisplayStatus::Sold && filled($channel) ? SaleChannel::from((string) $channel) : null;
+    }
+
+    public function quantity(): ?int
+    {
+        return $this->status() === DisplayStatus::Sold && filled($this->validated('quantity')) ? (int) $this->validated('quantity') : null;
     }
 
     public function customerId(): ?int

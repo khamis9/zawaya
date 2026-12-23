@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslation } from '@/hooks/use-translation';
+import { QuantityMark } from '@/components/showroom-display/quantity-mark';
 import { displayedSummary, displayItemName } from '@/lib/catalog';
 import { show } from '@/routes/showroom-display';
 import type { DisplayStatus, ShowroomDisplayItem } from '@/types';
@@ -149,6 +150,7 @@ export function DisplayItemCard({ item }: { item: ShowroomDisplayItem }) {
                     >
                         {name}
                     </Link>
+                    <QuantityMark item={item} />
                 </h3>
                 {!item.model && item.supplier_item && (
                     <p className="line-clamp-1 text-xs text-muted-foreground">

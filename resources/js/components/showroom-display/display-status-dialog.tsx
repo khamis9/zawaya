@@ -5,6 +5,7 @@ import * as z from 'zod';
 import { CustomerPicker } from '@/components/customers/customer-picker';
 import { DateField } from '@/components/form/date-field';
 import { ChoiceField } from '@/components/form/form-fields';
+import { QuantityStepperField } from '@/components/form/quantity-stepper-field';
 import { PreformPicker } from '@/components/preforms/preform-picker';
 import { Button } from '@/components/ui/button';
 import {
@@ -143,6 +144,7 @@ function StatusForm({
                     customer: z.custom<Customer | null>(),
                     preform: z.custom<PreformOption | null>(),
                     sale_channel: z.enum(['retail', 'wholesale']),
+                    quantity: z.number().int().min(1),
                 })
                 .superRefine((values, context) => {
                     if (selling && !values.customer) {
@@ -163,6 +165,7 @@ function StatusForm({
             customer: null,
             preform: null,
             sale_channel: 'retail',
+            quantity: item.quantity ?? 1,
         },
     });
 
@@ -182,6 +185,10 @@ function StatusForm({
                           customer_id: data.customer?.id,
                           preform_id: data.preform?.id ?? null,
                           sale_channel: data.sale_channel,
+                          // Missing means all of them.
+                          ...((item.quantity ?? 1) > 1
+                              ? { quantity: data.quantity }
+                              : {}),
                       }
                     : {}),
             },
@@ -303,6 +310,18 @@ function StatusForm({
                             />
                         )}
                     </>
+                )}
+                {selling && (item.quantity ?? 1) > 1 && (
+                    <QuantityStepperField
+                        control={form.control}
+                        name="quantity"
+                        label={t('showroom_display.quantity_to_sell')}
+                        description={t(
+                            'showroom_display.quantity_to_sell_hint',
+                            { count: item.quantity },
+                        )}
+                        max={item.quantity}
+                    />
                 )}
                 <DateField
                     control={form.control}

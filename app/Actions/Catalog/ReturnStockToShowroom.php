@@ -47,6 +47,7 @@ class ReturnStockToShowroom
                 'status' => DisplayStatus::OnDisplay,
                 'status_changed_on' => null,
                 'displayed_on' => $date,
+                'quantity' => $stock->quantity,
                 'sold_customer_id' => null,
                 'sold_preform_id' => null,
             ])->save();

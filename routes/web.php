@@ -173,6 +173,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::put('{item}', 'update')->permission(PermissionName::WarehouseUpdate)->name('update');
         Route::put('{item}/status', 'status')->permission(PermissionName::WarehouseUpdate)->name('status');
         Route::put('{item}/return-to-showroom', 'returnToShowroom')->permission(PermissionName::WarehouseUpdate)->name('return-to-showroom');
+        Route::put('{item}/put-in-showroom', 'putInShowroom')->permission(PermissionName::WarehouseUpdate)->name('put-in-showroom');
         Route::delete('{item}', 'destroy')->permission(PermissionName::WarehouseDelete)->name('destroy');
         Route::put('{item}/restore', 'restore')->withTrashed()->permission(PermissionName::WarehouseDelete)->name('restore');
         Route::delete('{item}/purge', 'forceDelete')->withTrashed()->role(RoleName::Admin)->name('force-delete');

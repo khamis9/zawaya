@@ -186,6 +186,10 @@ export type ShowroomDisplayItem = {
         archived: boolean;
     } | null;
     furniture_model_id: number | null;
+    /** A free name, for an item with no model and no supplier item (stock put in the showroom). */
+    item_name?: string | null;
+    /** How many are on display (price and pieces are per unit). */
+    quantity: number;
     /** The supplier's item it was made from, when it has no model of ours. */
     supplier_item?: {
         id: number;

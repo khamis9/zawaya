@@ -154,14 +154,26 @@ function DisplayItemForm({
     const [submitting, setSubmitting] = useState(false);
     const [progress, setProgress] = useState<number | null>(null);
 
+    // Stock with no model put in the showroom: it is edited by its own name,
+    // and keeps its pieces unless a model is chosen.
+    const freeNamed =
+        !!item && item.furniture_model_id === null && item.item_name != null;
+
     const schema = useMemo(
         () =>
             z
                 .object({
                     model: z
                         .custom<FurnitureModel | null>()
-                        .refine((value) => value !== null, {
+                        .refine((value) => freeNamed || value !== null, {
                             message: t('zod.required'),
+                        }),
+                    item_name: z.string().trim().max(160),
+                    quantity: z
+                        .string()
+                        .trim()
+                        .refine((value) => /^([1-9]\d{0,2})?$/.test(value), {
+                            message: t('zod.number_min', { min: 1 }),
                         }),
                     sale_unit: z.enum(['set', 'pieces']),
                     pieces: z.array(
@@ -180,7 +192,16 @@ function DisplayItemForm({
                     photo: z.custom<ImageFieldValue>(),
                 })
                 .superRefine((values, context) => {
+                    if (freeNamed && !values.model && values.item_name === '') {
+                        context.addIssue({
+                            code: 'custom',
+                            path: ['item_name'],
+                            message: t('zod.required'),
+                        });
+                    }
+
                     if (
+                        !(freeNamed && !values.model) &&
                         values.sale_unit === 'pieces' &&
                         !values.pieces.some((row) => row.quantity > 0)
                     ) {
@@ -191,13 +212,15 @@ function DisplayItemForm({
                         });
                     }
                 }),
-        [t],
+        [freeNamed, t],
     );
 
     const form = useZodForm({
         schema,
         defaultValues: {
             model: initialModel ?? null,
+            item_name: item?.item_name ?? '',
+            quantity: item && item.quantity > 1 ? String(item.quantity) : '',
             sale_unit: item?.sale_unit ?? 'set',
             pieces: rowsFor(initialModel ?? null, item),
             color: item?.color ?? '',
@@ -300,6 +323,8 @@ function DisplayItemForm({
         const payload = {
             ...(item ? { _method: 'put' } : {}),
             furniture_model_id: data.model?.id,
+            ...(freeNamed && !data.model ? { item_name: data.item_name } : {}),
+            quantity: data.quantity === '' ? null : Number(data.quantity),
             sale_unit: data.sale_unit,
             pieces:
                 data.sale_unit === 'pieces'
@@ -371,6 +396,17 @@ function DisplayItemForm({
                 noValidate
                 className="grid gap-5"
             >
+                {freeNamed && (
+                    <TextField
+                        control={form.control}
+                        name="item_name"
+                        label={t('fields.item_name')}
+                        dir="auto"
+                        autoComplete="off"
+                        required={!model}
+                    />
+                )}
+
                 <Controller
                     control={form.control}
                     name="model"
@@ -398,7 +434,7 @@ function DisplayItemForm({
                                 }}
                                 onBlur={field.onBlur}
                                 invalid={fieldState.invalid}
-                                required
+                                required={!freeNamed}
                             />
                             <FieldError errors={[fieldState.error]} />
                         </Field>
@@ -638,6 +674,15 @@ function DisplayItemForm({
                         control={form.control}
                         name="color"
                         label={t('fields.color')}
+                        autoComplete="off"
+                    />
+                    <TextField
+                        control={form.control}
+                        name="quantity"
+                        label={t('fields.quantity')}
+                        description={t('showroom_display.quantity_hint')}
+                        inputMode="numeric"
+                        dir="ltr"
                         autoComplete="off"
                     />
                     <MoneyField
