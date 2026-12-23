@@ -42,8 +42,8 @@ test('the factory role never sees a showroom price, and money permissions cannot
     $this->actingAs($factory->fresh())->get(route('print.showroom-price-list', ['format' => 'pdf']))->assertForbidden();
 
     $this->actingAs(User::factory()->withRole(RoleName::Admin)->create())
-        ->put(route('admin.roles.update', Role::findByName(RoleName::Factory->value)), ['permissions' => ['production_orders.view', 'models.view']])
+        ->put(route('admin.roles.update', Role::findByName(RoleName::Factory->value)), ['permissions' => ['production_orders.view', 'models.update']])
         ->assertSessionHasErrors('permissions');
 
-    expect(Role::findByName(RoleName::Factory->value)->permissions->pluck('name')->all())->not->toContain('models.view');
+    expect(Role::findByName(RoleName::Factory->value)->permissions->pluck('name')->all())->not->toContain('models.update');
 });

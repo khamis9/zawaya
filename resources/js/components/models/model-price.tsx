@@ -21,10 +21,10 @@ export function ModelPrice({
     className?: string;
 }) {
     const { t } = useTranslation();
-    const { can } = useAuth();
+    const { seesPrices } = useAuth();
     const amount = modelPrice(model, type);
 
-    if (!can('models.view')) {
+    if (!seesPrices) {
         return null;
     }
 

@@ -94,7 +94,7 @@ class StockLog
         return [
             'items' => (int) $row?->getAttribute('items'),
             'units' => (int) $row?->getAttribute('units'),
-            ...($viewer?->can(PermissionName::ModelsView->value) ? ['sale_value' => Money::fromCents(Money::toCents((string) $row?->getAttribute('sale_value')))] : []),
+            ...($viewer?->seesPrices() ? ['sale_value' => Money::fromCents(Money::toCents((string) $row?->getAttribute('sale_value')))] : []),
             ...($viewer?->can(PermissionName::ModelsViewCost->value) ? ['cost_value' => Money::fromCents(Money::toCents((string) $row?->getAttribute('cost_value')))] : []),
         ];
     }

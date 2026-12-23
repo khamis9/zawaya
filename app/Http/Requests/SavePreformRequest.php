@@ -8,7 +8,6 @@ use App\Enums\DiscountType;
 use App\Enums\LineSource;
 use App\Enums\PaymentKind;
 use App\Enums\PaymentMethod;
-use App\Enums\PermissionName;
 use App\Enums\SaleUnit;
 use App\Models\Customer;
 use App\Models\Preform;
@@ -210,7 +209,7 @@ class SavePreformRequest extends FormRequest
                     $this->all(),
                     $customer,
                     $this->preform(),
-                    catalogPrices: (bool) $this->user()?->can(PermissionName::ModelsView->value),
+                    catalogPrices: $this->user()?->seesPrices() === true,
                 );
 
                 foreach ($result['errors'] as $field => $message) {

@@ -96,6 +96,7 @@ class GlobalSearch
         $factoryView = $user->seesFactoryViewOnly();
         $seesAccounts = $user->can(PermissionName::CustomerAccountsView->value);
         $seesSupplierMoney = $user->can(PermissionName::SupplierOrdersView->value);
+        $seesPrices = $user->seesPrices();
 
         return [
             'preforms' => [
@@ -142,8 +143,8 @@ class GlobalSearch
                     'id' => $row->id,
                     'title' => $row->name,
                     'category' => $row->category,
-                    // The one price the catalog shows (never a cost).
-                    'price' => $row->retailPrice(),
+                    // The one price the catalog shows (never a cost), and not for the factory role.
+                    ...($seesPrices ? ['price' => $row->retailPrice()] : []),
                     'photo' => ($photo = $row->photo()) === null ? null : (new ImageResource($photo))->resolve()['thumb'],
                     'url' => route('models.show', $row, false),
                 ],

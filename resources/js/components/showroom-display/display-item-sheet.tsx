@@ -149,7 +149,7 @@ function DisplayItemForm({
 }) {
     const { t } = useTranslation();
     const { sizeName } = useCatalog();
-    const { can } = useAuth();
+    const { seesPrices } = useAuth();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const [progress, setProgress] = useState<number | null>(null);
@@ -521,9 +521,7 @@ function DisplayItemForm({
                                                                                     sizeName(
                                                                                         piece.size_type,
                                                                                     )}
-                                                                                {can(
-                                                                                    'models.view',
-                                                                                ) && (
+                                                                                {seesPrices && (
                                                                                     <>
                                                                                         {piece.size_type &&
                                                                                             ' · '}
@@ -648,7 +646,7 @@ function DisplayItemForm({
                         label={t('fields.display_price')}
                         // The hint is about the suggested catalog price.
                         description={
-                            can('models.view')
+                            seesPrices
                                 ? t('showroom_display.price_hint')
                                 : undefined
                         }

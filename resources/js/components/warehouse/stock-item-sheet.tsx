@@ -73,12 +73,11 @@ function StockItemForm({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
-    const { can } = useAuth();
+    const { can, seesPrices } = useAuth();
     const { categoriesFor, sizesFor, sizeHasSide } = useCatalog();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const [progress, setProgress] = useState<number | null>(null);
-    const seesPrices = can('models.view');
     const seesCost = can('models.view_cost');
 
     const schema = useMemo(() => {

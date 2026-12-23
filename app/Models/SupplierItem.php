@@ -68,7 +68,7 @@ class SupplierItem extends Model implements HasMedia
      */
     public static function seesSalePrices(User $user): bool
     {
-        return $user->can(PermissionName::ModelsView->value);
+        return $user->seesPrices();
     }
 
     /**

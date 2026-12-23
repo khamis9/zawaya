@@ -33,7 +33,7 @@ const column = createDataTableColumnHelper<FurnitureModel>();
 export default function ModelsIndex({ models, table }: ModelsIndexProps) {
     const { t } = useTranslation();
     const { categories, categoryName } = useCatalog();
-    const { can } = useAuth();
+    const { can, seesPrices } = useAuth();
     const [creating, setCreating] = useState(false);
 
     const columns = useMemo(
@@ -67,17 +67,24 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
                     cell: ({ getValue }) => categoryName(getValue()),
                     meta: { hideBelow: 'sm' },
                 }),
-                column.accessor((model) => modelPrice(model, 'retail') ?? '', {
-                    id: 'price',
-                    header: t('fields.price'),
-                    cell: ({ row }) => (
-                        <ModelPrice
-                            model={row.original}
-                            className="font-medium"
-                        />
-                    ),
-                    meta: { align: 'end' },
-                }),
+                ...(seesPrices
+                    ? [
+                          column.accessor(
+                              (model) => modelPrice(model, 'retail') ?? '',
+                              {
+                                  id: 'price',
+                                  header: t('fields.price'),
+                                  cell: ({ row }) => (
+                                      <ModelPrice
+                                          model={row.original}
+                                          className="font-medium"
+                                      />
+                                  ),
+                                  meta: { align: 'end' as const },
+                              },
+                          ),
+                      ]
+                    : []),
                 column.display({
                     id: 'pieces',
                     header: t('fields.pieces'),
@@ -114,7 +121,7 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
                     meta: { hideBelow: 'sm' },
                 }),
             ]),
-        [t, categoryName],
+        [t, categoryName, seesPrices],
     );
 
     const filters: ServerTableFilter[] = [
@@ -143,12 +150,20 @@ export default function ModelsIndex({ models, table }: ModelsIndexProps) {
 
     const sortOptions: ServerSortOption[] = [
         { label: t('models.sort.name'), sort: 'name', direction: 'asc' },
-        { label: t('models.sort.price_low'), sort: 'price', direction: 'asc' },
-        {
-            label: t('models.sort.price_high'),
-            sort: 'price',
-            direction: 'desc',
-        },
+        ...(seesPrices
+            ? [
+                  {
+                      label: t('models.sort.price_low'),
+                      sort: 'price',
+                      direction: 'asc' as const,
+                  },
+                  {
+                      label: t('models.sort.price_high'),
+                      sort: 'price',
+                      direction: 'desc' as const,
+                  },
+              ]
+            : []),
         { label: t('models.sort.newest'), sort: 'created', direction: 'desc' },
     ];
 

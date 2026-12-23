@@ -77,7 +77,7 @@ describe('access', function () {
         'admin' => [RoleName::Admin, ['preforms', 'customers', 'models', 'suppliers', 'production_orders', 'maintenance']],
         'sales' => [RoleName::Sales, ['preforms', 'customers', 'models', 'production_orders', 'maintenance']],
         'accounting' => [RoleName::Accounting, ['preforms', 'customers', 'models', 'suppliers']],
-        'factory' => [RoleName::Factory, ['production_orders']],
+        'factory' => [RoleName::Factory, ['models', 'production_orders']],
     ]);
 });
 
@@ -291,8 +291,10 @@ describe('what stays private', function () {
         $records = seedHaddadEverywhere();
         $groups = searchGroups($this, searcher(RoleName::Factory), 'haddad');
 
-        expect(array_keys($groups))->toBe(['production_orders'])
-            ->and($groups['production_orders']['items'])->toHaveCount(1);
+        // The catalog is open to it, without a price.
+        expect(array_keys($groups))->toEqualCanonicalizing(['models', 'production_orders'])
+            ->and($groups['production_orders']['items'])->toHaveCount(1)
+            ->and($groups['models']['items'][0])->not->toHaveKey('price');
 
         $item = $groups['production_orders']['items'][0];
 

@@ -132,7 +132,7 @@ class SaveStockItemRequest extends FormRequest
             'notes' => $text('notes'),
         ];
 
-        if ($user?->can(PermissionName::ModelsView->value)) {
+        if ($user?->seesPrices()) {
             $attributes['sale_price'] = $text('sale_price');
         }
 

@@ -8,6 +8,8 @@ export type UseAuthReturn = {
     roles: RoleName[];
     can: (permission: Permission) => boolean;
     hasRole: (role: RoleName) => boolean;
+    /** Catalog prices: `models.view`, never for the Factory role (it opens the catalog without prices). */
+    seesPrices: boolean;
 };
 
 /**
@@ -29,7 +31,9 @@ export function useAuth(): UseAuthReturn {
         [auth.roles],
     );
 
-    return { user: auth.user, roles: auth.roles, can, hasRole };
+    const seesPrices = can('models.view') && !auth.roles.includes('factory');
+
+    return { user: auth.user, roles: auth.roles, can, hasRole, seesPrices };
 }
 
 /**

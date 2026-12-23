@@ -74,6 +74,7 @@ enum RoleName: string
             self::Factory => [
                 PermissionName::ProductionOrdersView,
                 PermissionName::WarehouseView,
+                PermissionName::ModelsView,
             ],
         };
     }

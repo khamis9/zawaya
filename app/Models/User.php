@@ -235,6 +235,16 @@ class User extends Authenticatable implements HasLocalePreference
     }
 
     /**
+     * Whether this user may see catalog prices (retail, wholesale, sale and set
+     * prices): `models.view`, never for the Factory role. `models.view` alone
+     * opens the catalog pages; this decides about the money in them.
+     */
+    public function seesPrices(): bool
+    {
+        return $this->can(PermissionName::ModelsView->value) && ! $this->hasRole(RoleName::Factory);
+    }
+
+    /**
      * Active users who may write preforms, so who can be chosen as the seller.
      *
      * @param  Builder<User>  $query

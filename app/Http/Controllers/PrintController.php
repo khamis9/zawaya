@@ -198,7 +198,7 @@ class PrintController extends Controller
             ->filter(fn (Collection $group): bool => $group->isNotEmpty());
 
         return $this->job(__('print.price_list_title'), [
-            new PrintSheet('print.showroom-price-list', ['groups' => $groups, 'date' => now(), 'withPrices' => (bool) $request->user()?->can(PermissionName::ModelsView->value)]),
+            new PrintSheet('print.showroom-price-list', ['groups' => $groups, 'date' => now(), 'withPrices' => $request->user()?->seesPrices() === true]),
         ], filename: 'showroom-price-list-'.today()->toDateString());
     }
 

@@ -252,7 +252,7 @@ describe('while logged in as the employee', function () {
         $this->get(route('production-orders.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('auth.permissions', ['production_orders.view', 'warehouse.view']));
+                ->where('auth.permissions', ['production_orders.view', 'warehouse.view', 'models.view']));
         $this->get(route('preforms.index'))->assertForbidden();
         $this->get(route('customer-accounts.index'))->assertForbidden();
         $this->get(route('admin.settings.index'))->assertForbidden();

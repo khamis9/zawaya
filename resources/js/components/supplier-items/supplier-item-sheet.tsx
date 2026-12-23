@@ -63,12 +63,12 @@ function ItemForm({
     onClose: () => void;
 }) {
     const { t } = useTranslation();
-    const { can } = useAuth();
+    const { can, seesPrices } = useAuth();
     const { categoriesFor } = useCatalog();
     const formId = useId();
     const [submitting, setSubmitting] = useState(false);
     const seesBuyPrice = can('models.view_cost') || can('supplier_orders.view');
-    const seesSalePrices = can('models.view');
+    const seesSalePrices = seesPrices;
 
     const schema = useMemo(() => {
         const price = moneyString(t('zod.money'), { required: false });

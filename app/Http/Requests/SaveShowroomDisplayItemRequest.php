@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Enums\PermissionName;
 use App\Enums\SaleUnit;
 use App\Models\FurnitureModelPiece;
 use App\Models\ShowroomDisplayItem;
@@ -30,7 +29,7 @@ class SaveShowroomDisplayItemRequest extends FormRequest
      */
     protected function prepareForValidation(): void
     {
-        if ($this->user()?->can(PermissionName::ModelsView->value) === true) {
+        if ($this->user()?->seesPrices() === true) {
             return;
         }
 

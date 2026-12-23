@@ -266,7 +266,7 @@ class ActivityResource extends JsonResource
             ...($viewer?->can(PermissionName::ModelsViewCost->value) ? [] : self::COST_FIELDS),
             ...($viewer?->can(PermissionName::ProfitsView->value) ? [] : self::PROFIT_FIELDS),
             ...($viewer !== null && SupplierItem::seesBuyPrice($viewer) ? [] : ['buy_price']),
-            ...($viewer?->can(PermissionName::ModelsView->value) ? [] : self::PRICE_FIELDS),
+            ...($viewer?->seesPrices() ? [] : self::PRICE_FIELDS),
             ...($viewer?->can(PermissionName::EmployeesManage->value) ? [] : self::PAY_FIELDS),
             // A display price is money: never for the factory role.
             ...($viewer?->hasRole(RoleName::Factory->value) ? ['price'] : []),

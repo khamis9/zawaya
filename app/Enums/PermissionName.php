@@ -108,8 +108,10 @@ enum PermissionName: string
 
     /**
      * Permissions that open a page or a field with money (prices, costs,
-     * totals, balances). The factory role can never hold them, whatever an
-     * administrator tries in the roles matrix.
+     * totals, balances), or a form with prices. The factory role can never hold
+     * them, whatever an administrator tries in the roles matrix. `models.view`
+     * is not here: the factory opens the catalog, but never sees a price in it
+     * (`User::seesPrices()`).
      *
      * @return list<string>
      */
@@ -117,7 +119,7 @@ enum PermissionName: string
     {
         return array_values(array_filter(
             self::values(),
-            fn (string $name): bool => in_array($name, [self::ModelsView->value, self::ModelsViewCost->value, self::ProfitsView->value], true)
+            fn (string $name): bool => in_array($name, [self::ModelsCreate->value, self::ModelsUpdate->value, self::ModelsDelete->value, self::ModelsViewCost->value, self::ProfitsView->value], true)
                 || preg_match('/^(preforms|customer_accounts|supplier_orders|supplier_items|suppliers|cash_box|employees)\./', $name) === 1,
         ));
     }

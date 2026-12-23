@@ -38,10 +38,10 @@ export default function SupplierItemsIndex({
 }: SupplierItemsIndexProps) {
     const { t } = useTranslation();
     const { categories, categoryName } = useCatalog();
-    const { can } = useAuth();
+    const { can, seesPrices } = useAuth();
     const [creating, setCreating] = useState(false);
     const seesBuyPrice = can('models.view_cost') || can('supplier_orders.view');
-    const seesSalePrices = can('models.view');
+    const seesSalePrices = seesPrices;
 
     const columns = useMemo(
         () =>

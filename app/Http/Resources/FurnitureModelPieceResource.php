@@ -20,7 +20,7 @@ class FurnitureModelPieceResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $seesPrices = (bool) $request->user()?->can(PermissionName::ModelsView->value);
+        $seesPrices = $request->user()?->seesPrices() === true;
 
         return [
             'id' => $this->id,

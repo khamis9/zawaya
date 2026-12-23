@@ -399,7 +399,7 @@ describe('show', function () {
                 ->component('admin/users/show')
                 ->where('user.id', $user->id)
                 ->where('user.role', 'factory')
-                ->where('permissions', ['production_orders.view', 'warehouse.view'])
+                ->where('permissions', ['production_orders.view', 'warehouse.view', 'models.view'])
                 ->missing('activity')
                 ->loadDeferredProps(fn (Assert $reload) => $reload->has('activity')));
     });

@@ -37,10 +37,10 @@ class FurnitureModelController extends Controller
                 'name' => 'search_name',
                 'category' => 'category',
                 // The set price, or the sum of the piece prices for models sold by piece.
-                'price' => fn (Builder $query, string $direction) => $query->orderByRaw(
+                ...($request->user()?->seesPrices() ? ['price' => fn (Builder $query, string $direction) => $query->orderByRaw(
                     'COALESCE(set_retail_price, (SELECT SUM(retail_price) FROM furniture_model_pieces WHERE furniture_model_pieces.furniture_model_id = furniture_models.id)) '
                     .($direction === 'desc' ? 'DESC' : 'ASC').' NULLS LAST',
-                ),
+                )] : []),
                 'created' => 'created_at',
             ], default: 'name')
             ->filter('category', fn (Builder $query, string $category) => $query->where('category', $category), app(CatalogLists::class)->categoryKeys())

@@ -58,7 +58,7 @@ class StockItemResource extends JsonResource
                 'depth_cm' => $piece->depth_cm,
             ])->values()->all()),
             'color' => $this->color,
-            'sale_price' => $this->when((bool) $user?->can(PermissionName::ModelsView->value), fn () => $this->sale_price),
+            'sale_price' => $this->when($user?->seesPrices() === true, fn () => $this->sale_price),
             'cost_price' => $this->when((bool) $user?->can(PermissionName::ModelsViewCost->value), fn () => $this->cost_price),
             'stocked_on' => $this->stocked_on->toDateString(),
             'location' => $this->location,

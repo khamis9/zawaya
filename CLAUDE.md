@@ -484,7 +484,7 @@ Permissions are `module.action` (`view`, `create`, `update`, `delete`) plus `pre
 | maintenance | all | view, create | none | none |
 | customer_accounts | all | none | view, create, update | none |
 | profits (`view` only; grant in the roles matrix) | view | none | none | none |
-| models | all (+ `view_cost`) | view | view | none |
+| models | all (+ `view_cost`) | view | view | view (catalog pages only: it never sees a price, `User::seesPrices()`; `create`, `update`, `delete` and `view_cost` can never be given to it) |
 | showroom_display | all | view, create, update | view | none |
 | customers | all | view, create, update | view | none |
 | suppliers | all | none | view | none |

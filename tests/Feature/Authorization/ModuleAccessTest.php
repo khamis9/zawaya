@@ -86,7 +86,6 @@ test('roles cannot reach modules outside their permissions', function (RoleName 
     'factory on showroom display' => [RoleName::Factory, 'showroom-display.index'],
     'accounting on maintenance' => [RoleName::Accounting, 'maintenance.index'],
     'factory on maintenance' => [RoleName::Factory, 'maintenance.index'],
-    'factory on models & prices' => [RoleName::Factory, 'models.index'],
     'factory on the delivery schedule' => [RoleName::Factory, 'deliveries.index'],
     'accounting on the showroom orders log' => [RoleName::Accounting, 'showroom-orders.index'],
 ]);
@@ -96,6 +95,6 @@ test('the navigation only lists permissions the user holds', function () {
         ->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
             ->where('auth.roles', ['factory'])
-            ->where('auth.permissions', ['production_orders.view', 'warehouse.view']),
+            ->where('auth.permissions', ['production_orders.view', 'warehouse.view', 'models.view']),
         );
 });

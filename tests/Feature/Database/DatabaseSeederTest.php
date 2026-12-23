@@ -111,8 +111,8 @@ test('every role is seeded with its default permissions', function (RoleName $ro
     ],
     'factory' => [
         RoleName::Factory,
-        [PermissionName::ProductionOrdersView],
-        [PermissionName::ProductionOrdersUpdate, PermissionName::PreformsView, PermissionName::ModelsView],
+        [PermissionName::ProductionOrdersView, PermissionName::ModelsView],
+        [PermissionName::ProductionOrdersUpdate, PermissionName::PreformsView, PermissionName::ModelsUpdate],
     ],
 ]);
 

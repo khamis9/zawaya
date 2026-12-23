@@ -46,7 +46,7 @@ type StockShowProps = {
 
 export default function StockShow({ item, activity }: StockShowProps) {
     const { t } = useTranslation();
-    const { can, hasRole } = useAuth();
+    const { can, hasRole, seesPrices } = useAuth();
     const { categoryName, sizeName } = useCatalog();
     const [editing, setEditing] = useState(false);
     const [target, setTarget] = useState<StockStatus | null>(null);
@@ -195,7 +195,7 @@ export default function StockShow({ item, activity }: StockShowProps) {
                         >
                             {item.model && (
                                 <InfoItem label={t('fields.model')}>
-                                    {can('models.view') ? (
+                                    {seesPrices ? (
                                         <Link
                                             href={modelShow(item.model.id)}
                                             className="touch-hitbox font-medium text-caramel-ink underline-offset-4 hover:underline"

@@ -60,7 +60,7 @@ export default function ModelShow({
 }: ModelShowProps) {
     const { t } = useTranslation();
     const { categoryName, sizeName, layoutOf } = useCatalog();
-    const { can, hasRole } = useAuth();
+    const { can, hasRole, seesPrices } = useAuth();
     const [editing, setEditing] = useState(false);
     const [displaying, setDisplaying] = useState(false);
     const [viewing, setViewing] = useState(false);
@@ -180,75 +180,78 @@ export default function ModelShow({
                     </div>
 
                     <div className="flex flex-col gap-6 lg:col-span-2">
-                        <InfoCard
-                            title={t('models.prices_title')}
-                            icon={Tag}
-                            columns={1}
-                        >
-                            {model.set_retail_price !== null ? (
-                                <>
-                                    <InfoItem
-                                        label={`${t('models.sold_as_set')} · ${t('fields.retail_price')}`}
-                                    >
-                                        <Money
-                                            amount={model.set_retail_price}
-                                            className="text-2xl font-semibold"
-                                        />
-                                    </InfoItem>
-                                    <InfoItem
-                                        label={t('fields.wholesale_price')}
-                                    >
-                                        {model.set_wholesale_price !== null ? (
-                                            <Money
-                                                amount={
-                                                    model.set_wholesale_price
-                                                }
-                                                className="text-base font-medium"
-                                            />
-                                        ) : (
-                                            <span className="text-muted-foreground">
-                                                {t(
-                                                    'models.wholesale_same_as_retail',
-                                                )}
-                                            </span>
-                                        )}
-                                    </InfoItem>
-                                    {canSeeCost && (
+                        {seesPrices && (
+                            <InfoCard
+                                title={t('models.prices_title')}
+                                icon={Tag}
+                                columns={1}
+                            >
+                                {model.set_retail_price !== null ? (
+                                    <>
                                         <InfoItem
-                                            label={t('fields.cost_price')}
+                                            label={`${t('models.sold_as_set')} · ${t('fields.retail_price')}`}
                                         >
-                                            {model.set_cost_price && (
+                                            <Money
+                                                amount={model.set_retail_price}
+                                                className="text-2xl font-semibold"
+                                            />
+                                        </InfoItem>
+                                        <InfoItem
+                                            label={t('fields.wholesale_price')}
+                                        >
+                                            {model.set_wholesale_price !==
+                                            null ? (
                                                 <Money
                                                     amount={
-                                                        model.set_cost_price
+                                                        model.set_wholesale_price
                                                     }
+                                                    className="text-base font-medium"
                                                 />
+                                            ) : (
+                                                <span className="text-muted-foreground">
+                                                    {t(
+                                                        'models.wholesale_same_as_retail',
+                                                    )}
+                                                </span>
                                             )}
                                         </InfoItem>
-                                    )}
-                                </>
-                            ) : (
-                                <>
-                                    <InfoItem
-                                        label={`${t('models.price_of_pieces')} · ${t('fields.retail_price')}`}
-                                    >
-                                        <ModelPrice
-                                            model={model}
-                                            className="text-2xl font-semibold"
-                                        />
-                                    </InfoItem>
-                                    <InfoItem
-                                        label={t('fields.wholesale_price')}
-                                    >
-                                        <ModelPrice
-                                            model={model}
-                                            type="wholesale"
-                                            className="text-base font-medium"
-                                        />
-                                    </InfoItem>
-                                </>
-                            )}
-                        </InfoCard>
+                                        {canSeeCost && (
+                                            <InfoItem
+                                                label={t('fields.cost_price')}
+                                            >
+                                                {model.set_cost_price && (
+                                                    <Money
+                                                        amount={
+                                                            model.set_cost_price
+                                                        }
+                                                    />
+                                                )}
+                                            </InfoItem>
+                                        )}
+                                    </>
+                                ) : (
+                                    <>
+                                        <InfoItem
+                                            label={`${t('models.price_of_pieces')} · ${t('fields.retail_price')}`}
+                                        >
+                                            <ModelPrice
+                                                model={model}
+                                                className="text-2xl font-semibold"
+                                            />
+                                        </InfoItem>
+                                        <InfoItem
+                                            label={t('fields.wholesale_price')}
+                                        >
+                                            <ModelPrice
+                                                model={model}
+                                                type="wholesale"
+                                                className="text-base font-medium"
+                                            />
+                                        </InfoItem>
+                                    </>
+                                )}
+                            </InfoCard>
+                        )}
 
                         <InfoCard
                             title={t('fields.description')}
@@ -282,12 +285,18 @@ export default function ModelShow({
                                                 {t('fields.size_type')}
                                             </TableHead>
                                         )}
-                                        <TableHead className="text-end">
-                                            {t('fields.retail_price')}
-                                        </TableHead>
-                                        <TableHead className="text-end">
-                                            {t('fields.wholesale_price')}
-                                        </TableHead>
+                                        {seesPrices && (
+                                            <>
+                                                <TableHead className="text-end">
+                                                    {t('fields.retail_price')}
+                                                </TableHead>
+                                                <TableHead className="text-end">
+                                                    {t(
+                                                        'fields.wholesale_price',
+                                                    )}
+                                                </TableHead>
+                                            </>
+                                        )}
                                         {canSeeCost && (
                                             <TableHead className="text-end">
                                                 {t('fields.cost_price')}
@@ -312,27 +321,33 @@ export default function ModelShow({
                                                     )}
                                                 </TableCell>
                                             )}
-                                            <TableCell className="text-end">
-                                                <Money
-                                                    amount={piece.retail_price}
-                                                />
-                                            </TableCell>
-                                            <TableCell className="text-end text-muted-foreground">
-                                                {piece.wholesale_price !==
-                                                null ? (
-                                                    <Money
-                                                        amount={
-                                                            piece.wholesale_price
-                                                        }
-                                                    />
-                                                ) : (
-                                                    <span className="text-xs">
-                                                        {t(
-                                                            'models.wholesale_same_as_retail',
+                                            {seesPrices && (
+                                                <>
+                                                    <TableCell className="text-end">
+                                                        <Money
+                                                            amount={
+                                                                piece.retail_price
+                                                            }
+                                                        />
+                                                    </TableCell>
+                                                    <TableCell className="text-end text-muted-foreground">
+                                                        {piece.wholesale_price !==
+                                                        null ? (
+                                                            <Money
+                                                                amount={
+                                                                    piece.wholesale_price
+                                                                }
+                                                            />
+                                                        ) : (
+                                                            <span className="text-xs">
+                                                                {t(
+                                                                    'models.wholesale_same_as_retail',
+                                                                )}
+                                                            </span>
                                                         )}
-                                                    </span>
-                                                )}
-                                            </TableCell>
+                                                    </TableCell>
+                                                </>
+                                            )}
                                             {canSeeCost && (
                                                 <TableCell className="text-end text-muted-foreground">
                                                     <Money

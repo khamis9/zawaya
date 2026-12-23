@@ -134,10 +134,11 @@ describe('store', function () {
         $this->actingAs($seller)->post(route('models.store'), modelPayload())->assertForbidden();
     });
 
-    test('the factory cannot open the catalog', function () {
-        $this->actingAs(User::factory()->withRole(RoleName::Factory)->create())
-            ->get(route('models.index'))
-            ->assertForbidden();
+    test('the factory opens the catalog but cannot add to it', function () {
+        $factory = User::factory()->withRole(RoleName::Factory)->create();
+
+        $this->actingAs($factory)->get(route('models.index'))->assertOk();
+        $this->actingAs($factory)->post(route('models.store'), modelPayload())->assertForbidden();
     });
 });
 

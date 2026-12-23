@@ -652,7 +652,7 @@ function Change({
 function useSubjectHref(): (
     subject: NonNullable<ActivityEntry['subject']>,
 ) => string | null {
-    const { can } = useAuth();
+    const { can, seesPrices } = useAuth();
 
     return (subject) => {
         if (subject.id === null) {
@@ -682,9 +682,7 @@ function useSubjectHref(): (
             case 'settings':
                 return can('settings.manage') ? settingsIndex.url() : null;
             case 'model':
-                return can('models.view')
-                    ? modelShow.url(Number(subject.id))
-                    : null;
+                return seesPrices ? modelShow.url(Number(subject.id)) : null;
             case 'display_item':
                 return can('showroom_display.view')
                     ? displayShow.url(Number(subject.id))
