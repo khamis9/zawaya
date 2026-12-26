@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\SupplierPayment;
 use App\Models\User;
+use App\Support\AmountInWords;
 use App\Support\CashBox;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Validation\ValidationException;
@@ -243,6 +244,7 @@ describe('payment vouchers', function () {
             ->assertSee('Taxi driver')
             ->assertSee('Delivery fuel')
             ->assertSee('$35.50')
+            ->assertSee(AmountInWords::dollars('35.50'))
             ->assertSee(__('cash_box.categories.transport'));
 
         $number = $expense->fresh()->voucher_number;

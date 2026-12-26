@@ -1,3 +1,4 @@
+@use('App\Support\AmountInWords')
 @use('App\Support\PrintFormat')
 
 @includeWhen($voucher['voided'], 'print.partials.watermark', ['text' => __('print.receipt_voided')])
@@ -29,6 +30,10 @@
         <tr>
             <th>{{ __('print.receipt_amount') }}</th>
             <td><b class="num">{{ PrintFormat::money($voucher['amount']) }}</b></td>
+        </tr>
+        <tr>
+            <th>{{ __('print.amount_in_words') }}</th>
+            <td>{{ AmountInWords::dollars($voucher['amount']) }}</td>
         </tr>
         <tr>
             <th>{{ __('print.payment_method') }}</th>

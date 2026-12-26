@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\User;
+use App\Support\AmountInWords;
 use Database\Seeders\RolesAndPermissionsSeeder;
 
 beforeEach(function () {
@@ -64,6 +65,7 @@ describe('payment receipt', function () {
             ->assertSee('size: A5 portrait', false)
             ->assertSee(__('print.receipt_title'))
             ->assertSee('$640.00')
+            ->assertSee(AmountInWords::dollars('640.00'))
             ->assertSee(__('preforms.methods.whish'))
             ->assertSee('Maya Saad')
             ->assertSee('08/11/2026')

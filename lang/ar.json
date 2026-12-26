@@ -1026,6 +1026,7 @@
     "print.production_orders_title": "طلبات انتاج",
     "print.quantity": "العدد",
     "print.receipt_amount": "المبلغ",
+    "print.amount_in_words": "مبلغ وقدره",
     "print.receipt_date": "تاريخ الاستلام",
     "print.receipt_for": "عن",
     "print.receipt_number": "رقم الإيصال",

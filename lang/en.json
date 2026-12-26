@@ -1026,6 +1026,7 @@
     "print.production_orders_title": "Production orders",
     "print.quantity": "Qty",
     "print.receipt_amount": "Amount",
+    "print.amount_in_words": "The sum of",
     "print.receipt_date": "Receipt date",
     "print.receipt_for": "For",
     "print.receipt_number": "Receipt no.",

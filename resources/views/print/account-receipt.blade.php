@@ -1,3 +1,4 @@
+@use('App\Support\AmountInWords')
 @use('App\Support\Phone')
 @use('App\Support\PrintFormat')
 @php
@@ -36,6 +37,10 @@
         <tr>
             <th>{{ __('print.receipt_amount') }}</th>
             <td><b class="num">{{ PrintFormat::money($receipt['amount']) }}</b></td>
+        </tr>
+        <tr>
+            <th>{{ __('print.amount_in_words') }}</th>
+            <td>{{ AmountInWords::dollars($receipt['amount']) }}</td>
         </tr>
         <tr>
             <th>{{ __('print.payment_method') }}</th>

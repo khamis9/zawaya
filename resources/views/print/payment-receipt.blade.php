@@ -1,4 +1,5 @@
 @use('App\Enums\PaymentKind')
+@use('App\Support\AmountInWords')
 @use('App\Support\Money')
 @use('App\Support\Phone')
 @use('App\Support\PrintFormat')
@@ -41,6 +42,10 @@
         <tr>
             <th>{{ __('print.receipt_amount') }}</th>
             <td><b class="num">{{ PrintFormat::money($payment->amount) }}</b></td>
+        </tr>
+        <tr>
+            <th>{{ __('print.amount_in_words') }}</th>
+            <td>{{ AmountInWords::dollars($payment->amount) }}</td>
         </tr>
         <tr>
             <th>{{ __('print.remaining_on_preform') }}</th>
