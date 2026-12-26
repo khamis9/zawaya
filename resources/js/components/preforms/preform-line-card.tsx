@@ -578,6 +578,7 @@ export function PreformLineCard({
                             control={form.control}
                             name={`${name}.remarks`}
                             label={`${t('fields.notes')} (${t('common.optional')})`}
+                            description={t('preforms.line_notes_hint')}
                             dir="auto"
                             rows={2}
                         />

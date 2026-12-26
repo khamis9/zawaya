@@ -553,6 +553,9 @@ export default function ProductionOrderShow(props: ProductionOrderShowProps) {
                     <InfoItem label={t('fields.details')}>
                         {order.details && <bdi>{order.details}</bdi>}
                     </InfoItem>
+                    <InfoItem label={t('fields.notes')}>
+                        {order.remarks && <bdi>{order.remarks}</bdi>}
+                    </InfoItem>
                 </InfoCard>
 
                 {(order.images?.length ?? 0) > 0 && (

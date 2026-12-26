@@ -20,6 +20,9 @@ class CopyLinePhotos
     /** Copies of a preform line's photos. */
     public const string SOURCE = 'preform_line_media_id';
 
+    /** Copies of a catalog model's photo. */
+    public const string MODEL_SOURCE = 'model_media_id';
+
     /** Copies of a supplier item's photos. */
     public const string ITEM_SOURCE = 'supplier_item_media_id';
 

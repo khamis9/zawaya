@@ -105,8 +105,8 @@ function ItemForm({
 
     const submit = form.handleSubmit((data) => {
         const payload = {
-            // An item never moves to another supplier.
-            ...(item ? { _method: 'put' } : { supplier_id: data.supplier?.id }),
+            ...(item ? { _method: 'put' } : {}),
+            supplier_id: data.supplier?.id,
             name: data.name,
             category: data.category === NO_CATEGORY ? null : data.category,
             description: data.description || null,
@@ -160,7 +160,7 @@ function ItemForm({
                 noValidate
                 className="grid gap-5"
             >
-                {!item && !supplier && (
+                {(item || !supplier) && (
                     <Controller
                         control={form.control}
                         name="supplier"

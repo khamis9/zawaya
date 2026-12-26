@@ -37,6 +37,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property string $model_name
  * @property string|null $color
  * @property string|null $details
+ * @property string|null $remarks
  * @property CarbonInterface|null $sent_at
  * @property int|null $sent_by
  * @property CarbonInterface|null $updated_after_sending_at
@@ -60,7 +61,7 @@ use Spatie\MediaLibrary\HasMedia;
  * @property-read User|null $creator
  * @property-read Collection<int, ProductionOrderItem> $items
  */
-#[Fillable(['preform_line_id', 'type', 'model_name', 'color', 'details'])]
+#[Fillable(['preform_line_id', 'type', 'model_name', 'color', 'details', 'remarks'])]
 class ProductionOrder extends Model implements HasMedia
 {
     /** @use HasFactory<ProductionOrderFactory> */
@@ -97,7 +98,7 @@ class ProductionOrder extends Model implements HasMedia
     {
         return LogOptions::defaults()
             ->useLogName('production_orders')
-            ->logOnly(['model_name', 'color', 'details'])
+            ->logOnly(['model_name', 'color', 'details', 'remarks'])
             ->logOnlyDirty()
             ->dontLogEmptyChanges();
     }

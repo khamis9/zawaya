@@ -81,11 +81,15 @@
     </tbody>
 </table>
 
-@if ($order->details || $orderMedia->isNotEmpty())
+@if ($order->details || $order->remarks || $orderMedia->isNotEmpty())
     <div class="details after-table">
         <p class="heading-small">{{ __('print.details') }}</p>
         @if ($order->details)
             <p class="pre-line"><bdi>{{ $order->details }}</bdi></p>
+        @endif
+        @if ($order->remarks)
+            <p class="heading-small">{{ __('print.notes') }}</p>
+            <p class="pre-line"><bdi>{{ $order->remarks }}</bdi></p>
         @endif
         @include('print.production-order.partials.photos', ['media' => $orderMedia])
     </div>

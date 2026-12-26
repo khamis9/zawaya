@@ -98,7 +98,7 @@ class ProductionOrderSheets
         $marks = (int) ($order->cancelled_at !== null) + (int) ($order->updated_after_sending_at !== null) + (int) ($order->sent_at === null);
         $taken = self::extraHeaderLines($order) + $marks * self::LINES_PER_MARK;
 
-        return self::lineCount((string) $order->details) + $taken <= $limit
+        return self::lineCount(trim($order->details."\n".$order->remarks)) + $taken <= $limit
             && self::sizeColumnLineCount($order) + $taken <= self::SIZE_COLUMN_LINES;
     }
 

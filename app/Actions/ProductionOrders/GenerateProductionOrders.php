@@ -6,6 +6,7 @@ use App\Actions\Media\CopyLinePhotos;
 use App\Enums\LineSource;
 use App\Enums\ProductionOrderType;
 use App\Enums\SaleUnit;
+use App\Models\FurnitureModel;
 use App\Models\FurnitureModelPiece;
 use App\Models\LivingRoomSize;
 use App\Models\Preform;
@@ -14,6 +15,7 @@ use App\Models\PreformLinePiece;
 use App\Support\CatalogLists;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
  * Make one draft production order per preform line, prefilled from the line
@@ -34,7 +36,7 @@ class GenerateProductionOrders
             $lines = $preform->lines()
                 ->whereIn('source', [LineSource::Factory, LineSource::Mixed])
                 ->whereDoesntHave('productionOrders', fn ($orders) => $orders->whereNull('cancelled_at'))
-                ->with(['pieces.piece', 'furnitureModel.pieces', 'media'])
+                ->with(['pieces.piece', 'pieces.furnitureModel', 'furnitureModel.pieces', 'media'])
                 ->get();
 
             foreach ($lines as $line) {
@@ -49,6 +51,7 @@ class GenerateProductionOrders
                         'model_name' => $line->item_name,
                         'color' => $line->color,
                         'details' => $line->notes,
+                        'remarks' => $line->remarks,
                     ],
                     self::itemsFor($line, $type),
                     [],
@@ -56,11 +59,30 @@ class GenerateProductionOrders
                     $actorId,
                 );
 
+                CopyLinePhotos::handle($order, self::modelPhotosOf($line), source: CopyLinePhotos::MODEL_SOURCE);
                 CopyLinePhotos::handle($order, $line->getMedia('images'));
             }
 
             return $lines->count();
         });
+    }
+
+    /**
+     * The photo of the line's model and of every other model its pieces come
+     * from, each once.
+     *
+     * @return array<int, Media>
+     */
+    private static function modelPhotosOf(PreformLine $line): array
+    {
+        return collect([$line->furnitureModel])
+            ->concat($line->pieces->map(fn (PreformLinePiece $piece): ?FurnitureModel => $piece->furnitureModel))
+            ->filter()
+            ->unique('id')
+            ->map(fn (FurnitureModel $model): ?Media => $model->getFirstMedia('photo'))
+            ->filter()
+            ->values()
+            ->all();
     }
 
     public static function typeFor(?string $category): ProductionOrderType

@@ -41,6 +41,7 @@ class SaveProductionOrderRequest extends FormRequest
             'model_name' => ['required', 'string', 'max:200'],
             'color' => ['nullable', 'string', 'max:120'],
             'details' => ['nullable', 'string', 'max:5000'],
+            'remarks' => ['nullable', 'string', 'max:5000'],
             'images' => ['nullable', 'array', 'max:20'],
             'images.*' => [$image],
             'remove_images' => ['nullable', 'array'],
@@ -72,6 +73,7 @@ class SaveProductionOrderRequest extends FormRequest
             'model_name' => __('fields.model_name'),
             'color' => __('fields.color'),
             'details' => __('fields.details'),
+            'remarks' => __('fields.notes'),
             'images' => __('fields.images'),
             'images.*' => __('fields.photo'),
             'items' => __('fields.pieces'),
@@ -113,7 +115,7 @@ class SaveProductionOrderRequest extends FormRequest
      */
     public function attributesForModel(): array
     {
-        $attributes = $this->safe()->only(['model_name', 'color', 'details']);
+        $attributes = $this->safe()->only(['model_name', 'color', 'details', 'remarks']);
 
         return $this->order() === null ? [...$attributes, 'type' => $this->orderType()] : $attributes;
     }

@@ -68,7 +68,7 @@ test('an item is added with its photo, edited, archived and restored', function 
         ->and($item->getMedia('images'))->toHaveCount(1);
 
     $this->actingAs($this->admin)
-        ->put(route('supplier-items.update', $item), itemPayload($this->supplier, ['supplier_id' => null, 'name' => 'Marble top']))
+        ->put(route('supplier-items.update', $item), itemPayload($this->supplier, ['name' => 'Marble top']))
         ->assertRedirect()
         ->assertSessionHasNoErrors();
 
@@ -79,12 +79,32 @@ test('an item is added with its photo, edited, archived and restored', function 
     expect($item->fresh()->archived_at)->toBeNull();
 });
 
-test('an item never moves to another supplier', function () {
+test('an item can move to another supplier without touching old orders', function () {
     $item = SupplierItem::factory()->create(['supplier_id' => $this->supplier->id]);
+    $other = Supplier::factory()->create();
+    $this->actingAs($this->accounting)
+        ->post(route('supplier-orders.store'), itemOrderPayload($this->supplier, ['supplier_item_id' => $item->id]))
+        ->assertSessionHasNoErrors();
+    $order = SupplierOrder::query()->sole();
+    $total = $order->total;
 
     $this->actingAs($this->accounting)
-        ->put(route('supplier-items.update', $item), itemPayload($this->supplier, ['supplier_id' => Supplier::factory()->create()->id]))
-        ->assertSessionHasErrors('supplier_id');
+        ->put(route('supplier-items.update', $item), itemPayload($other))
+        ->assertSessionHasNoErrors();
+
+    expect($item->fresh()->supplier_id)->toBe($other->id)
+        ->and($order->fresh()->total)->toBe($total);
+
+    // The old order stays editable with its line kept.
+    $line = $order->lines()->sole();
+    $this->actingAs($this->accounting)
+        ->put(route('supplier-orders.update', $order), itemOrderPayload($this->supplier, ['id' => $line->id, 'supplier_item_id' => $item->id]))
+        ->assertSessionHasNoErrors();
+
+    // A new line still only takes the order's own supplier's items.
+    $this->actingAs($this->accounting)
+        ->post(route('supplier-orders.store'), itemOrderPayload($this->supplier, ['supplier_item_id' => $item->id]))
+        ->assertSessionHasErrors('lines.0.supplier_item_id');
 });
 
 test('the list searches by item and supplier name and hides archived items', function () {
@@ -143,7 +163,7 @@ describe('prices', function () {
                 ->missing('items.data.0.wholesale_price'));
 
         $this->actingAs($buyer)
-            ->put(route('supplier-items.update', $item), itemPayload($this->supplier, ['supplier_id' => null, 'retail_price' => '1']))
+            ->put(route('supplier-items.update', $item), itemPayload($this->supplier, ['retail_price' => '1']))
             ->assertRedirect()
             ->assertSessionHasNoErrors();
 

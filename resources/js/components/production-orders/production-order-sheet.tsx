@@ -135,6 +135,7 @@ function OrderForm({
                     model_name: z.string().trim().min(1).max(200),
                     color: z.string().trim().max(120),
                     details: z.string().trim().max(5000),
+                    remarks: z.string().trim().max(5000),
                     images: z.custom<MultiImageValue>(),
                     items: z.array(
                         z.object({
@@ -187,6 +188,7 @@ function OrderForm({
             model_name: order?.model_name ?? '',
             color: order?.color ?? '',
             details: order?.details ?? '',
+            remarks: order?.remarks ?? '',
             images: emptyMultiImageValue,
             items:
                 initialType === 'living_room'
@@ -250,6 +252,7 @@ function OrderForm({
             model_name: data.model_name,
             color: data.color || null,
             details: data.details || null,
+            remarks: data.remarks || null,
             images: data.images.files,
             remove_images: data.images.remove,
             items: data.items.map((item) => ({
@@ -619,6 +622,14 @@ function OrderForm({
                     label={t('fields.details')}
                     dir="auto"
                     rows={5}
+                />
+
+                <TextareaField
+                    control={form.control}
+                    name="remarks"
+                    label={`${t('fields.notes')} (${t('common.optional')})`}
+                    dir="auto"
+                    rows={3}
                 />
 
                 <MultiImageField

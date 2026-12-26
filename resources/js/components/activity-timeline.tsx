@@ -237,6 +237,7 @@ const fieldLabels: Record<string, TranslationKey> = {
     note: 'fields.notes',
     model_name: 'fields.model_name',
     details: 'fields.details',
+    remarks: 'fields.notes',
     items: 'fields.pieces',
     images: 'fields.images',
     line_name: 'fields.item_name',

@@ -139,6 +139,13 @@ class SaveSupplierOrderRequest extends FormRequest
                 /** @var SupplierOrderLine|null $existing */
                 $existing = filled($line['id'] ?? null) ? $saved->get((int) $line['id']) : null;
 
+                // A line saved earlier keeps its item even if the item has since moved to another supplier.
+                $keepsItem = $existing !== null && $existing->supplier_item_id === (int) $line['supplier_item_id'];
+
+                if ($keepsItem && $item === null) {
+                    continue;
+                }
+
                 if ($item === null || ($item->isArchived() && $existing?->supplier_item_id !== $item->id)) {
                     $validator->errors()->add("lines.{$index}.supplier_item_id", __('supplier_orders.errors.invalid_item'));
                 }

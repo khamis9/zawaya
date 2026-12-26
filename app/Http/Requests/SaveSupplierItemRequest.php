@@ -32,10 +32,8 @@ class SaveSupplierItemRequest extends FormRequest
         $item = $this->item();
 
         return [
-            // An existing item stays with its supplier.
-            'supplier_id' => $item === null
-                ? ['required', 'integer', Rule::exists('suppliers', 'id')->whereNull('deleted_at')]
-                : ['prohibited'],
+            // An edit may move the item to another supplier (orders keep their lines).
+            'supplier_id' => [$item === null ? 'required' : 'sometimes', 'integer', Rule::exists('suppliers', 'id')->whereNull('deleted_at')],
             'name' => ['required', 'string', 'max:200'],
             'category' => ['nullable', app(CatalogLists::class)->categoryRule([$item?->category])],
             'description' => ['nullable', 'string', 'max:2000'],
@@ -94,11 +92,6 @@ class SaveSupplierItemRequest extends FormRequest
     {
         $data = $this->validated();
         $attributes = [];
-
-        // The supplier is only taken for a new item (an empty value passes `prohibited`).
-        if ($this->item() !== null) {
-            unset($data['supplier_id']);
-        }
 
         foreach (['supplier_id', 'name', 'category', 'description', 'buy_price', 'wholesale_price', 'retail_price'] as $field) {
             if (array_key_exists($field, $data)) {

@@ -900,6 +900,7 @@
     "preforms.errors.upload_too_large": "Too many new photos for one save (:count photos, :size MB). One save takes at most :max photos and :limit MB. Save now, then add the rest by editing the preform.",
     "preforms.first_payment_only": "Only the first payment is listed here. The paid and remaining totals are in the summary above.",
     "preforms.line_has_production_order": "Has a production order",
+    "preforms.line_notes_hint": "The factory sees this. Do not write prices.",
     "preforms.line_photos_hint": "Optional. Photos of details or measurements. The factory sees them on the production order; they are not printed on the customer copy.",
     "preforms.lines": "Items",
     "preforms.lines_empty_hint": "No items yet. Add a model from the catalog or another item.",

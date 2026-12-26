@@ -431,6 +431,7 @@ export type FactoryProductionOrder = {
     model_name: string;
     color: string | null;
     details: string | null;
+    remarks: string | null;
     items?: ProductionOrderItem[];
     images?: ImageValue[];
     /** Where its goods are: waiting, in the warehouse, delivered. */

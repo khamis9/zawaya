@@ -24,6 +24,10 @@
                     @if ($order->details)
                         <p class="pre-line"><bdi>{{ $order->details }}</bdi></p>
                     @endif
+                    @if ($order->remarks)
+                        <p class="heading-small">{{ __('print.notes') }}</p>
+                        <p class="pre-line"><bdi>{{ $order->remarks }}</bdi></p>
+                    @endif
                     @if ($photos)
                         @include('print.production-order.partials.photos', ['media' => $media])
                     @endif

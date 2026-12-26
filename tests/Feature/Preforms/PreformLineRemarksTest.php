@@ -2,10 +2,13 @@
 
 use App\Enums\RoleName;
 use App\Models\Customer;
+use App\Models\FurnitureModel;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function () {
@@ -60,7 +63,7 @@ test('a line keeps its notes apart from its details, and the notes are logged', 
     expect($line->fresh()->remarks)->toBeNull();
 });
 
-test('production orders get the details but never the notes', function () {
+test('production orders get the details and the notes, and print them', function () {
     $seller = User::factory()->withRole(RoleName::Sales)->create();
     $preform = Preform::factory()->create();
     $preform->lines()->create([
@@ -70,7 +73,7 @@ test('production orders get the details but never the notes', function () {
         'unit_price' => '300',
         'line_total' => '300',
         'notes' => 'Oak, 180 cm',
-        'remarks' => 'Internal: customer will confirm the colour',
+        'remarks' => 'Leave room for the cables',
     ]);
 
     $this->actingAs($seller)->post(route('production-orders.generate', $preform))->assertSessionHasNoErrors();
@@ -78,7 +81,40 @@ test('production orders get the details but never the notes', function () {
     $order = ProductionOrder::query()->sole();
 
     expect($order->details)->toBe('Oak, 180 cm')
-        ->and(json_encode($order->toArray()))->not->toContain('customer will confirm');
+        ->and($order->remarks)->toBe('Leave room for the cables');
+
+    $order->forceFill(['sent_at' => now()])->save();
+
+    $this->actingAs($seller)
+        ->get(route('print.production-order', $order))
+        ->assertOk()
+        ->assertSee('Leave room for the cables');
+});
+
+test('a model photo is copied onto a generated production order', function () {
+    Storage::fake('public');
+    $seller = User::factory()->withRole(RoleName::Sales)->create();
+    $model = FurnitureModel::factory()->create();
+    $model->addMedia(UploadedFile::fake()->image('model.jpg'))->toMediaCollection('photo');
+    $preform = Preform::factory()->create();
+    $preform->lines()->create([
+        'furniture_model_id' => $model->id,
+        'item_name' => 'Sofa',
+        'category' => 'other',
+        'quantity' => 1,
+        'unit_price' => '300',
+        'line_total' => '300',
+    ]);
+    $preform->lines()->create(['item_name' => 'No photo', 'category' => 'other', 'quantity' => 1, 'unit_price' => '1', 'line_total' => '1']);
+
+    $this->actingAs($seller)->post(route('production-orders.generate', $preform))->assertSessionHasNoErrors();
+
+    $withModel = ProductionOrder::query()->where('model_name', 'Sofa')->sole();
+    $without = ProductionOrder::query()->where('model_name', 'No photo')->sole();
+
+    expect($withModel->getMedia('images'))->toHaveCount(1)
+        ->and($withModel->getFirstMedia('images')->getCustomProperty('model_media_id'))->toBe($model->getFirstMedia('photo')->id)
+        ->and($without->getMedia('images'))->toHaveCount(0);
 });
 
 test('the customer print shows details and notes under each other', function () {
