@@ -83,40 +83,10 @@ describe('lines removed or changed on a preform', function () {
             ->and(orderOfLine($preform, 0)->trashed())->toBeFalse();
     });
 
-    test('a changed quantity keeps a sent order and flags it for review', function () {
-        [$preform, $seller, $payload] = preformWithOrders();
-        $sent = orderOfLine($preform, 1);
-        $sent->forceFill(['sent_at' => now()])->save();
-        $payload['lines'][1]['quantity'] = 3;
-
-        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload)->assertSessionHasNoErrors();
-
-        $sent->refresh();
-        $entry = Activity::query()->where('event', 'flagged_for_review')->where('subject_type', $sent->getMorphClass())->sole();
-
-        expect($sent->status())->toBe(ProductionOrderStatus::Sent)
-            ->and($sent->cancelled_at)->toBeNull()
-            ->and($sent->needsReview())->toBeTrue()
-            ->and($entry->causer_id)->toBe($seller->id)
-            ->and($sent->updated_after_sending_at)->toBeNull()
-            ->and(ProductionOrder::query()->count())->toBe(2);
-    });
-
-    test('a draft order is flagged too, not deleted', function () {
-        [$preform, $seller, $payload] = preformWithOrders();
-        $draft = orderOfLine($preform, 0);
-        $payload['lines'][0]['quantity'] = 4;
-
-        $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
-
-        expect($draft->fresh()->trashed())->toBeFalse()
-            ->and($draft->fresh()->needsReview())->toBeTrue();
-    });
-
     test('the showroom sees what changed, and the factory sees nothing of it', function () {
         [$preform, $seller, $payload] = preformWithOrders();
         $order = orderOfLine($preform, 1);
-        $order->forceFill(['sent_at' => now()])->save();
+        $order->forceFill(['sent_at' => now(), 'warehouse_state' => 'arrived'])->save();
         $payload['lines'][1]['quantity'] = 5;
         $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
 
@@ -136,7 +106,7 @@ describe('lines removed or changed on a preform', function () {
     test('changes are measured against the order as it was, and changing back clears the flag', function () {
         [$preform, $seller, $payload] = preformWithOrders();
         $order = orderOfLine($preform, 1);
-        $order->forceFill(['sent_at' => now()])->save();
+        $order->forceFill(['sent_at' => now(), 'warehouse_state' => 'arrived'])->save();
 
         $payload['lines'][1]['quantity'] = 3;
         $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
@@ -169,7 +139,7 @@ describe('lines removed or changed on a preform', function () {
     test('saving the order clears the flag, and a real change tells the factory', function () {
         [$preform, $seller, $payload] = preformWithOrders();
         $order = orderOfLine($preform, 1);
-        $order->forceFill(['sent_at' => now()])->save();
+        $order->forceFill(['sent_at' => now(), 'warehouse_state' => 'arrived'])->save();
         $payload['lines'][1]['quantity'] = 3;
         $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
 
@@ -190,7 +160,7 @@ describe('lines removed or changed on a preform', function () {
     test('saving an order that already matches clears the flag without alerting the factory', function () {
         [$preform, $seller, $payload] = preformWithOrders();
         $order = orderOfLine($preform, 1);
-        $order->forceFill(['sent_at' => now()])->save();
+        $order->forceFill(['sent_at' => now(), 'warehouse_state' => 'arrived'])->save();
         $payload['lines'][1]['quantity'] = 3;
         $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
 
@@ -208,7 +178,7 @@ describe('lines removed or changed on a preform', function () {
     test('removing the flagged line still cancels the sent order and drops the flag', function () {
         [$preform, $seller, $payload] = preformWithOrders();
         $order = orderOfLine($preform, 1);
-        $order->forceFill(['sent_at' => now()])->save();
+        $order->forceFill(['sent_at' => now(), 'warehouse_state' => 'arrived'])->save();
         $payload['lines'][1]['quantity'] = 3;
         $this->actingAs($seller)->put(route('preforms.update', $preform), $payload);
         unset($payload['lines'][1]);

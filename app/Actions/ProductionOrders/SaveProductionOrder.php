@@ -3,10 +3,12 @@
 namespace App\Actions\ProductionOrders;
 
 use App\Actions\Media\SyncImages;
+use App\Enums\ProductionOrderType;
 use App\Models\Preform;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderItem;
 use App\Support\Notifier;
+use Closure;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
@@ -21,6 +23,7 @@ class SaveProductionOrder
      * @param  list<array{id: int|null, attributes: array<string, mixed>, images: list<UploadedFile>, remove_images: list<int>}>  $items
      * @param  list<UploadedFile>  $images
      * @param  list<int>  $removeImages
+     * @param  (Closure(ProductionOrder): list<array{old: string|null, new: string|null}>)|null  $copyImages  copies photos onto the order and returns the changes, for the same activity entry
      */
     public static function handle(
         ?ProductionOrder $order,
@@ -30,11 +33,13 @@ class SaveProductionOrder
         array $images,
         array $removeImages,
         ?int $actorId,
+        ?Closure $copyImages = null,
     ): ProductionOrder {
-        return DB::transaction(function () use ($order, $preform, $attributes, $items, $images, $removeImages, $actorId): ProductionOrder {
+        return DB::transaction(function () use ($order, $preform, $attributes, $items, $images, $removeImages, $actorId, $copyImages): ProductionOrder {
             $isNew = $order === null;
             $order ??= new ProductionOrder;
             $before = $isNew ? [] : ProductionOrder::extractChanges($order);
+            $typeBefore = $isNew ? null : $order->type;
             $itemsBefore = $isNew ? '' : self::summary($order);
 
             if ($isNew) {
@@ -61,8 +66,12 @@ class SaveProductionOrder
                 $imageChanges[] = $orderImages;
             }
 
+            if ($copyImages !== null) {
+                $imageChanges = [...$imageChanges, ...$copyImages($order)];
+            }
+
             if (! $isNew) {
-                self::logUpdate($order, $before, $itemsBefore, $imageChanges, $actorId);
+                self::logUpdate($order, $before, $typeBefore, $itemsBefore, $imageChanges, $actorId);
             }
 
             return $order;
@@ -112,7 +121,7 @@ class SaveProductionOrder
      * @param  array<string, mixed>  $before
      * @param  list<array{old: string|null, new: string|null}>  $imageChanges
      */
-    private static function logUpdate(ProductionOrder $order, array $before, string $itemsBefore, array $imageChanges, ?int $actorId): void
+    private static function logUpdate(ProductionOrder $order, array $before, ?ProductionOrderType $typeBefore, string $itemsBefore, array $imageChanges, ?int $actorId): void
     {
         $after = ProductionOrder::extractChanges($order->refresh());
         $changes = ['attributes' => [], 'old' => []];
@@ -122,6 +131,11 @@ class SaveProductionOrder
                 $changes['attributes'][$field] = $value;
                 $changes['old'][$field] = $before[$field] ?? null;
             }
+        }
+
+        if ($typeBefore !== $order->type) {
+            $changes['attributes']['order_type'] = $order->type->value;
+            $changes['old']['order_type'] = $typeBefore?->value;
         }
 
         $itemsAfter = self::summary($order);

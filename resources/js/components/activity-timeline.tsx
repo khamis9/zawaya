@@ -236,6 +236,7 @@ const fieldLabels: Record<string, TranslationKey> = {
     paid_on: 'fields.date',
     note: 'fields.notes',
     model_name: 'fields.model_name',
+    order_type: 'fields.type',
     details: 'fields.details',
     remarks: 'fields.notes',
     items: 'fields.pieces',
@@ -423,6 +424,8 @@ function presentValue(
             );
         case 'type':
             return t(`customers.types.${value as CustomerType}`);
+        case 'order_type':
+            return t(`production_orders.types.${value as 'generic'}`);
         case 'is_active':
             return t(value ? 'status.active' : 'status.inactive');
         case 'locale':

@@ -73,7 +73,7 @@ class GenerateProductionOrders
      *
      * @return array<int, Media>
      */
-    private static function modelPhotosOf(PreformLine $line): array
+    public static function modelPhotosOf(PreformLine $line): array
     {
         return collect([$line->furnitureModel])
             ->concat($line->pieces->map(fn (PreformLinePiece $piece): ?FurnitureModel => $piece->furnitureModel))
@@ -91,11 +91,38 @@ class GenerateProductionOrders
     }
 
     /**
+     * The line's rows as SaveProductionOrder takes them.
+     *
      * @return list<array{id: null, attributes: array<string, mixed>, images: array{}, remove_images: array{}}>
      */
-    private static function itemsFor(PreformLine $line, ProductionOrderType $type): array
+    public static function itemsFor(PreformLine $line, ProductionOrderType $type): array
+    {
+        return array_map(function (array $row): array {
+            unset($row['source']);
+
+            return ['id' => null, 'attributes' => $row, 'images' => [], 'remove_images' => []];
+        }, self::rowsFor($line, $type));
+    }
+
+    /**
+     * The rows an order of this type gets from the line. `source` says where a
+     * row comes from (a catalog piece, or the custom item itself), so the same
+     * row can be found again after the line changed (SyncOrderWithLine).
+     *
+     * @return list<array{name: string|null, size_type: string|null, length_cm: int|null, depth_cm: int|null, quantity: int, source: string|null}>
+     */
+    public static function rowsFor(PreformLine $line, ProductionOrderType $type): array
     {
         $pieces = self::piecesOf($line);
+        // A line without pieces is one named row.
+        $named = collect([[
+            'name' => $line->item_name,
+            'size_type' => null,
+            'length_cm' => null,
+            'depth_cm' => null,
+            'quantity' => $line->quantity,
+            'source' => $line->isCustom() ? 'custom' : null,
+        ]]);
 
         if ($type === ProductionOrderType::LivingRoom) {
             // A row per size, then the pieces without a size (chairs and the
@@ -111,7 +138,8 @@ class GenerateProductionOrders
                         'name' => null,
                         'length_cm' => $measured['length_cm'] ?? null,
                         'depth_cm' => $measured['depth_cm'] ?? null,
-                        'quantity' => $ofSize->sum('quantity'),
+                        'quantity' => (int) $ofSize->sum('quantity'),
+                        'source' => null,
                     ];
                 })
                 ->filter(fn (array $row): bool => $row['quantity'] > 0)
@@ -120,42 +148,56 @@ class GenerateProductionOrders
 
             // An "other" item in the living-room category has no pieces: one named row.
             if ($pieces->isEmpty()) {
-                $rows = collect([['name' => $line->item_name, 'size_type' => null, 'quantity' => $line->quantity]]);
+                $rows = $named;
             }
         } else {
             $rows = $pieces->isEmpty()
-                ? collect([['name' => $line->item_name, 'size_type' => null, 'quantity' => $line->quantity]])
+                ? $named
                 : $pieces->map(fn (array $piece): array => [...$piece, 'size_type' => null]);
         }
 
-        return array_values($rows
-            ->map(fn (array $row): array => ['id' => null, 'attributes' => $row, 'images' => [], 'remove_images' => []])
-            ->all());
+        return array_values($rows->all());
     }
 
     /**
      * What the line includes: its chosen pieces, or the model's pieces for a full set.
      *
-     * @return Collection<int, array{name: string, size_type: string|null, length_cm: int|null, depth_cm: int|null, quantity: int}>
+     * @return Collection<int, array{name: string, size_type: string|null, length_cm: int|null, depth_cm: int|null, quantity: int, source: string|null}>
      */
     private static function piecesOf(PreformLine $line): Collection
     {
         if ($line->sale_unit === SaleUnit::Pieces) {
-            return $line->pieces->toBase()->map(fn (PreformLinePiece $piece): array => [
-                'name' => $piece->piece_name,
-                'size_type' => $piece->size_type,
-                'length_cm' => $piece->piece?->length_cm,
-                'depth_cm' => $piece->piece?->depth_cm,
-                'quantity' => $piece->quantity,
-            ]);
+            return $line->pieces->toBase()->map(fn (PreformLinePiece $piece): array => self::pieceRow(
+                $piece->piece_name,
+                $piece->size_type,
+                $piece->piece,
+                $piece->quantity,
+                $piece->furniture_model_piece_id,
+            ));
         }
 
-        return ($line->furnitureModel->pieces ?? collect())->toBase()->map(fn (FurnitureModelPiece $piece): array => [
-            'name' => $piece->name,
-            'size_type' => $piece->size_type,
-            'length_cm' => $piece->length_cm,
-            'depth_cm' => $piece->depth_cm,
-            'quantity' => $line->quantity,
-        ]);
+        return ($line->furnitureModel->pieces ?? collect())->toBase()->map(fn (FurnitureModelPiece $piece): array => self::pieceRow(
+            $piece->name,
+            $piece->size_type,
+            $piece,
+            $line->quantity,
+            $piece->id,
+        ));
+    }
+
+    /**
+     * @param  FurnitureModelPiece|null  $catalog  gives the standard measurements
+     * @return array{name: string, size_type: string|null, length_cm: int|null, depth_cm: int|null, quantity: int, source: string|null}
+     */
+    private static function pieceRow(string $name, ?string $sizeType, ?FurnitureModelPiece $catalog, int $quantity, ?int $pieceId): array
+    {
+        return [
+            'name' => $name,
+            'size_type' => $sizeType,
+            'length_cm' => $catalog?->length_cm,
+            'depth_cm' => $catalog?->depth_cm,
+            'quantity' => $quantity,
+            'source' => $pieceId === null ? null : 'piece-'.$pieceId,
+        ];
     }
 }

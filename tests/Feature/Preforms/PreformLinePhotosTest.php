@@ -237,12 +237,34 @@ describe('photos on production orders', function () {
             ->and($second->fresh())->not->toBeNull();
     });
 
-    test('a sent order keeps its photos and is flagged for review until the change is undone', function () {
+    test('photos changed on the line reach its sent order too', function () {
         $preform = preformWithPhotos($this, ['first.jpg']);
         $line = $preform->lines()->firstOrFail();
         $this->actingAs($this->seller)->post(route('production-orders.generate', $preform));
         $order = ProductionOrder::query()->where('preform_line_id', $line->id)->firstOrFail();
         $order->forceFill(['sent_at' => now()])->save();
+
+        $this->actingAs($this->seller)
+            ->put(route('preforms.update', $preform), photoPreformPayload($this->customer, $this->seller, [
+                otherItem('Corner sofa', [
+                    'id' => $line->id,
+                    'images' => [photo('second.jpg')],
+                    'remove_images' => [$line->getMedia('images')->sole()->id],
+                ]),
+            ], ['photo_count' => 1]))
+            ->assertSessionHasNoErrors();
+
+        expect(photoNames($order))->toBe(['second'])
+            ->and($order->fresh()->updated_after_sending_at)->not->toBeNull()
+            ->and($order->fresh()->needsReview())->toBeFalse();
+    });
+
+    test('an arrived order keeps its photos and is flagged for review until the change is undone', function () {
+        $preform = preformWithPhotos($this, ['first.jpg']);
+        $line = $preform->lines()->firstOrFail();
+        $this->actingAs($this->seller)->post(route('production-orders.generate', $preform));
+        $order = ProductionOrder::query()->where('preform_line_id', $line->id)->firstOrFail();
+        $order->forceFill(['sent_at' => now(), 'warehouse_state' => 'arrived'])->save();
 
         $this->actingAs($this->seller)
             ->put(route('preforms.update', $preform), photoPreformPayload($this->customer, $this->seller, [

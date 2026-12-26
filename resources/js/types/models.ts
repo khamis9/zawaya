@@ -452,6 +452,11 @@ export type FactoryProductionOrder = {
 /** How the preform line differs from when the order was last checked. */
 export type ReviewChange = {
     kind:
+        | 'name'
+        | 'layout'
+        | 'color'
+        | 'details'
+        | 'remarks'
         | 'quantity'
         | 'sale_unit'
         | 'piece_added'

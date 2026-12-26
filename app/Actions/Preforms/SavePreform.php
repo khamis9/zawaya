@@ -4,8 +4,8 @@ namespace App\Actions\Preforms;
 
 use App\Actions\Media\CopyLinePhotos;
 use App\Actions\Media\SyncImages;
-use App\Actions\ProductionOrders\FlagOrdersForReview;
 use App\Actions\ProductionOrders\RetireProductionOrders;
+use App\Actions\ProductionOrders\SyncOrderWithLine;
 use App\Enums\PaymentKind;
 use App\Enums\SupplierOrderStatus;
 use App\Models\Customer;
@@ -13,12 +13,12 @@ use App\Models\Payment;
 use App\Models\Preform;
 use App\Models\PreformLine;
 use App\Models\PreformLinePiece;
-use App\Models\ProductionOrder;
 use App\Models\SupplierOrderLine;
 use App\Models\User;
 use App\Support\LineScope;
 use App\Support\Money;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -30,8 +30,8 @@ use Spatie\MediaLibrary\MediaCollections\Models\Media;
  * was recorded for the preform (MoveRecordsToCustomer).
  *
  * Line ids survive an edit, so production orders stay linked to their lines.
- * Line photos changed later are copied onto the line's draft orders; a sent
- * order is left alone and flagged for review instead (FlagOrdersForReview).
+ * A line changed later updates its production order, or flags it for review
+ * when the order can't follow by itself (SyncOrderWithLine).
  */
 class SavePreform
 {
@@ -131,25 +131,30 @@ class SavePreform
      */
     private static function syncLines(Preform $preform, PreformDraft $draft, User $actor, array $lineImages): void
     {
-        $existing = $preform->lines()->get()->keyBy('id');
+        $existing = $preform->lines()
+            ->with(['pieces.piece', 'pieces.furnitureModel.media', 'furnitureModel.pieces', 'furnitureModel.media'])
+            ->get()
+            ->keyBy('id');
         $kept = [];
-        /** @var list<array{0: PreformLine, 1: array{quantity: int, sale_unit: string|null, pieces: array<string, int>, photos: list<int>}}> $changed */
+        /** @var list<array{0: PreformLine, 1: PreformLine, 2: array<string, mixed>, 3: array{added: Collection<int, Media>, removed: list<int>}}> $changed */
         $changed = [];
 
         foreach ($draft->lines as $position => $data) {
             /** @var PreformLine $line */
             $line = $existing->get($data['id']) ?? $preform->lines()->make();
-            $before = $line->exists ? LineScope::of($line) : null;
+            $scopeBefore = $line->exists ? LineScope::of($line) : null;
+            $before = clone $line;
             $line->fill($data['attributes'])->save();
+            $line->unsetRelations();
             $kept[] = $line->id;
 
             $line->pieces()->delete();
             $line->pieces()->createMany($data['pieces']);
 
-            self::syncPhotos($line, $lineImages[$position] ?? null, $actor);
+            $photos = self::syncPhotos($line, $lineImages[$position] ?? null);
 
-            if ($before !== null && ! LineScope::same($before, LineScope::of($line))) {
-                $changed[] = [$line, $before];
+            if ($scopeBefore !== null && ! LineScope::same($scopeBefore, LineScope::of($line))) {
+                $changed[] = [$line, $before, $scopeBefore, $photos];
             }
         }
 
@@ -159,9 +164,9 @@ class SavePreform
         // line would detach them from it.
         RetireProductionOrders::handle($preform, $removed, __('production_orders.reasons.line_removed'), $actor->id);
 
-        // A changed line's orders stay with the factory, flagged for review.
-        foreach ($changed as [$line, $before]) {
-            FlagOrdersForReview::handle($line, $before);
+        // A changed line's order follows it, or is flagged for review.
+        foreach ($changed as [$line, $before, $scopeBefore, $photos]) {
+            SyncOrderWithLine::handle($line, $before, $scopeBefore, $photos['added'], $photos['removed'], $actor->id);
         }
 
         // One by one, so each removed line's photos go with it (orders keep their copies).
@@ -169,27 +174,29 @@ class SavePreform
     }
 
     /**
-     * Add and remove a line's photos, then bring the change onto the line's
-     * draft production orders and onto the supplier order lines not sent yet.
-     * Sent orders keep theirs: the review flag tells the showroom the line
-     * changed, and a supplier only gets a change when the order is sent again.
+     * Add and remove a line's photos, then bring the change onto the supplier
+     * order lines not sent yet: a supplier only gets a change when the order is
+     * sent again. The production order gets it from SyncOrderWithLine.
      *
      * @param  array{images: list<UploadedFile>, remove_images: list<int>}|null  $images
+     * @return array{added: Collection<int, Media>, removed: list<int>} the change
      */
-    private static function syncPhotos(PreformLine $line, ?array $images, User $actor): void
+    private static function syncPhotos(PreformLine $line, ?array $images): array
     {
+        $unchanged = ['added' => new Collection, 'removed' => []];
+
         if ($images === null || ($images['images'] === [] && $images['remove_images'] === [])) {
-            return;
+            return $unchanged;
         }
 
         $before = $line->media()->where('collection_name', 'images')->pluck('id')->map(intval(...))->all();
 
         if (SyncImages::handle($line, $images['images'], $images['remove_images']) === null) {
-            return;
+            return $unchanged;
         }
 
         $after = $line->media()->where('collection_name', 'images')->get();
-        $added = $after->reject(fn (Media $media): bool => in_array($media->id, $before, true));
+        $added = $after->toBase()->reject(fn (Media $media): bool => in_array($media->id, $before, true));
         $removedIds = array_values(array_diff($before, $after->pluck('id')->all()));
 
         SupplierOrderLine::query()
@@ -198,25 +205,7 @@ class SavePreform
             ->get()
             ->each(fn (SupplierOrderLine $orderLine) => CopyLinePhotos::handle($orderLine, $added, $removedIds));
 
-        ProductionOrder::query()
-            ->where('preform_line_id', $line->id)
-            ->whereNull('sent_at')
-            ->whereNull('cancelled_at')
-            ->get()
-            ->each(function (ProductionOrder $order) use ($added, $removedIds, $actor): void {
-                $change = CopyLinePhotos::handle($order, $added, $removedIds);
-
-                if ($change === null) {
-                    return;
-                }
-
-                activity('production_orders')
-                    ->performedOn($order)
-                    ->causedBy($actor)
-                    ->event('updated')
-                    ->withChanges(['attributes' => ['images' => $change['new']], 'old' => ['images' => $change['old']]])
-                    ->log('updated');
-            });
+        return ['added' => $added, 'removed' => $removedIds];
     }
 
     /**

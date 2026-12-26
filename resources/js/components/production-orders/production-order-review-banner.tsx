@@ -4,6 +4,15 @@ import { Button } from '@/components/ui/button';
 import { useTranslation } from '@/hooks/use-translation';
 import type { ReviewChange } from '@/types';
 
+/** The line's own fields, shown as "old → new". */
+const fieldLabels = {
+    name: 'fields.model_name',
+    layout: 'fields.type',
+    color: 'fields.color',
+    details: 'fields.details',
+    remarks: 'fields.notes',
+} as const;
+
 function Change({ change }: { change: ReviewChange }) {
     const { t } = useTranslation();
 
@@ -25,7 +34,25 @@ function Change({ change }: { change: ReviewChange }) {
               ? t('showroom_display.pieces')
               : t('common.not_set');
 
+    const written = (value: ReviewChange['old']): ReactNode =>
+        value === null || value === undefined || value === ''
+            ? t('common.not_set')
+            : change.kind === 'layout'
+              ? t(`production_orders.types.${value as 'generic'}`)
+              : value;
+
     switch (change.kind) {
+        case 'name':
+        case 'layout':
+        case 'color':
+        case 'details':
+        case 'remarks':
+            return (
+                <li>
+                    {t(fieldLabels[change.kind])}:{' '}
+                    {shift(written(change.old), written(change.new))}
+                </li>
+            );
         case 'quantity':
             return (
                 <li>
